@@ -246,7 +246,7 @@ function camMat(baseA) {
       }` });
 }
 // mat dat chieu anh: 1 tam phang lon (chieu tung diem anh nen khong can chia luoi)
-const camGround = new THREE.Mesh(new THREE.PlaneGeometry(90, 110), camMat(0)); camGround.rotation.x = -Math.PI / 2; camGround.position.set(0, 0.008, -55);   // tren moi dai mat dat (<= 0,005), duoi vach (0,012) camGround.renderOrder = 1; scene.add(camGround);
+const camGround = new THREE.Mesh(new THREE.PlaneGeometry(90, 110), camMat(0)); camGround.rotation.x = -Math.PI / 2; camGround.position.set(0, 0.008, -55); camGround.renderOrder = 1; scene.add(camGround);   // tren moi dai mat dat (<= 0,005), duoi vach (0,012)
 // mat nha 2 ben (day pho): cao/xa theo ban do (d.bd), khong co ban do thi dat sau le ~4 m, cao 7 m
 function facadeMesh() { const m = wallMesh(); m.material = camMat(1); m.renderOrder = 1; return m; }
 const facL = facadeMesh(), facR = facadeMesh();
