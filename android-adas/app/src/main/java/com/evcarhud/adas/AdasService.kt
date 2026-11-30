@@ -72,6 +72,7 @@ class Snap(
     /** Bien toc do dang ap dung (camera doc), bien vua qua (anh that + bien phu), dang vuot toc do. */
     var limit: Int? = null
     var objs: List<SignDet.Obj>? = null   // xe/nguoi YOLOX (de ghi loai xe truoc)
+    var bd: String? = null   // 30/11: day nha 2 ben duong theo ban do (JSON, RoadInfo.facades) cho canh 3D
     var wide: List<SignDet.Obj>? = null   // xe/nguoi TOAN KHUNG (VehDet) khi man canh 3D dang bat
     var wideSeq = 0L   // moc lan nhan (de canh 3D chi cap nhat vet khi co lan nhan MOI, khong lap lai list cu 20 lan/giay)
     var wideAge = 0L   // tuoi lan nhan do (ms)
@@ -198,6 +199,7 @@ class AdasService : Service() {
     /** 23/11 toi: duong nhanh / cat ngang phia truoc tu ban do (cho canh 3D). */
     @Volatile private var branches: List<FloatArray> = emptyList()
     @Volatile private var branchesAt = 0L
+    @Volatile private var facadesJ: String? = null
     private var objs: List<SignDet.Obj>? = null
     private var camDb: CamDb? = null
     private var camType: Char? = null
@@ -245,6 +247,7 @@ class AdasService : Service() {
     // goc cui (pitch) + nghieng (roll): cam bien trong luc, loc cham ~10 s (bo qua luc tang/giam toc manh)
     // goc lech trai/phai (yaw): huong chuyen dong mo hinh thay (pose) khi chay thang > 20 km/h, giong calibrationd openpilot
     private var calPitch = 0.0
+    private var tiltWarned = false
     private var calYaw = 0.0
     private var calRoll = 0.0
     private val CAL70_PITCH = -0.22   // 70mai chuc xuong (diem tu duoi tam anh)
@@ -272,6 +275,8 @@ class AdasService : Service() {
         // 1426,1087 @2880, f=1262). 70mai KHONG tu hieu chinh pitch (chi cam DT) nen phai co mac dinh dung.
         // Neu pitch da luu ~0 (chua hieu chinh) thi nap mac dinh; giu lai neu nguoi dung da keo diem tu that.
         if (prefs.camSrc == "70mai" && kotlin.math.abs(calPitch) < 0.02) { calPitch = CAL70_PITCH; calYaw = 0.0 }
+        // 30/11 (log 17:27 cam DT: pitch 1,3-1,5 rad = may dat nam / doc khac kieu ngang): goc vo ly -> bo, ve 0 cho openpilot tu khop
+        if (abs(calPitch) > MAX_TILT || abs(calRoll) > MAX_TILT) { calPitch = 0.0; calRoll = 0.0 }
         startGravity()
         rebuildGeom()
         ai.post {
@@ -553,6 +558,9 @@ class AdasService : Service() {
             if (n < 8.8 || n > 10.8) return                      // dang tang/giam toc, o ga: bo
             val p = atan2(az, ax)                                 // duong = camera cui xuong
             val r = Math.asin((-ay / n).coerceIn(-1.0, 1.0))
+            // 30/11: may khong dung ngang (dat nam, doc, lat nguoc) -> trong luc cho goc cui vo ly (log: 1,5 rad) lam canh 3D chieu xe sai cho
+            // (xe dau ben phai bi ve chong giua duong). Camera nhin ve truoc thi cui/nghieng < ~30 do: qua nguong thi KHONG dung trong luc.
+            if (abs(p) > MAX_TILT || abs(r) > MAX_TILT) { if (!tiltWarned) { tiltWarned = true; clog?.line("TRONG LUC bo: may nghieng ${"%.2f".format(p)}/${"%.2f".format(r)} rad (khong dung ngang?)") }; return }
             if (gP.isNaN()) { gP = p; gR = r } else { gP += 0.02 * (p - gP); gR += 0.02 * (r - gR) }
             val now = SystemClock.elapsedRealtime()
             if ((abs(gP - calPitch) > 0.01 || abs(gR - calRoll) > 0.01) && now - geomAt > 5000) {
@@ -1195,7 +1203,7 @@ class AdasService : Service() {
     }
 
     private fun camTag(s: Snap) {
-        if (SystemClock.elapsedRealtime() - branchesAt < 3000) { s.br = branches; s.brAt = branchesAt; s.rd = road?.dir }
+        if (SystemClock.elapsedRealtime() - branchesAt < 3000) { s.br = branches; s.brAt = branchesAt; s.rd = road?.dir; s.bd = facadesJ }
         s.camTag = when (prefs.camSrc) { "70mai" -> "70Mai · Wi-Fi"; "mirror" -> "Sinjet · Wi-Fi"; else -> "Phone · camera sau" }
         s.camLive = lastFrameAt > 0 && SystemClock.elapsedRealtime() - lastFrameAt < 2000
     }
@@ -1333,6 +1341,9 @@ class AdasService : Service() {
         if (l.hasBearing() && l.speed > 1.5f) bearing = l.bearing
         road?.onFix(lat, lon, bearing, gpsKmh)
         if (scene3d) { branches = road?.branches(lat, lon, bearing) ?: emptyList(); branchesAt = SystemClock.elapsedRealtime() }
+        // 30/11: day nha 2 ben (OSM) cho canh 3D phu anh cam that
+        val skin = scene3d && prefs.scene3dCamSkin; road?.wantBld = skin
+        facadesJ = if (skin) (try { road?.facades(lat, lon, bearing) } catch (e: Exception) { null }) else null
         Nav.onFix(l.latitude, l.longitude, l.speed, if (l.hasBearing()) l.bearing else null, if (l.hasAccuracy()) l.accuracy else 20f)
     }
 
@@ -1389,6 +1400,7 @@ class AdasService : Service() {
         private const val CH = "adas"
         private const val NID = 7
         const val ACTION_STOP = "stop"
+        const val MAX_TILT = 0.55   // rad (~31 do): cui/nghieng lon hon = may dat sai huong, khong tin trong luc
         const val PW = 960            // anh xem (preview) ve 960x540 thay vi 640x360 -> net hon khi phong len man rong (bot nhoe)
         const val HOOD_R = 72
         const val HOOD_C = 48

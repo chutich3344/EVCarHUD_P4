@@ -35,6 +35,16 @@ class RoadInfo(private val log: (String) -> Unit = {}) {
     @Volatile var dir: IntArray? = null; private set
     private val io = Executors.newSingleThreadExecutor()
 
+    /** 30/11: nha (OSM building) quanh xe -> day mat nha 2 ben duong cho canh 3D phu anh cam that. */
+    private class Bld(val lat: DoubleArray, val lon: DoubleArray, val h: Float)
+    @Volatile private var blds: List<Bld> = emptyList()
+    @Volatile private var bLat = 0.0
+    @Volatile private var bLon = 0.0
+    @Volatile private var bTry = 0L
+    @Volatile private var bBusy = false
+    /** Bat khi man 3D phu anh cam dang hien (khong thi khong tai nha cho do ton mang). */
+    @Volatile var wantBld = false
+
     /** Goi moi lan co GPS (luong chinh). */
     fun onFix(lat: Double, lon: Double, brg: Float, kmh: Float) {
         if (lat == 0.0 && lon == 0.0) return
@@ -42,6 +52,10 @@ class RoadInfo(private val log: (String) -> Unit = {}) {
         if ((ways.isEmpty() || dist(cLat, cLon, lat, lon) > 300) && !busy && now - lastTry > 20_000) {
             busy = true; lastTry = now
             io.execute { try { fetch(lat, lon) } catch (e: Exception) { log("ROAD loi ${e.javaClass.simpleName}") } finally { busy = false } }
+        }
+        if (wantBld && (blds.isEmpty() || dist(bLat, bLon, lat, lon) > 140) && !bBusy && !busy && now - bTry > 30_000) {
+            bBusy = true; bTry = now
+            io.execute { try { fetchBld(lat, lon) } catch (e: Exception) { log("NHA loi ${e.javaClass.simpleName}") } finally { bBusy = false } }
         }
         val w = match(lat, lon, brg, kmh)
         dir = w?.let {
@@ -84,6 +98,80 @@ class RoadInfo(private val log: (String) -> Unit = {}) {
             } catch (e: Exception) { err = e; log("ROAD ${URL(host).host} loi ${e.javaClass.simpleName}") }
         }
         throw err ?: RuntimeException("?")
+    }
+
+    private fun fetchBld(lat: Double, lon: Double) {
+        val q = "[out:json][timeout:15];way(around:230,%.6f,%.6f)[building];out tags geom;".format(java.util.Locale.US, lat, lon)
+        val body = "data=" + URLEncoder.encode(q, "UTF-8")
+        for (k in HOSTS.indices) {
+            val hi = (good + k) % HOSTS.size; val host = HOSTS[hi]
+            try {
+                val c = URL(host).openConnection() as HttpURLConnection
+                c.connectTimeout = 6000; c.readTimeout = 20000; c.requestMethod = "POST"; c.doOutput = true
+                c.setRequestProperty("User-Agent", "EVCarHUD-Lan/0.1 (Android)")
+                c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                c.outputStream.use { it.write(body.toByteArray()) }
+                if (c.responseCode != 200) { c.disconnect(); throw RuntimeException("HTTP ${c.responseCode}") }
+                val el = JSONObject(c.inputStream.bufferedReader().use { it.readText() }).getJSONArray("elements"); val out = ArrayList<Bld>()
+                for (i in 0 until el.length()) {
+                    val e = el.getJSONObject(i); val t = e.optJSONObject("tags") ?: continue; val g = e.optJSONArray("geometry") ?: continue
+                    if (g.length() < 3) continue
+                    // cao: height (m) > so tang x 3,3 m > mac dinh 10 m (nha pho 3 tang)
+                    val h = t.optString("height").replace("m", "").trim().toFloatOrNull()
+                        ?: t.optString("building:levels").toFloatOrNull()?.let { it * 3.3f + 1f } ?: 10f
+                    out += Bld(DoubleArray(g.length()) { g.getJSONObject(it).getDouble("lat") }, DoubleArray(g.length()) { g.getJSONObject(it).getDouble("lon") }, h.coerceIn(3f, 60f))
+                }
+                blds = out; bLat = lat; bLon = lon
+                log("NHA ${out.size} toa quanh xe · ${URL(host).host}")
+                return
+            } catch (e: Exception) { log("NHA ${URL(host).host} loi ${e.javaClass.simpleName}") }
+        }
+    }
+
+    /**
+     * 30/11: mat nha 2 ben theo duong se di: moi 5 m (0..80 m truoc xe) ban tia vuong goc trai/phai (toi 30 m) toi canh nha gan nhat.
+     * Tra ve JSON {"l":[m|null..],"r":[..],"hl":[cao..],"hr":[..]} cho trang 3D (null = khong co nha -> khong dung mat nha).
+     */
+    fun facades(lat: Double, lon: Double, brg: Float): String? {
+        val bs = blds; if (bs.isEmpty() || dist(bLat, bLon, lat, lon) > 260) return null
+        val k0 = cos(Math.toRadians(lat)) * 111320.0
+        fun ex(la: Double, lo: Double) = doubleArrayOf((lo - lon) * k0, (la - lat) * 110540.0)
+        // duong di: theo ban do neu khop duong, khong thi thang theo huong GPS
+        val P = ahead(lat, lon, brg, 90)?.let { (pa, po) -> pa.indices.map { ex(pa[it], po[it]) } }
+            ?: run { val r = Math.toRadians(brg.toDouble()); listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(90 * Math.sin(r), 90 * Math.cos(r))) }
+        if (P.size < 2) return null
+        // canh nha trong 120 m
+        val E = ArrayList<DoubleArray>()   // ax, ay, bx, by, h
+        for (b in bs) {
+            val pts = b.lat.indices.map { ex(b.lat[it], b.lon[it]) }
+            if (pts.none { Math.hypot(it[0], it[1]) < 120 }) continue
+            for (i in 0 until pts.size - 1) E += doubleArrayOf(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], b.h.toDouble())
+        }
+        if (E.isEmpty()) return null
+        val cum = DoubleArray(P.size); for (i in 1 until P.size) cum[i] = cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])
+        val L = arrayOfNulls<Double>(17); val Rr = arrayOfNulls<Double>(17); val HL = arrayOfNulls<Double>(17); val HR = arrayOfNulls<Double>(17)
+        var seg = 0
+        for (g in 0..16) {
+            val sAt = g * 5.0
+            while (seg < P.size - 2 && cum[seg + 1] < sAt) seg++
+            val dx = P[seg + 1][0] - P[seg][0]; val dy = P[seg + 1][1] - P[seg][1]; val dl = Math.hypot(dx, dy); if (dl < 1e-3) continue
+            val tx = dx / dl; val ty = dy / dl; val u = ((sAt - cum[seg]) / dl).coerceIn(0.0, 1.5)
+            val ox = P[seg][0] + dx * u; val oy = P[seg][1] + dy * u
+            for (side in intArrayOf(-1, 1)) {
+                val nx = ty * side; val ny = -tx * side      // side 1 = ben phai
+                var best = 30.0; var bh = 0.0
+                for (e in E) {   // giao tia (o + t*n) voi doan e
+                    val ex1 = e[2] - e[0]; val ey1 = e[3] - e[1]; val den = nx * ey1 - ny * ex1
+                    if (abs(den) < 1e-9) continue
+                    val wx = e[0] - ox; val wy = e[1] - oy
+                    val t = (wx * ey1 - wy * ex1) / den; val v = (wx * ny - wy * nx) / den
+                    if (t > 1.5 && t < best && v >= 0 && v <= 1) { best = t; bh = e[4] }
+                }
+                if (best < 30.0) { if (side < 0) { L[g] = best; HL[g] = bh } else { Rr[g] = best; HR[g] = bh } }
+            }
+        }
+        fun js(a: Array<Double?>) = a.joinToString(",", "[", "]") { it?.let { v -> (Math.round(v * 10) / 10.0).toString() } ?: "null" }
+        return "{\"l\":" + js(L) + ",\"r\":" + js(Rr) + ",\"hl\":" + js(HL) + ",\"hr\":" + js(HR) + "}"
     }
 
     private fun parse(txt: String): List<Way> {

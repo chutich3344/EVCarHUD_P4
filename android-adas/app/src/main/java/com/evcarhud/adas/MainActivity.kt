@@ -43,7 +43,7 @@ class MainActivity : Activity() {
             svc = s
             s.camInfo()?.let { overlay.imgW = it.size.width; overlay.imgH = it.size.height }
             s.onSnap = { sn -> overlay.snap = sn; temp.snap = sn; if (map.visibility == View.VISIBLE) map.update(sn); scene?.update(sn) }
-            s.onPreview = { bm -> overlay.frame = bm }
+            s.onPreview = { bm -> overlay.frame = bm; scene?.camFrame(bm) }
             s.uiVisible = started
             s.scene3d = scene?.visibility == View.VISIBLE
         }
@@ -170,7 +170,7 @@ class MainActivity : Activity() {
     // ---------------- canh 3D kieu Tesla ----------------
     private fun ensureScene(): Scene3D = scene ?: Scene3D(this).also { sc ->
         scene = sc
-        sc.view = prefs.scene3dView; sc.deco = prefs.scene3dDeco
+        sc.view = prefs.scene3dView; sc.deco = prefs.scene3dDeco; sc.camSkin = prefs.scene3dCamSkin
         sc.onView = { v -> prefs.scene3dView = v }     // nut doi goc ngay tren man 3D
         sc.egoFile = prefs.egoGlb.ifEmpty { null }; sc.egoFlip = prefs.egoFlip; sc.egoWhite = prefs.egoWhite; sc.egoKind = prefs.egoKind
         root.addView(sc, root.indexOfChild(overlay) + 1, FrameLayout.LayoutParams(1, 1))
@@ -387,6 +387,7 @@ class MainActivity : Activity() {
                 T("Chia đôi màn (camera | bản đồ)", "trái camera + ADAS, phải bản đồ · bật nhanh bằng nút ◫ trên màn", { prefs.splitScreen }, { b -> prefs.splitScreen = b; overlay.split = b; sizePips(root.width) }, true),
                 S("Cảnh lái 3D (kiểu Tesla)", "vẽ lại lane, đường đi, xe xung quanh từ AI · bật nhanh bằng nút 3D trên màn", listOf("Tắt", "Toàn màn", "Thay bản đồ"), { prefs.scene3d.coerceIn(0, 2) }, { k -> prefs.scene3d = k; if (k != 0) prefs.scene3dLast = k; sizePips(root.width) }, true),
                 S("Góc nhìn cảnh 3D", null, listOf("Sau xe", "Trên cao", "Sát sau", "V14"), { VIEWS3D.indexOf(prefs.scene3dView).coerceAtLeast(0) }, { k -> prefs.scene3dView = VIEWS3D[k]; scene?.view = VIEWS3D[k] }, true),
+                T("Phủ hình camera thật lên 3D", "mặt đường, nhà hai bên lấy từ hình camera (giống Reality View) · tắt nếu máy nóng", { prefs.scene3dCamSkin }, { b -> prefs.scene3dCamSkin = b; scene?.camSkin = b }, true),
                 T("Cây + nhà minh hoạ trong 3D", "chỉ là hình trang trí, không phải cây/nhà thật camera thấy", { prefs.scene3dDeco }, { b -> prefs.scene3dDeco = b; scene?.deco = b }, true),
                 A("Mẫu xe 3D của mình", "chọn file .glb (vd VF7 tải từ Sketchfab) · tự co về dài 4,6 m", if (prefs.egoGlb.isNotEmpty()) "File .glb" else if (prefs.egoKind == "basic") "Cơ bản" else "VF7 trắng") { egoModelDialog() },
                 T("Ẩn cửa sổ nổi (PiP)", "ẩn nhanh bản đồ + ô nhiệt để xem camera gọn", { prefs.hidePip }, { b -> prefs.hidePip = b; showPips() }, false),

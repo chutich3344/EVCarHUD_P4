@@ -2,6 +2,7 @@ package com.evcarhud.adas
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.SystemClock
 import android.webkit.JavascriptInterface
@@ -67,6 +68,37 @@ class Scene3D(ctx: Context) : WebView(ctx) {
         evaluateJavascript("window.setEgoModel && setEgoModel($u, $egoFlip, $egoWhite, '${if (egoKind == "basic") "basic" else "vf7"}')", null)
     }
 
+    /**
+     * 30/11 (Kevin chon huong "Reality View"): phu anh cam THAT len canh 3D. Moi ~250 ms lay anh xem (preview, toan khung cam,
+     * cung ti le) -> thu 640x360 JPEG -> trang 3D chieu nguoc len mat dat + mat nha theo dung goc cam (tham so cp trong feed).
+     * Kem hop xe/nguoi YOLO (chuan hoa) de trang 3D khong "dan" xe that len mat duong.
+     */
+    var camSkin = true
+        set(v) { field = v; if (ready) evaluateJavascript("window.setCamSkin && setCamSkin($v)", null) }
+    private val skinIo = java.util.concurrent.Executors.newSingleThreadExecutor()
+    @Volatile private var skinBusy = false
+    private var skinAt = 0L
+    @Volatile private var lastBoxes: List<SignDet.Obj>? = null
+    private val skinBmp = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888)
+    private val skinOut = java.io.ByteArrayOutputStream(64 * 1024)
+    fun camFrame(bm: Bitmap) {
+        if (!ready || !camSkin || visibility != VISIBLE || skinBusy) return
+        val now = SystemClock.elapsedRealtime(); if (now - skinAt < 250) return
+        skinAt = now; skinBusy = true
+        // ve thu ngay tren luong goi (anh xem dung bo dem doi, khong giu lau) roi nen JPEG o luong rieng
+        try { android.graphics.Canvas(skinBmp).drawBitmap(bm, null, android.graphics.Rect(0, 0, 640, 360), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)) }
+        catch (e: Exception) { skinBusy = false; return }
+        val boxes = lastBoxes
+        skinIo.execute {
+            try {
+                skinOut.reset(); skinBmp.compress(Bitmap.CompressFormat.JPEG, 60, skinOut)
+                val b64 = android.util.Base64.encodeToString(skinOut.toByteArray(), android.util.Base64.NO_WRAP)
+                val bx = boxes?.filter { it.cls in intArrayOf(0, 1, 2, 3, 5, 7) }?.joinToString(",", "[", "]") { "[" + f(it.x1, 3) + "," + f(it.y1, 3) + "," + f(it.x2, 3) + "," + f(it.y2, 3) + "]" } ?: "[]"
+                post { evaluateJavascript("window.camImg && camImg('$b64',$bx)", null); skinBusy = false }
+            } catch (e: Exception) { skinBusy = false }
+        }
+    }
+
     fun pause() { onPause() }
     fun resume() { onResume() }
 
@@ -91,12 +123,14 @@ class Scene3D(ctx: Context) : WebView(ctx) {
         // den giao thong + so giay: goi rieng, chay ca khi AI dang nghi (xe do / dung den do lau, khong co sn.out)
         val tk = (sn.tl?.toString() ?: "-") + (sn.tlSec ?: -1) + sn.tlGo
         if (tk != sentTl) { sentTl = tk; evaluateJavascript("window.setTl && setTl(${sn.tl?.let { "'$it'" } ?: "null"}, ${sn.tlSec ?: "null"}, '${sn.tlGo}')", null) }
+        lastBoxes = sn.wide ?: sn.objs ?: lastBoxes
         val js = json(sn) ?: return
         evaluateJavascript("feed($js)", null)
     }
 
     private fun f(v: Float, d: Int = 2): String {
         if (v.isNaN() || v.isInfinite()) return "0"
+        if (d >= 3) { val m = Math.pow(10.0, d.toDouble()); return (Math.round(v * m) / m).toString() }
         val m = when (d) { 1 -> 10f; else -> 100f }
         return ((v * m).roundToInt() / m).toString()
     }
@@ -154,6 +188,17 @@ class Scene3D(ctx: Context) : WebView(ctx) {
         sn.camType?.let { t -> sb.append(",\"cm\":{\"n\":\"").append(esc(CamDb.name(t))).append('"'); sn.camM?.let { sb.append(",\"m\":").append(it) }; sb.append('}') }
         sb.append(",\"ldw\":\"").append(sn.ldw).append('"')
         if (sn.offCm != null) sb.append(",\"off\":").append(sn.offCm)
+        // 30/11: tham so cam cho phu anh that (chieu nguoc diem 3D -> diem anh, giong ray() o objs nhung chieu nguoc lai)
+        if (camSkin) sn.cam?.let { c ->
+            val fish = c.fisheye || 2 * Math.atan(c.w / 2.0 / c.f) > Math.toRadians(100.0)
+            val fUse = if (!fish) c.f else if (c.fisheye) c.f else c.f * 561.0 / 450.0
+            val m = c.viewFromCalib
+            sb.append(",\"cp\":{\"f\":").append(f(fUse.toFloat(), 1)).append(",\"cx\":").append(f(c.cx.toFloat(), 1)).append(",\"cy\":").append(f(c.cy.toFloat(), 1))
+                .append(",\"w\":").append(c.w).append(",\"h\":").append(c.h).append(",\"fish\":").append(if (fish) 1 else 0)
+                .append(",\"m\":[").append(m.joinToString(",") { f(it.toFloat(), 5) }).append("],\"dp\":").append(f(dPitch.toFloat(), 4))
+                .append(",\"ch\":").append(f(sn.camH)).append(",\"hood\":").append(f(if (sn.hood in 0.3f..1f) sn.hood else 1f, 3)).append('}')
+        }
+        sn.bd?.let { b -> sb.append(",\"bd\":").append(b).append(",\"bda\":").append(sn.brAt) }   // 30/11: day nha 2 ben theo ban do (RoadInfo.facades)
         sb.append(",\"ob\":[")
         objs(sn, o, leadOk).forEachIndexed { i, b -> if (i > 0) sb.append(','); sb.append("[\"").append(b.c).append("\",").append(f(b.x, 1)).append(',').append(f(b.y)).append(',').append(if (b.lead) 1 else 0).append(',').append(f(b.s)).append(']') }
         sb.append("]}")

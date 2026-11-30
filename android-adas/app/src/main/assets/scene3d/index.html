@@ -194,12 +194,68 @@ let inOpp = false, sameAt = -99, inOppAt = -99;
 let cen = -1, yAt = -99, lmAt = -99;
 // 24/11: lan them ben phai theo ban do (openpilot chi cho 2 vach moi ben -> duong 3 lan bi ve thanh 2)
 // 26/11 (Kevin: tap trung chieu minh, lan 1/2/3 phan biet ro): to lan dang chay + so lan ve tren mat duong
-const egoLn = ribbon(0x2f4f7a, 1, 0.002);
+const egoLn = ribbon(0x2f4f7a, 1, 0.009);
 const lnNum = [0, 1, 2, 3, 4].map(i => { const c = document.createElement('canvas'); c.width = 64; c.height = 100; const g = c.getContext('2d');
   g.fillStyle = 'rgba(16,20,26,.72)'; g.beginPath(); g.arc(32, 50, 31, 0, Math.PI * 2); g.fill();
   g.fillStyle = '#fff'; g.font = 'bold 60px Inter, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i + 1), 32, 52);
   const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.6, depthWrite: false }));
   m.scale.set(1.1, 1.72, 1); m.visible = false; scene.add(m); return m; });   // so dung (sprite) cho de doc, khong nam bep tren mat duong
+// ===== 30/11 (Kevin chon: phu cam that + nha theo ban do, kieu "Reality View") =====
+// Anh cam that (Kotlin gui ~4 khung/s qua camImg) duoc CHIEU nguoc len mat dat + mat nha 2 ben theo dung goc cam (tham so cp: tieu cu,
+// mat ca, ma tran calib, do cui, do cao cam). Xe / nguoi trong anh (hop YOLO) KHONG ve len nen: vung do giu anh khung truoc (nen ghep).
+const camBg = document.createElement('canvas'); camBg.width = 640; camBg.height = 360; const camBgX = camBg.getContext('2d');
+const camTex = new THREE.CanvasTexture(camBg); camTex.minFilter = THREE.LinearFilter; camTex.generateMipmaps = false;
+let camCp = null, camAt = -99, camFirst = true, camBoxes = [], camSkin = true;
+const camImgEl = new Image();
+camImgEl.onload = () => {
+  const W = camBg.width, H = camBg.height;
+  camBgX.save();
+  if (!camFirst && camBoxes.length) {   // bo vung xe / nguoi: giu nen cu o do (khong de xe that bi "dan" bep len mat duong)
+    camBgX.beginPath(); camBgX.rect(0, 0, W, H);
+    camBoxes.forEach(b => { const px = (b[2] - b[0]) * 0.12, py = (b[3] - b[1]) * 0.08; camBgX.rect((b[2] + px) * W, (b[1] - py) * H, -(b[2] - b[0] + 2 * px) * W, (b[3] - b[1] + 2 * py) * H); });
+    camBgX.clip('evenodd');
+  }
+  camBgX.drawImage(camImgEl, 0, 0, W, H); camBgX.restore(); camFirst = false;
+  camTex.needsUpdate = true; camAt = now();
+};
+window.camImg = (u, boxes) => { camBoxes = boxes || []; camImgEl.src = u.startsWith('data:') ? u : 'data:image/jpeg;base64,' + u; };
+window.setCamSkin = on => { camSkin = !!on; };
+const camU = { tex: { value: camTex }, r0: { value: new THREE.Vector3() }, r1: { value: new THREE.Vector3() }, r2: { value: new THREE.Vector3() },
+  f: { value: 500 }, cxy: { value: new THREE.Vector2(640, 360) }, isz: { value: new THREE.Vector2(1280, 720) }, fish: { value: 0 }, dp: { value: 0 },
+  ch: { value: 1.3 }, hood: { value: 1 }, op: { value: 0 }, maxD: { value: 70 }, fogC: { value: new THREE.Color(0x15181d) }, fogR: { value: new THREE.Vector2(30, 140) }, base: { value: new THREE.Color(0x888888) }, baseA: { value: 0 } };
+function camMat(baseA) {
+  const u = Object.assign({}, camU, { base: { value: new THREE.Color(0x888888) }, baseA: { value: baseA } });
+  return new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: 'varying vec3 wp; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); wp = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `uniform sampler2D tex; uniform vec3 r0, r1, r2, fogC, base; uniform vec2 cxy, isz, fogR; uniform float f, fish, dp, ch, hood, op, maxD, baseA; varying vec3 wp;
+      void main(){
+        vec3 c = vec3(-wp.z, wp.x, ch - wp.y); float a = 0.0; vec3 col = base;
+        vec3 v = vec3(dot(r0, c), dot(r1, c), dot(r2, c));
+        float cs = cos(dp), sn = sin(dp); float vy = v.y * cs + v.z * sn; float vz = -v.y * sn + v.z * cs; v.y = vy; v.z = vz;
+        if (c.x > 0.8 && v.z > 0.15) {
+          vec2 p; float rxy = length(v.xy) + 1e-6;
+          if (fish > 0.5) p = cxy + f * atan(rxy, v.z) * v.xy / rxy; else p = cxy + f * v.xy / v.z;
+          vec2 q = p / isz;
+          if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < hood) {
+            a = smoothstep(0.0, 0.05, q.x) * smoothstep(1.0, 0.95, q.x) * smoothstep(0.0, 0.05, q.y) * smoothstep(hood, hood - 0.05, q.y) * (1.0 - smoothstep(maxD * 0.6, maxD, c.x));
+            col = mix(base, texture2D(tex, vec2(q.x, 1.0 - q.y)).rgb, a); a = max(a, baseA);
+          } else a = baseA;
+        } else a = baseA;
+        float fg = smoothstep(fogR.x, fogR.y, length(wp - cameraPosition)); col = mix(col, fogC, fg);
+        gl_FragColor = vec4(col, a * op);
+      }` });
+}
+// mat dat chieu anh: 1 tam phang lon (chieu tung diem anh nen khong can chia luoi)
+const camGround = new THREE.Mesh(new THREE.PlaneGeometry(90, 110), camMat(0)); camGround.rotation.x = -Math.PI / 2; camGround.position.set(0, 0.008, -55);   // tren moi dai mat dat (<= 0,005), duoi vach (0,012) camGround.renderOrder = 1; scene.add(camGround);
+// mat nha 2 ben (day pho): cao/xa theo ban do (d.bd), khong co ban do thi dat sau le ~4 m, cao 7 m
+function facadeMesh() { const m = wallMesh(); m.material = camMat(1); m.renderOrder = 1; return m; }
+const facL = facadeMesh(), facR = facadeMesh();
+function setFacade(mesh, Y, H) {
+  const p = mesh.geometry.attributes.position.array;
+  for (let i = 0; i < XS.length; i++) { p[i * 6] = Y[i]; p[i * 6 + 1] = 0; p[i * 6 + 2] = -XS[i]; p[i * 6 + 3] = Y[i]; p[i * 6 + 4] = H[i]; p[i * 6 + 5] = -XS[i]; }
+  mesh.geometry.attributes.position.needsUpdate = true;
+}
+let bdD = null, bdAt = -99, bdOdo = 0, bdA = null;
 const linesX = [0, 1].map(() => { const m = ribbon(0xffffff, 1, 0.012, 12); m.material.alphaMap = dashTex; m.material.transparent = true; m.material.depthWrite = false; m.visible = false; return m; });
 let rdAt = -99, rdD = null, xLn = 0, xLnT = 0, xBase = 2;
 const lines2 = [0, 1, 2, 3].map(() => { const m = ribbon(0xffffff, 1, 0.012, 12); m.material.alphaMap = dashTex; m.material.transparent = true; m.material.depthWrite = false; m.visible = false; return m; });
@@ -384,6 +440,7 @@ const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => { const m
 
 function applyTheme(t) {
   theme = t; const T = THEMES[t];
+  camU.fogC.value.setHex(T.bg); camU.fogR.value.set(T.fog[0], T.fog[1]); [facL, facR].forEach(m => m.material.uniforms.base.value.setHex(T.house[1]));
   scene.background = new THREE.Color(T.bg); scene.fog = new THREE.Fog(T.bg, T.fog[0], T.fog[1]);
   ground.material.color.setHex(T.ground); road.material.color.setHex(T.road);
   shoulderL.material.color.setHex(T.line); shoulderR.material.color.setHex(T.line);   // 26/11: mep duong = vach trang lien, ngan mat duong voi le
@@ -750,8 +807,33 @@ function step(dt) {
   wallL.visible = !two || hw; wallR.visible = true;
   setWall(wallL, eL.map(v => v - 0.45 - (pLon ? parkLW : 0)), 0.7, -1); setWall(wallR, eR.map(v => v + 0.45 + parkW), 0.7, 1);
   // 23/11 toi: cay/nha chi la trang tri, khong co du lieu that -> chi ve khi bat trong Cai dat (d.deco)
-  [trunkI, crownI, houseI].forEach(m => { m.visible = !!d.deco; });
-  if (d.deco) placeScenery(x => at(cur.ed[0], x) - 0.45 - (two ? medW + oppW + 3.3 : inOpp ? 4.2 : 0), x => at(cur.ed[1], x) + 0.45 + parkW, hw);
+  [trunkI, crownI, houseI].forEach(m => { m.visible = !!d.deco && camU.op.value < 0.5; });
+  { // 30/11: phu cam that
+    if (d.cp) { const c = d.cp; camCp = c; camU.r0.value.set(c.m[0], c.m[1], c.m[2]); camU.r1.value.set(c.m[3], c.m[4], c.m[5]); camU.r2.value.set(c.m[6], c.m[7], c.m[8]);
+      camU.f.value = c.f; camU.cxy.value.set(c.cx, c.cy); camU.isz.value.set(c.w, c.h); camU.fish.value = c.fish ? 1 : 0; camU.dp.value = c.dp || 0; camU.ch.value = c.ch; camU.hood.value = c.hood || 1; }
+    const on = camSkin && !!camCp && t - camAt < 3;
+    camU.op.value += ((on ? 1 : 0) - camU.op.value) * (1 - Math.exp(-dt / 0.4));
+    const vis = camU.op.value > 0.02; camGround.visible = vis; facL.visible = facR.visible = vis;
+    egoLn.material.opacity = vis ? 0.45 : 1; egoLn.material.transparent = vis;
+    if (vis) {
+      if (d.bd) { if (d.bda !== bdA) { bdA = d.bda; bdOdo = odo; } bdD = d.bd; bdAt = t; }
+      const bdOk = bdD && t - bdAt < 15, sh = bdOk ? odo - bdOdo : 0;
+      const cutAt = (x, side) => (jOn && Math.abs(x - crossX) < jW / 2 + 3) || brs.some(b => (b.side === side || b.side === 2) && Math.abs(x - b.x) < 4);
+      const bdAtX = (arr, x) => { if (!arr) return null; const g = (x + sh) / 5; const i = Math.floor(g); if (i < 0 || i + 1 >= arr.length) return null; const a = arr[i], b = arr[i + 1]; return a == null || b == null ? (a ?? b) : a + (b - a) * (g - i); };
+      const leftIn = x => at(cur.ed[0], x) - 0.45 - (two ? medW + oppW + 3.3 : inOpp ? 4.2 : pLon ? parkLW : 0), rightIn = x => at(cur.ed[1], x) + 0.45 + parkW;
+      for (const [m, side] of [[facL, -1], [facR, 1]]) {
+        const Y = [], Hh = [];
+        XS.forEach(x => { const inner = side < 0 ? leftIn(x) : rightIn(x);
+          let y = inner + side * 3.0, h = 7;
+          if (bdOk) { const dd = bdAtX(side < 0 ? bdD.l : bdD.r, x); if (dd == null) h = 0; else { y = side < 0 ? Math.min(inner - 1.2, -dd) : Math.max(inner + 1.2, dd); h = bdAtX(side < 0 ? bdD.hl : bdD.hr, x) || 9; } }
+          if (cutAt(x, side)) h = 0;
+          Y.push(y); Hh.push(h); });
+        setFacade(m, Y, Hh);
+      }
+    }
+    if (vis) { wallL.visible = false; wallR.visible = false; }
+  }
+  if (d.deco && camU.op.value < 0.5) placeScenery(x => at(cur.ed[0], x) - 0.45 - (two ? medW + oppW + 3.3 : inOpp ? 4.2 : 0), x => at(cur.ed[1], x) + 0.45 + parkW, hw);
   linesX.forEach((m, i) => {   // 24/11: vach dut cho cac lan them theo ban do
     m.visible = xLn > 0.05 && i + 1 <= Math.round(xLn) - 1;
     if (!m.visible) return;
