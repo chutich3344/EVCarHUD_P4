@@ -618,10 +618,10 @@ class AdasService : Service() {
             sd.offer(im, cam?.flip == true, (if (prefs.perf == 0) 2L else 1L) * when (hot) { 0 -> if (now - spdAt < 2500) 200 else 500; 1 -> if (now - spdAt < 2500) 500 else 1000; else -> 2000 })
         }
         // man 3D: nhan xe toan khung 4 lan/giay (may am 2, nong thi dung)
-        if (uiVisible && hot < 2) vehDet?.let { vd ->
+        if (uiVisible && hot < 2 && (prefs.camSrc == "phone" || scene3d)) vehDet?.let { vd ->
             val g = geom; val p = FloatArray(2)
             val top = if (g != null && g.project(1000f, 0f, 0f, p, 0)) ((p[1] - 0.06f * g.w) / g.h) else 0.3f
-            vd.offer(im, cam?.flip == true, top, if (hot == 0) (if (prefs.perf == 0) 250L else 150L) else 500L, g, lastOut)
+            vd.offer(im, cam?.flip == true, top, if (hot == 0) (if (prefs.camSrc != "phone" || prefs.perf == 0) 250L else 150L) else 500L, g, lastOut)
         }
         // den giao thong: chi khi xe cham/dung (gan giao lo), thua; nong thi thua hon, rat nong thi tat
         if (prefs.tlight && hot < 3) tlight?.let { tl ->

@@ -32,31 +32,23 @@ class CloudLog(private val ctx: Context, private val ver: String) {
     init { h.postDelayed(object : Runnable { override fun run() { flush(); h.postDelayed(this, 60_000) } }, 15_000) }
 
     fun line(s: String) {
-        val l = "${synchronized(fmt) { fmt.format(Date()) }} $s\n"
+        val l = "${fmt.format(Date())} $s\n"
         synchronized(buf) { if (buf.length < 200_000) buf.append(l) }
     }
 
     fun flushSoon() { h.post { flush() } }
-
-    /** Snapshot bao gom ca log chua gui, khong cho mang, dung cho xuat file. */
-    fun snapshot(): String = synchronized(buf) {
-        (try { file.readText() } catch (_: Exception) { "" }) + buf.toString()
-    }
+    fun snapshot(): String = (try { file.readText() } catch (_: Exception) { "" }) + synchronized(buf) { buf.toString() }
 
     /** Cac goi cho gui (moi goi <= 40 KB, may chu nhan toi da 64 KB); giu toi da ~20 goi gan nhat. */
     private val pending = ArrayDeque<String>()
 
     private fun flush() {
-        val body = synchronized(buf) {
-            val b = buf.toString()
-            if (b.isNotEmpty()) try {
-                if (file.length() > 2_000_000) file.writeText("")
-                file.appendText(b)
-                buf.setLength(0)
-            } catch (_: Exception) { return }
-            b
-        }
+        val body = synchronized(buf) { val b = buf.toString(); buf.setLength(0); b }
         if (body.isNotEmpty()) {
+            try {
+                if (file.length() > 2_000_000) file.writeText("")
+                file.appendText(body)
+            } catch (_: Exception) {}
             var i = 0
             while (i < body.length) {
                 var j = minOf(body.length, i + 40_000)
