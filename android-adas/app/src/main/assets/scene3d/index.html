@@ -216,13 +216,27 @@ camImgEl.onload = () => {
     camBgX.clip('evenodd');
   }
   camBgX.drawImage(camImgEl, 0, 0, W, H); camBgX.restore(); camFirst = false;
-  camTex.needsUpdate = true; camAt = now();
+  camTex.needsUpdate = true; camAt = now(); mosPend = true;
 };
+let mosPend = false;
 window.camImg = (u, boxes) => { camBoxes = boxes || []; camImgEl.src = u.startsWith('data:') ? u : 'data:image/jpeg;base64,' + u; };
 window.setCamSkin = on => { camSkin = !!on; };
 const camU = { tex: { value: camTex }, r0: { value: new THREE.Vector3() }, r1: { value: new THREE.Vector3() }, r2: { value: new THREE.Vector3() },
   f: { value: 500 }, cxy: { value: new THREE.Vector2(640, 360) }, isz: { value: new THREE.Vector2(1280, 720) }, fish: { value: 0 }, dp: { value: 0 },
   ch: { value: 1.3 }, hood: { value: 1 }, op: { value: 0 }, maxD: { value: 70 }, fogC: { value: new THREE.Color(0x15181d) }, fogR: { value: new THREE.Vector2(30, 140) }, base: { value: new THREE.Color(0x888888) }, baseA: { value: 0 } };
+const CAMPROJ = `uniform sampler2D tex; uniform vec3 r0, r1, r2; uniform vec2 cxy, isz; uniform float f, fish, dp, ch, hood;
+  vec4 camSample(vec3 c) {   // c = (truoc, phai, xuong tinh tu cam) -> mau anh cam + do tin (0 = ngoai anh)
+    if (c.x < 0.8) return vec4(0.0);
+    vec3 v = vec3(dot(r0, c), dot(r1, c), dot(r2, c));
+    float cs = cos(dp), sn = sin(dp); float vy = v.y * cs + v.z * sn; float vz = -v.y * sn + v.z * cs; v.y = vy; v.z = vz;
+    if (v.z < 0.15) return vec4(0.0);
+    vec2 p; float rxy = length(v.xy) + 1e-6;
+    if (fish > 0.5) p = cxy + f * atan(rxy, v.z) * v.xy / rxy; else p = cxy + f * v.xy / v.z;
+    vec2 q = p / isz;
+    if (q.x <= 0.0 || q.x >= 1.0 || q.y <= 0.0 || q.y >= hood) return vec4(0.0);
+    float a = smoothstep(0.0, 0.05, q.x) * smoothstep(1.0, 0.95, q.x) * smoothstep(0.0, 0.05, q.y) * smoothstep(hood, hood - 0.12, q.y);
+    return vec4(texture2D(tex, vec2(q.x, 1.0 - q.y)).rgb, a);
+  }`;
 function camMat(baseA) {
   const u = Object.assign({}, camU, { base: { value: new THREE.Color(0x888888) }, baseA: { value: baseA } });
   return new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide,
@@ -246,7 +260,48 @@ function camMat(baseA) {
       }` });
 }
 // mat dat chieu anh: 1 tam phang lon (chieu tung diem anh nen khong can chia luoi)
-const camGround = new THREE.Mesh(new THREE.PlaneGeometry(90, 110), camMat(0)); camGround.rotation.x = -Math.PI / 2; camGround.position.set(0, 0.008, -55); camGround.renderOrder = 1; scene.add(camGround);   // tren moi dai mat dat (<= 0,005), duoi vach (0,012)
+// 01/12 (Kevin: hoc "ghep nhieu khung" cua Reality View): THAM ANH MAT DAT ghep tu nhieu khung theo toa do the gioi (xe di qua van
+// giu hinh duong/vi he duoi + sau xe). Kho 120x120 m (1024^2, ~12 cm/diem) quan vong (toa do the gioi mod 120 m): ghi DUNG o diem cu
+// (khong lay mau lai -> khong mo dan); alpha = do moi, giam dan moi lan ghi de anh cu bi quan vong tu mo di.
+const MOS = 1024, MSZ = 120;
+const mosRT = [0, 1].map(() => { const r = new THREE.WebGLRenderTarget(MOS, MOS, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false });
+  r.texture.wrapS = r.texture.wrapT = THREE.RepeatWrapping; r.texture.generateMipmaps = false; return r; });
+let mosI = 0, mosOk = false; const egoW = { x: 0, y: 0, h: 0 };
+const mosU = Object.assign({}, camU, { prev: { value: mosRT[1].texture }, car: { value: new THREE.Vector3() }, msz: { value: MSZ }, decay: { value: 0.93 } });
+const mosMat = new THREE.ShaderMaterial({ uniforms: mosU, depthTest: false, depthWrite: false,
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: CAMPROJ + `
+    uniform sampler2D prev; uniform vec3 car; uniform float msz, decay, maxD; varying vec2 vUv;
+    void main(){
+      vec2 d = vUv * msz - mod(car.xy, msz); d -= msz * floor(d / msz + 0.5);
+      float c0 = cos(car.z), s0 = sin(car.z); float X = d.x * c0 + d.y * s0; float Y = -d.x * s0 + d.y * c0;
+      vec4 p = texture2D(prev, vUv); p.a *= decay;
+      vec4 c = camSample(vec3(X, Y, ch)); c.a *= 1.0 - smoothstep(maxD * 0.6, maxD, X);
+      float w = p.a > 0.02 ? c.a * (X < 30.0 ? 0.85 : 0.45) : 1.0;
+      gl_FragColor = vec4(mix(p.rgb, c.rgb, c.a > 0.0 ? w : 0.0), max(p.a, c.a));
+    }` });
+const mosScene = new THREE.Scene(), mosCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+{ const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mosMat); q.frustumCulled = false; mosScene.add(q); }
+function mosUpdate() {   // goi khi co anh cam moi
+  if (!camCp) return;
+  mosU.prev.value = mosRT[mosI].texture; mosU.car.value.set(egoW.x, egoW.y, egoW.h);
+  if (!mosOk) mosU.decay.value = 0;
+  renderer.setRenderTarget(mosRT[1 - mosI]); renderer.render(mosScene, mosCam); renderer.setRenderTarget(null);
+  mosU.decay.value = 0.93; mosI = 1 - mosI; mosOk = true; gndU.mos.value = mosRT[mosI].texture;
+}
+const gndU = { mos: { value: mosRT[0].texture }, car: { value: new THREE.Vector3() }, msz: { value: MSZ }, op: camU.op, fogC: camU.fogC, fogR: camU.fogR };
+const camGround = new THREE.Mesh(new THREE.PlaneGeometry(110, 130), new THREE.ShaderMaterial({ uniforms: gndU, transparent: true, depthWrite: false,
+  vertexShader: 'varying vec3 wp; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); wp = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+  fragmentShader: `uniform sampler2D mos; uniform vec3 car, fogC; uniform vec2 fogR; uniform float msz, op; varying vec3 wp;
+    void main(){
+      float X = -wp.z, Y = wp.x; float c0 = cos(car.z), s0 = sin(car.z);
+      vec2 w = car.xy + vec2(X * c0 - Y * s0, X * s0 + Y * c0);
+      vec4 m = texture2D(mos, fract(w / msz));
+      float a = m.a * (1.0 - smoothstep(48.0, 58.0, max(abs(X), abs(Y)))) * op;
+      vec3 col = mix(m.rgb, fogC, smoothstep(fogR.x, fogR.y, length(wp - cameraPosition)));
+      gl_FragColor = vec4(col, a);
+    }` }));
+camGround.rotation.x = -Math.PI / 2; camGround.position.set(0, 0.008, -35); camGround.renderOrder = 1; scene.add(camGround);   // tren moi dai mat dat (<= 0,005), duoi vach (0,012)
 // mat nha 2 ben (day pho): cao/xa theo ban do (d.bd), khong co ban do thi dat sau le ~4 m, cao 7 m
 function facadeMesh() { const m = wallMesh(); m.material = camMat(1); m.renderOrder = 1; return m; }
 const facL = facadeMesh(), facR = facadeMesh();
@@ -276,6 +331,7 @@ function wheels(grp, W, r, axles) { const g = new THREE.CylinderGeometry(r, r, 0
   axles.forEach(z => [-1, 1].forEach(s => { const w = new THREE.Mesh(g, MATS.tire); w.position.set(s * (W / 2 - 0.1), r, z); grp.add(w); })); }
 function addShadow(grp, L, W) { const m = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.35, L * 1.25), new THREE.MeshBasicMaterial({ color: 0, transparent: true, alphaMap: shadowTex, opacity: 0.5, depthWrite: false }));
   m.rotation.x = -Math.PI / 2; m.position.y = 0.015; grp.add(m); grp.userData.shadow = m; }
+const SHIRT = [0x2ecc71, 0x3d7bff, 0xff9f1a, 0xe84393, 0x00b894, 0x8e5cff], HELM = [0xffd23f, 0xff7eb6, 0x4fd1ff, 0xff5a4f, 0xffffff, 0x7ef29a];
 function makeCar(kind, bodyMat) {
   const grp = new THREE.Group(); let L, W;
   if (kind === 'car' || kind === 'ego') {
@@ -295,13 +351,19 @@ function makeCar(kind, bodyMat) {
   } else if (kind === 'moto') {
     L = 1.9; W = 0.7;
     const b = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.5, 1.6), bodyMat); b.position.y = 0.6; grp.add(b);
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.75, 10), bodyMat); t.position.set(0, 1.25, 0.15); grp.add(t);
-    const hd = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), MATS.glass); hd.position.set(0, 1.78, 0.1); grp.add(hd);
+    // 01/12 (Kevin: hoc Reality View): nguoi lai xe may hoat hinh - ao + mu bao hiem mau tuoi, moi xe 1 mau
+    const sm = new THREE.MeshStandardMaterial({ color: SHIRT[(Math.random() * SHIRT.length) | 0], roughness: 0.6, transparent: true });
+    const hm = new THREE.MeshStandardMaterial({ color: HELM[(Math.random() * HELM.length) | 0], roughness: 0.35, transparent: true });
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.75, 10), sm); t.position.set(0, 1.25, 0.15); grp.add(t);
+    const hd = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12), hm); hd.position.set(0, 1.8, 0.1); grp.add(hd);
+    const vz = new THREE.Mesh(new THREE.SphereGeometry(0.205, 14, 8, 0, Math.PI * 2, 1.1, 0.55), MATS.glass); vz.position.copy(hd.position); vz.rotation.x = -0.35; grp.add(vz);
+    grp.userData.mats = [sm, hm];
     const wg = new THREE.CylinderGeometry(0.3, 0.3, 0.12, 14); wg.rotateZ(Math.PI / 2);
     [-0.68, 0.68].forEach(z => { const w = new THREE.Mesh(wg, MATS.tire); w.position.set(0, 0.3, z); grp.add(w); });
   } else {
     L = 0.6; W = 0.6;
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 1.2, 10), bodyMat); t.position.y = 0.9; grp.add(t);
+    const sm = new THREE.MeshStandardMaterial({ color: SHIRT[(Math.random() * SHIRT.length) | 0], roughness: 0.6, transparent: true }); grp.userData.mats = [sm];
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 1.2, 10), sm); t.position.y = 0.9; grp.add(t);
     const hd = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), bodyMat); hd.position.y = 1.65; grp.add(hd);
   }
   // 23/11 (V14 Lite): den hau / den phanh (mo khi chay, sang do khi phanh hoac dung cho trong long duong)
@@ -462,7 +524,7 @@ let curView = 'fsd';
 // FSD (23/11): nhin xeo 3/4 tu sau-trai (thay ro phan duong nguoc chieu), cao, rong nhu man Tesla FSD / GTA thay vi dung sau duoi xe.
 const PRESET = { chase: { fz: 22, fy: 0.8, az: 0, el: 7, r: 35.8, fov: 46 },
                  high:  { fz: 24, fy: 0, az: 0, el: 31, r: 42, fov: 50 },
-                 low:   { fz: 30, fy: 1.0, az: 0, el: 3, r: 37.7, fov: 58 },   // goc thap sat sau xe (ban 0.1.117)
+                 low:   { fz: 30, fy: 1.0, az: 0, el: 2.2, r: 35.6, fov: 60 },   // goc thap sat sau xe (ban 0.1.117)
                  fsd:   { fz: 10, fy: 0, az: 0, el: 26, r: 30, fov: 50 } };   // 23/11 toi: goc V14 Lite - ngay sau xe, cao ~26 do, xe minh nam 2/3 duoi man, thay xa toi giao lo
 const orb = { dAz: 0, dEl: 0, kR: 1 };
 function placeCam() {
@@ -811,6 +873,9 @@ function step(dt) {
   { // 30/11: phu cam that
     if (d.cp) { const c = d.cp; camCp = c; camU.r0.value.set(c.m[0], c.m[1], c.m[2]); camU.r1.value.set(c.m[3], c.m[4], c.m[5]); camU.r2.value.set(c.m[6], c.m[7], c.m[8]);
       camU.f.value = c.f; camU.cxy.value.set(c.cx, c.cy); camU.isz.value.set(c.w, c.h); camU.fish.value = c.fish ? 1 : 0; camU.dp.value = c.dp || 0; camU.ch.value = c.ch; camU.hood.value = c.hood || 1; }
+    { const v = Math.max(0, cur.v); egoW.h += (cur.wz || 0) * dt; egoW.x += Math.cos(egoW.h) * v * dt; egoW.y += Math.sin(egoW.h) * v * dt; }
+    if (mosPend && camSkin) { mosPend = false; mosUpdate(); }
+    gndU.car.value.set(egoW.x, egoW.y, egoW.h);
     const on = camSkin && !!camCp && t - camAt < 3;
     camU.op.value += ((on ? 1 : 0) - camU.op.value) * (1 - Math.exp(-dt / 0.4));
     const vis = camU.op.value > 0.02; camGround.visible = vis; facL.visible = facR.visible = vis;
@@ -1012,7 +1077,7 @@ function step(dt) {
       glow.visible = true; glow.position.set(y, 0.03, -xc); glow.rotation.z = yaw;
       glow.material.color.setHex(col === T.lead ? 0x3e8bff : col); glow.material.opacity = 0.95 * fade;
     }
-    ob.mat.color.setHex(col); ob.mat.opacity = fade; ob.mat.depthWrite = fade > 0.95; if (ob.grp.userData.tail) ob.grp.userData.tail.opacity = fade;
+    ob.mat.color.setHex(col); ob.mat.opacity = fade; ob.mat.depthWrite = fade > 0.95; (ob.grp.userData.mats || []).forEach(m => { m.opacity = fade; m.depthWrite = fade > 0.95; }); if (ob.grp.userData.tail) ob.grp.userData.tail.opacity = fade;
     ob.grp.userData.shadow.material.opacity = T.shadow * fade;
     ob.grp.visible = fade > 0.02;
   }
