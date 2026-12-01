@@ -340,9 +340,19 @@ class MirrorCam(
                 gotFrame = false
                 lastFrameAt = 0L
                 var lastDeliver = 0L
+                var diagAt = SystemClock.elapsedRealtime()
+                var diagGrabN = 0
+                var diagGrabMs = 0L
+                var diagDispatchN = 0
+                var diagDispatchMs = 0L
+                var diagDispatchMax = 0L
+                var diagSkipped = 0
+                var ptsBase = Long.MIN_VALUE
+                var wallBase = 0L
                 var excN = 0                                  // so lan grabImage NEM LOI lien tiep (grabber da bi stop)
                 val startAt = SystemClock.elapsedRealtime()
                 while (want) {
+                    val grabAt = SystemClock.elapsedRealtime()
                     var grabEx = false
                     val f: Frame? = try { g.grabImage() } catch (e: Exception) { grabEx = true; if (excN < 2) log("grab lỗi ${e.message?.take(80)}"); null }
                     if (f == null) {
@@ -365,6 +375,8 @@ class MirrorCam(
                         }
                         continue
                     }
+                    diagGrabN++
+                    diagGrabMs += SystemClock.elapsedRealtime() - grabAt
                     excN = 0
                     // CAM GUONG: cat tre ~2s = khung bi DON HANG (giai ma/TCP cham hon luc toi) -> grabImage luon tra
                     // khung CU. Khac phuc chac (khong ep max_delay=0 gay rung): VOT bo khung ton dong, chi giu khung
@@ -400,9 +412,19 @@ class MirrorCam(
                     }
                     val now = SystemClock.elapsedRealtime()
                     lastFrameAt = now                           // luong con song (watchdog theo doi)
-                    if (now - lastDeliver < (if (is70) 70 else 55)) continue   // ~14fps 70mai / ~18fps cam gương
+                    val pts = g.timestamp
+                    if (ptsBase == Long.MIN_VALUE || pts < ptsBase) { ptsBase = pts; wallBase = now }
+                    val driftMs = (now - wallBase) - (pts - ptsBase) / 1000L
+                    if (now - lastDeliver < (if (is70) 70 else 55)) { diagSkipped++; continue }
                     lastDeliver = now
-                    deliver(cur ?: continue)        // cur luon non-null (f non-null + vot chi gan khung that), guard cho chac
+                    val dispatchAt = SystemClock.elapsedRealtime()
+                    deliver(cur ?: continue)
+                    val cost = SystemClock.elapsedRealtime() - dispatchAt
+                    diagDispatchN++; diagDispatchMs += cost; diagDispatchMax = maxOf(diagDispatchMax, cost)
+                    if (now - diagAt >= 5000) {
+                        log("CORE cam=${kind} ${W}x$H delivered=${diagDispatchN * 1000.0 / (now - diagAt)}fps grabAvg=${diagGrabMs / maxOf(1, diagGrabN)}ms dispatchAvg=${diagDispatchMs / maxOf(1, diagDispatchN)}ms dispatchMax=${diagDispatchMax}ms skipped=$diagSkipped ptsRelativeDrift=${driftMs}ms")
+                        diagAt = now; diagGrabN = 0; diagGrabMs = 0; diagDispatchN = 0; diagDispatchMs = 0; diagDispatchMax = 0; diagSkipped = 0
+                    }
                 }
             } catch (e: Throwable) {
                 status = "lỗi ffmpeg ${if (udp) "UDP" else "TCP"}"

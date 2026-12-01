@@ -418,6 +418,7 @@ class MainActivity : Activity() {
             ) },
             SettingsView.Cat("kt", "Kỹ thuật", { "chẩn đoán" }) { listOf(
                 A("Số liệu AI + ghi 1 khung", null, null) { diag() },
+                A("Xuất Diagnostic Log", "Lưu file .txt vào Drive hoặc bộ nhớ khi đã dừng xe", null) { exportDiagnostic() },
                 A("Xem ảnh mô hình AI đang thấy", null, null) { showModelView() },
                 T("Hiện dòng test/log trên màn", "dòng trạng thái AI + dòng \"Cam: FFMPEG…\" + số liệu hiệu chỉnh · tắt thì ẩn hết, vẫn giữ cảnh báo thật", { prefs.showDbg }, { b -> prefs.showDbg = b }, false),
             ) },
@@ -461,9 +462,31 @@ class MainActivity : Activity() {
         refreshSettings()
     }
 
+    private fun exportDiagnostic() {
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("text/plain").putExtra(Intent.EXTRA_TITLE, "lane-${appVer()}-$stamp.txt"), 9)
+        } catch (_: Exception) { toast("Không mở được trình lưu log") }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         @Suppress("DEPRECATION") super.onActivityResult(req, res, data)
+        if (req == 9 && res == RESULT_OK) {
+            val uri = data?.data ?: return
+            val service = svc
+            Thread {
+                try {
+                    val log = service?.diagnosticText() ?: java.io.File(filesDir, "log-lan.txt").readText()
+                    contentResolver.openOutputStream(uri, "wt")?.use { it.write(log.toByteArray(Charsets.UTF_8)) }
+                        ?: throw java.io.IOException("Không mở được file")
+                    runOnUiThread { toast("Đã lưu Diagnostic Log") }
+                } catch (e: Exception) { runOnUiThread { toast("Lỗi xuất log: ${e.message}") } }
+            }.start()
+            return
+        }
         if (req == 8 && res == RESULT_OK) {
             val uri = data?.data ?: return
             try {

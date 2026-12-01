@@ -993,6 +993,7 @@ class AdasService : Service() {
         if (xcInfo != lastXc) { lastXc = xcInfo; l.line(xcInfo) }
         // chan doan lane 3D (23/11): cap khung vao mo hinh + so lan doi hinh hoc, moi 10 s
         if (now - pairLogAt >= 10_000) { pairLogAt = now
+            l.line("CORE cam=${prefs.camSrc} veh=${vehDet?.lastMs ?: -1}ms targetAI=$targetHz actualAI=$measHz hot=$hot")
             l.line("cap khung ${pairMs}ms · hong $pairBad/$pairAll (bo $pairSkip) · doi hinh hoc $geomN · feed3d ${Scene3D.info}"); pairBad = 0; pairAll = 0; geomN = 0; pairSkip = 0 }
     }
 
@@ -1123,6 +1124,7 @@ class AdasService : Service() {
     }
 
     fun logLine(m: String) { clog?.line(m) }
+    fun diagnosticText(): String = clog?.snapshot() ?: ""
     fun wazeStatus() = waze?.status ?: "chưa chạy"
     fun wazeRetry() { waze?.retry() }
     fun hudConnected() = hudOk
