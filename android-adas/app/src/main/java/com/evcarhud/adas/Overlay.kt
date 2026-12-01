@@ -126,6 +126,7 @@ class Overlay(ctx: Context) : View(ctx) {
                 cv.restoreToCount(sc)
             }
         }
+        if (sn != null && !calib && !pip && sn.camLive) drawObjects(cv, sn)
         if (sn != null && !calib && sn.level >= 3) {
             fill.color = Color.argb(150, 220, 30, 40); cv.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
             txt.textSize = 14 * u; txt.textAlign = Paint.Align.CENTER; txt.color = Color.WHITE
@@ -195,6 +196,43 @@ class Overlay(ctx: Context) : View(ctx) {
                 cv.drawPath(path, fill)
             }
         }
+    }
+
+    /** Fresh YOLO detections only. Associate a lead box to Openpilot geometry, never invent one. */
+    private fun drawObjects(cv: Canvas, sn: Snap) {
+        val boxes = sn.wide ?: return
+        if (android.os.SystemClock.elapsedRealtime() - sn.wideSeq > 450L) return
+        var lead: SignDet.Obj? = null
+        val model = sn.out
+        val cam = sn.cam
+        val dist = sn.leadM
+        if (sn.cal && model != null && cam != null && dist != null && model.leadProb >= 0.5f) {
+            var z = 0f
+            for (k in 0 until Op.N - 1) if (Op.X_IDXS[k + 1] >= dist) {
+                val f = ((dist - Op.X_IDXS[k]) / (Op.X_IDXS[k + 1] - Op.X_IDXS[k])).coerceIn(0f, 1f)
+                z = ((model.laneZ[1][k] + model.laneZ[2][k]) * (1f - f) +
+                    (model.laneZ[1][k+1] + model.laneZ[2][k+1]) * f) / 2f
+                break
+            }
+            if (proj(cam, dist, model.leadY, z, 0)) {
+                val x = (pt[0] - ox) / (imgW * s)
+                val y = (pt[1] - oy) / (imgH * s)
+                lead = boxes.filter { it.cls != 0 && it.conf >= 0.35f &&
+                    x >= it.x1 && x <= it.x2 &&
+                    abs(y - it.y2) <= max(0.015f, (it.y2-it.y1)*0.3f) }
+                    .minByOrNull { abs(x - (it.x1+it.x2)/2f) + abs(y-it.y2) }
+            }
+        }
+        cv.save()
+        cv.clipRect(max(0f, ox), max(0f, oy), min(width.toFloat(), ox+imgW*s), min(height.toFloat(), oy+imgH*s))
+        val d = resources.displayMetrics.density
+        for (b in boxes) {
+            if (b.conf < 0.35f || b.x2 <= b.x1 || b.y2 <= b.y1) continue
+            line.color = if (b === lead) levelColor(sn.level) else Color.argb(145, 245, 245, 245)
+            line.strokeWidth = (if (b === lead) 2.5f else 1.2f) * d
+            cv.drawRoundRect(ox+b.x1*imgW*s, oy+b.y1*imgH*s, ox+b.x2*imgW*s, oy+b.y2*imgH*s, 3f*d, 3f*d, line)
+        }
+        cv.restore()
     }
 
     private fun polyline(cv: Canvas, c: Op.Cam, ys: FloatArray, zs: FloatArray) {

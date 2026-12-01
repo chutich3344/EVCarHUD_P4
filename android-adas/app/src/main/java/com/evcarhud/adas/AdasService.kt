@@ -297,7 +297,7 @@ class AdasService : Service() {
         waze = WazeModLink(this, { m -> clog?.line(m) }) { b -> onWaze(b) }.also { it.start() }
         signDet = SignDet(this, { ob -> main.post { objs = ob; objsAt = SystemClock.elapsedRealtime() } }) { hits -> main.post { onSigns(hits) } }
         vehDet = VehDet(this) { ob, lm, fAt -> main.post { wide = ob; wideAt = fAt; if (lm != null) { laneMk = lm; laneMkAt = wideAt }
-            if (targetHz == 0 && scene3d) publishScene() } }   // 23/11: AI nghi (xe dung lau) van day xe YOLO len canh 3D
+            if (targetHz == 0 && uiVisible) publishScene() } }   // 23/11: AI nghi (xe dung lau) van day xe YOLO len canh 3D
         tlight = TLight(this) { r -> main.post { onTLight(r) } }
         hud = HudLink(this) { m, ok -> hudMsg = m; hudOk = ok; publishIdle() }.also {
             it.onMac = { a -> prefs.hudMac = a; clog?.hudMac = a }
@@ -618,10 +618,10 @@ class AdasService : Service() {
             sd.offer(im, cam?.flip == true, (if (prefs.perf == 0) 2L else 1L) * when (hot) { 0 -> if (now - spdAt < 2500) 200 else 500; 1 -> if (now - spdAt < 2500) 500 else 1000; else -> 2000 })
         }
         // man 3D: nhan xe toan khung 4 lan/giay (may am 2, nong thi dung)
-        if (scene3d && uiVisible && hot < 2) vehDet?.let { vd ->
+        if (uiVisible && hot < 2) vehDet?.let { vd ->
             val g = geom; val p = FloatArray(2)
             val top = if (g != null && g.project(1000f, 0f, 0f, p, 0)) ((p[1] - 0.06f * g.w) / g.h) else 0.3f
-            vd.offer(im, cam?.flip == true, top, if (hot == 0) 250L else 500L, g, lastOut)
+            vd.offer(im, cam?.flip == true, top, if (hot == 0) (if (prefs.perf == 0) 250L else 150L) else 500L, g, lastOut)
         }
         // den giao thong: chi khi xe cham/dung (gan giao lo), thua; nong thi thua hon, rat nong thi tat
         if (prefs.tlight && hot < 3) tlight?.let { tl ->
@@ -1139,12 +1139,12 @@ class AdasService : Service() {
         val goBefore = tlTrack.go
         // 24/11 "dem chua lien mach": xe dung cho den thi giu the 6 s khi quet hut, dang chay 3 s
         val vNow = if (now - gpsAt < 3000 && gpsKmh >= 0) gpsKmh else poseKmh
-        tlTrack.holdMs = if (vNow < 3) 6000L else 3000L
+        tlTrack.holdMs = if (vNow < 3) 2500L else 1500L
         tlTrack.update(r, now)
         if ('U' in tlTrack.go && 'U' !in goBefore) {
             clog?.line("DEN mui ten xanh di thang (den tron ${tlTrack.col ?: '-'})")
             val v0 = if (now - gpsAt < 3000 && gpsKmh >= 0) gpsKmh else poseKmh
-            if (v0 < 3 && prefs.beep && (tlTrack.col == 'R' || tlTrack.col == 'Y')) beeper.green()
+            // CORE: green arrow alone cannot establish permission for ego lane.
             applyRate()
         }
         val col = tlTrack.col
@@ -1178,7 +1178,7 @@ class AdasService : Service() {
         if (limit != null && now - limitAt > 15 * 60_000L) limit = null
         s.limit = limit
         if (now - objsAt < 1500) s.objs = objs
-        if (scene3d && now - wideAt < 1000) {   // 24/11: wideAt = luc chup khung (them thoi gian AI chay) -> noi 0,7 -> 1,0 s
+        if (now - wideAt < 700) {   // 24/11: wideAt = luc chup khung (them thoi gian AI chay) -> noi 0,7 -> 1,0 s
          s.wide = wide; s.wideSeq = wideAt; s.wideAge = now - wideAt }   // 23/11: 1,2 s -> 0,7 s (xe da qua van con hien)
         s.cal = (!prefs.autoCalib || prefs.calibrated) && (poseErrF.isNaN() || poseErrF < 2.5f)   // + thi giac khong tin (70mai meo: pose lech GPS)
         if (scene3d && now - laneMkAt < 1500) s.lm = laneMk
@@ -1196,7 +1196,7 @@ class AdasService : Service() {
         if (nl != null && (limit == null || limit == nl || navLimAt > limitAt)) { s.limit = nl; s.limitSrc = if (waze?.ok == true) "Waze" else "GOFA" }
         if (s.limit == null && prefs.defLimit && gpsAt > 0) road?.cur?.let { d -> if (d.kmh != null) { s.limit = d.kmh; s.limitWhy = d.why } }
         if (lastSign != null && now - lastSignAt <= 8000) s.sign = lastSign
-        if (prefs.tlight && tlTrack.col != null) { s.tl = tlTrack.col; s.tlSec = tlTrack.cur(now); s.tlGo = tlTrack.go; if (now - tlResAt < 800) s.tlLamps = tlTrack.lamps }
+        if (prefs.tlight && tlTrack.col != null && now - tlTrack.seenAt < tlTrack.holdMs) { s.tl = tlTrack.col; s.tlSec = tlTrack.cur(now); s.tlGo = tlTrack.go; if (now - tlResAt < 800) s.tlLamps = tlTrack.lamps }
         val lim = s.limit
         s.over = lim != null && v > lim + 3
         // chi keu khi vuot bien that; toc do mac dinh chi hien chu (tranh keu sai tren duong ngoai do thi 80-90)
@@ -1306,7 +1306,7 @@ class AdasService : Service() {
         val c = tlTrack.col
         val live = prefs.tlight && c != null && now - tlTrack.seenAt < tlTrack.holdMs
         // den tron do/vang + mui ten xanh di thang: HUD bao xanh (khong so, so dem la cua den tron do)
-        val goU = (c == 'R' || c == 'Y') && 'U' in tlTrack.go
+        val goU = false // CORE: do not convert an unrelated arrow to green HUD state
         val msg = if (!live) "T1|-" else if (goU) "T1|G|-" else "T1|$c|${tlTrack.cur(now) ?: "-"}"
         if (!live) {
             if (tlSent != "T1|-") tlOffLeft = 2

@@ -418,6 +418,7 @@ class MainActivity : Activity() {
             ) },
             SettingsView.Cat("kt", "Kỹ thuật", { "chẩn đoán" }) { listOf(
                 A("Số liệu AI + ghi 1 khung", null, null) { diag() },
+                A("Video Replay AI", "Thử YOLO và đèn từ video đã quay; chỉ dùng khi dừng xe", null) { pickReplay() },
                 A("Xuất Diagnostic Log", "Lưu file .txt vào Drive hoặc bộ nhớ khi đã dừng xe", null) { exportDiagnostic() },
                 A("Xem ảnh mô hình AI đang thấy", null, null) { showModelView() },
                 T("Hiện dòng test/log trên màn", "dòng trạng thái AI + dòng \"Cam: FFMPEG…\" + số liệu hiệu chỉnh · tắt thì ẩn hết, vẫn giữ cảnh báo thật", { prefs.showDbg }, { b -> prefs.showDbg = b }, false),
@@ -462,6 +463,14 @@ class MainActivity : Activity() {
         refreshSettings()
     }
 
+    private fun pickReplay() {
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("video/*"), 10)
+        } catch (_: Exception) { toast("Không mở được trình chọn video") }
+    }
+
     private fun exportDiagnostic() {
         val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
         try {
@@ -474,6 +483,12 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         @Suppress("DEPRECATION") super.onActivityResult(req, res, data)
+        if (req == 10 && res == RESULT_OK) {
+            val uri = data?.data ?: return
+            closeSettings()
+            ReplayDialog.show(this, uri)
+            return
+        }
         if (req == 9 && res == RESULT_OK) {
             val uri = data?.data ?: return
             val service = svc

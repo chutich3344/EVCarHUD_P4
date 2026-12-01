@@ -583,38 +583,38 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         }
 
         fun update(r: Res, now: Long) {
-            for (d in r.go) { val a = goSeen[d]; if (a == null || now - a[1] > 2500) goSeen[d] = longArrayOf(now, now, 1) else { a[1] = now; a[2]++ } }
-            go = goSeen.filter { now - it.value[1] <= 2500 && it.value[2] >= 2 }.keys.sorted().joinToString("")
-            if (r.col == null) { if (now - seenAt > holdMs) { mainBox = null; col = null; sec = -1; lamps = emptyList(); streak.clear() }; want = null; return }
-            seenAt = now; lamps = r.lamps
-            val present = r.lamps.map { it.col }.toSet().ifEmpty { setOf(r.col) }
-            for (c in present) { val st = streak[c]; if (st == null || now - st[1] > 2500) streak[c] = longArrayOf(now, now) else st[1] = now }
-            // 23/11 test that: dung cho do, den minh chuyen xanh nhung khung van con 1 den do khac (huong khac / mui ten / bi cat
-            // khoi man) to hon -> cu bao DO. Luat: khi trong khung co nhieu mau, MAU MOI XUAT HIEN (sau mau kia >= 1,5 s) thang;
-            // cung luc xuat hien thi theo den to + gan giua nhat (r.col).
-            var w: Char = r.col
-            if (present.size > 1) {
-                val nw = present.maxByOrNull { streak[it]!![0] }!!
-                val older = present.filter { it != nw }.minOf { streak[it]!![0] }
-                if (streak[nw]!![0] - older >= 1500) w = nw
+            // Lock to the previously observed physical lamp rather than the newest color.
+            // Arrow direction alone is not sufficient evidence of the ego lane.
+            go = ""
+            lamps = r.lamps
+            val lock = mainBox
+            val candidate = if (lock != null && now - seenAt <= holdMs) {
+                r.lamps.filter { it.conf >= 0.35f && boxIou(lock, it) >= 0.3f }
+                    .maxByOrNull { boxIou(lock, it) * it.conf }
+            } else {
+                if (lock != null) { clear(); lamps = r.lamps }
+                r.lamps.filter { it.col == r.col && it.conf >= 0.5f }
+                    .maxByOrNull { (it.x2-it.x1)*(it.y2-it.y1)*it.conf }
             }
+            if (candidate == null) {
+                cand = null; candN = 0; want = null
+                if (now - seenAt > holdMs) clear()
+                return
+            }
+            val w = candidate.col
             want = w
-            val wl = r.lamps.filter { it.col == w }.maxByOrNull { (it.x2 - it.x1) * (it.y2 - it.y1) * it.conf }
             if (w != col) {
-                if (cand == w && now - candAt < 2500) candN++ else { cand = w; candN = 1 }   // lan khop cu qua 2,5 s khong tinh
+                if (cand == w && now - candAt < 2500) candN++ else { cand = w; candN = 1 }
                 candAt = now
-                // 24/11 ("so chuyen mau cham"): CHINH hop den dang theo doi doi mau (cung vi tri, IoU >= 0,3) -> doi ngay,
-                // khong cho lan quet thu 2 (do -> xanh hien som hon 1 nhip quet). Den khac / moi xuat hien van can 2 lan.
-                val same = wl != null && wl.conf >= 0.35f && mainBox?.let { boxIou(it, wl) >= 0.3f } == true && now - seenPrev < 2500
-                // den moi xuat hien: 1 lan quet chi nhan neu tin cay >= 0,5 (vung quet rong hon -> chan bao nham 1 khung)
-                val first = col == null && !r.night && (wl?.conf ?: 0f) >= 0.5f
-                // dem: den VANG (de nham den duong/bien hieu) can 3 lan quet khop
-                val need = if (r.night && w == 'Y') 3 else 2
-                if (candN >= need || first || (same && !(r.night && w == 'Y'))) { prevCol = col; col = w; changedAt = now; sec = -1; pendV = -1 } else { seenPrev = now; return }
-            }
-            if (wl != null) mainBox = floatArrayOf(wl.x1, wl.y1, wl.x2, wl.y2)
+                val need = if (w == 'G' || (r.night && w == 'Y')) 3 else 2
+                if (candN < need) return
+                prevCol = col; col = w; changedAt = now; sec = -1; pendV = -1
+                cand = null; candN = 0
+            } else { cand = null; candN = 0 }
+            seenAt = now
+            mainBox = floatArrayOf(candidate.x1, candidate.y1, candidate.x2, candidate.y2)
             seenPrev = now
-            val v = (if (w == r.col) r.sec else null) ?: r.lamps.firstOrNull { it.col == w && it.sec != null }?.sec ?: return
+            val v = candidate.sec ?: return
             val pred = cur(now)
             when {
                 // 1 chu so ma chua co du doan (hoac du doan con >= 12 s) de la doc thieu 1 chu so -> phai khop 2 lan moi nhan
