@@ -57,6 +57,12 @@ int ui_speed_right(void);                              /* mep phai so toc do (o 
 bool ui_sign_slot(lv_area_t *a, int *lim, bool hide);
 bool ui_xa_slot(lv_area_t *a);                       /* bo cuc 2 cot: o xADAS duoi the bien (false: man nay khong co) */
 void ui_set_date(int day, int month);
+void ui_set_year(int year);                          /* 03/12: goi truoc ui_set_date; man cho kieu lich (am lich, Tet) */
+/* 03/12 man cho kieu lich: thoi tiet chi tiet tu open-meteo. Gia tri khong co: UI_WX_NA. */
+#define UI_WX_NA (-999)
+void ui_set_weather_detail(int temp_c, int humidity, int rain_pct, int aqi, const char *cond, const char *city);
+/* 03/12: app LANE (4556d005) dang gui goi: o nguon "LANE" sang tren thanh tren va man cho */
+void ui_set_lane(bool live);
 bool ui_get_clock(int *h, int *m);                /* false: chua co gio */
 enum { UI_TSRC_NONE = 0, UI_TSRC_RTC = 1, UI_TSRC_PHONE = 2, UI_TSRC_NTP = 3 };   /* nguon gio, thap -> cao */
 void ui_set_time_source(int src);                 /* man cho: o "Gio: Wi-Fi / dien thoai / RTC" */

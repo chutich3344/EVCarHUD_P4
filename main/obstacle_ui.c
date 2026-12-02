@@ -400,9 +400,11 @@ static void xa_chip(void)
     char b[24];
     int c = 0;
     if (!s_xa_on) b[0] = 0;
-    else if (s_ph) {                                         /* app dien thoai: chip LAN xanh / xam / do */
-        snprintf(b, sizeof b, "LÀN");
-        c = !s_xa_live ? UI_XA_GREY : s_ph_ldw != '-' ? UI_XA_RED : s_ph_lanes ? UI_XA_GREEN : UI_XA_GREY;
+    else if (s_ph) {                                         /* app dien thoai: chip LANE */
+        /* 03/12: app con gui la chip sang (xanh duong: chua thay vach, vd dang dung; xanh la: thay 2 vach; do: lan lan).
+         * Truoc day chua thay vach thi xam -> anh tuong app khong noi. Chi xam khi mat goi > 3 s. */
+        snprintf(b, sizeof b, "LANE");
+        c = !s_xa_live ? UI_XA_GREY : s_ph_ldw != '-' ? UI_XA_RED : s_ph_lanes ? UI_XA_GREEN : UI_XA_CYAN;
         ui_xadas_chip(b, c);
         return;
     }
