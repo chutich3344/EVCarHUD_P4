@@ -42,7 +42,7 @@ class MainActivity : Activity() {
             val s = (b as AdasService.LocalBinder).service
             svc = s
             s.camInfo()?.let { overlay.imgW = it.size.width; overlay.imgH = it.size.height }
-            s.onSnap = { sn -> overlay.snap = sn; temp.snap = sn; if (map.visibility == View.VISIBLE) map.update(sn); scene?.update(sn) }
+            s.onSnap = { sn -> if (!sn.camLive) overlay.frame = null; overlay.snap = sn; temp.snap = sn; if (map.visibility == View.VISIBLE) map.update(sn); scene?.update(sn) }
             s.onPreview = { bm -> overlay.frame = bm; scene?.camFrame(bm) }
             s.uiVisible = started
             s.scene3d = scene?.visibility == View.VISIBLE
@@ -101,6 +101,7 @@ class MainActivity : Activity() {
         }
         askPerms()
         handleNav(intent)
+        if (b == null) root.post { if (!isFinishing) showStartupCheck() }
     }
 
     override fun onNewIntent(i: Intent) {
@@ -283,6 +284,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         svc?.onSnap = null
         svc?.onPreview = null
+        startupDialog?.dismiss()
         if (svc != null) try { unbindService(conn) } catch (_: Exception) {}
         super.onDestroy()
     }
@@ -296,7 +298,7 @@ class MainActivity : Activity() {
             if (started && failed != null && failed == prefs.camSrc) {
                 CameraWifi.failure = null
                 val ssid = CameraWifi.get(this@MainActivity,failed)?.ssid
-                if (ssid != null) AlertDialog.Builder(this@MainActivity).setTitle("Không kết nối được Wi-Fi camera")
+                if (ssid != null && startupDialog?.isShowing != true) AlertDialog.Builder(this@MainActivity).setTitle("Không kết nối được Wi-Fi camera")
                     .setMessage("Có thể sai mật khẩu, camera ngoài vùng phủ hoặc Android chưa cho phép kết nối riêng.")
                     .setPositiveButton("Nhập mật khẩu") { _,_ -> cameraPassword(failed,ssid) }
                     .setNeutralButton("Wi-Fi thường") { _,_ -> CameraWifi.setHidden(this@MainActivity,failed,false); svc?.restartCam(); toast("Kết nối Wi-Fi camera trong cài đặt Android") }
@@ -304,6 +306,30 @@ class MainActivity : Activity() {
             }
             if(started) cameraUi.postDelayed(this,1000)
         }
+    }
+    private var startupDialog: AlertDialog? = null
+    private fun showStartupCheck() {
+        if (startupDialog?.isShowing == true || isFinishing) return
+        val body = android.widget.TextView(this).apply { textSize=16f; setPadding(24,16,24,16) }
+        val d = AlertDialog.Builder(this).setTitle("LANE · Kiểm tra khởi động")
+            .setView(body).setPositiveButton("Vào LANE",null)
+            .setNeutralButton("Chọn camera") { _,_ ->
+                AlertDialog.Builder(this).setTitle("Nguồn camera").setItems(arrayOf("Điện thoại","70mai","Sinjet")) { _,i ->
+                    if(i==0) { prefs.camSrc="phone"; svc?.switchCam() } else chooseCameraWifi(if(i==1)"70mai" else "mirror")
+                }.show()
+            }.create()
+        startupDialog=d
+        d.show()
+        val update=object:Runnable {
+            override fun run() {
+                if(!d.isShowing || isDestroyed) return
+                body.text=StartupCheck.report(this@MainActivity,prefs.camSrc,overlay.snap)
+                cameraUi.postDelayed(this,1000)
+            }
+        }
+        d.setOnDismissListener { cameraUi.removeCallbacks(update); startupDialog=null }
+        update.run()
+        svc?.logLine("STARTUP "+StartupCheck.report(this,prefs.camSrc,overlay.snap).replace("\n"," | "))
     }
     private fun chooseCameraWifi(kind: String) {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
@@ -360,7 +386,7 @@ class MainActivity : Activity() {
     private fun askPerms() {
         val need = mutableListOf(Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         if (Build.VERSION.SDK_INT >= 31) { need += Manifest.permission.BLUETOOTH_SCAN; need += Manifest.permission.BLUETOOTH_CONNECT }
-        if (Build.VERSION.SDK_INT >= 33) need += Manifest.permission.POST_NOTIFICATIONS
+        if (Build.VERSION.SDK_INT >= 33) { need += Manifest.permission.POST_NOTIFICATIONS; need += Manifest.permission.NEARBY_WIFI_DEVICES }
         val missing = need.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isEmpty()) startService() else requestPermissions(missing.toTypedArray(), 1)
     }
@@ -442,6 +468,7 @@ class MainActivity : Activity() {
                     val m = when (k) { 1 -> "mirror"; 2 -> "70mai"; else -> "phone" }
                     if (m == "phone") { prefs.camSrc=m; svc?.switchCam() } else chooseCameraWifi(m)
                 }, false),
+                A("Kiểm tra kết nối", "Wi-Fi kép, Internet, camera, AI", null) { showStartupCheck() },
                 if (prefs.camSrc != "phone") A("Chọn Wi-Fi camera", CameraWifi.get(this,prefs.camSrc)?.ssid ?: "Chưa lưu camera", null) { chooseCameraWifi(prefs.camSrc) } else null,
                 if (prefs.camSrc != "phone") A("Nhập lại mật khẩu", "Nếu mật khẩu mặc định không kết nối được", null) { val k=prefs.camSrc; val ssid=CameraWifi.get(this,k)?.ssid; if(ssid!=null) cameraPassword(k,ssid) else chooseCameraWifi(k) } else null,
                 if (prefs.camSrc != "phone") T("Wi-Fi ẩn (thử nghiệm)", "Tách mạng camera khỏi Wi-Fi Internet nếu máy hỗ trợ", { CameraWifi.hidden(this,prefs.camSrc) }, { b -> CameraWifi.setHidden(this,prefs.camSrc,b); svc?.restartCam() }, false) else null,

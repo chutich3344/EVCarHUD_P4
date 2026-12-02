@@ -366,6 +366,7 @@ class AdasService : Service() {
      *  dut han (bao "Dang ngat ket noi cu, cho 2s") -> cam moi noi SACH, khong bi 2 cam giành mang. */
     private fun rebuildCamGuarded() {
         val wifiOld = cam is MirrorCam
+        lastFrameAt=0L
         cam?.release(); cam = null
         pendingCam?.let { main.removeCallbacks(it) }
         val go = Runnable { pendingCam = null; loadMsg = ""; makeCam(); rebuildGeom(); applyRate() }
@@ -998,6 +999,7 @@ class AdasService : Service() {
     }
 
     private fun onResult(o: Op.Out, g: Op.Cam, v: Float, ldw: Char, off: Float?, leadM: Float?, ttc: Float?, level: Int, near: Boolean) {
+        if(lastFrameAt==0L || SystemClock.elapsedRealtime()-lastFrameAt>2000L) return
         lastNear = near
         val offCm = off?.let { (it * 100).roundToInt() }
         val s = Snap(o, g, prefs.camH, v, ldw, offCm, leadM, ttc, level, if (targetHz == 0) 0 else measHz, lastMs, model?.backend ?: "-",
@@ -1240,7 +1242,7 @@ class AdasService : Service() {
         targetHz = hz
         val c = cam ?: return
         // Khong can camera: AI dung va khong ai xem man hinh -> tat han camera
-        if (hz == 0 && !uiVisible && !tlWait()) { if (c.isOpen) c.close() }
+        if (hz == 0 && !uiVisible && !tlWait() && prefs.camSrc == "phone") { if (c.isOpen) c.close() }
         else { if (!c.isOpen) { c.open(); camOpenAt = SystemClock.elapsedRealtime() }; c.setRate(if (hz == 0) 15 else hz) }
     }
 
@@ -1255,7 +1257,8 @@ class AdasService : Service() {
             if (parked && fresh && gpsKmh > 5f) parked = false
             if (!fresh) parked = false
             applyRate()
-            if (targetHz == 0) {
+            if (targetHz == 0 || lastFrameAt==0L || now-lastFrameAt>2000L) {
+                if(lastFrameAt==0L || now-lastFrameAt>2000L) beeper.update(0, '-', false)
                 publishIdle()
                 hud?.send("A1|-|0|0|0|0|0|0|0|${if (fresh) gpsKmh.roundToInt() else 0}|${stateCode()}".toByteArray())
             }

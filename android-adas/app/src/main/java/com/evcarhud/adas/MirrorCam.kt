@@ -105,6 +105,9 @@ class MirrorCam(
     private val profile = CameraWifi.get(ctx, kind)
     private val hiddenMode = CameraWifi.hidden(ctx, kind) && profile != null && Build.VERSION.SDK_INT >= 29
     @Volatile private var denied = false
+    @Volatile private var retryNetAt=0L
+    private var failureReported=false
+    @Volatile private var retired=false
     private var profileSaved=false
     private fun correctNet(n: Network): Boolean {
         val ip = myIp(n) ?: return false
@@ -114,7 +117,7 @@ class MirrorCam(
         if (!want || !correctNet(n)) return
         synchronized(netLock) {
             if (!want || camNet == n) return
-            camNet = n; registered70 = false
+            camNet = n; registered70 = false; failureReported=false
             log("Camera network OK ip=${myIp(n)} hidden=$hiddenMode")
             netLock.notifyAll()
         }
@@ -127,7 +130,7 @@ class MirrorCam(
      *  Chong nhay mang = viec nguoi dung (quen Wi-Fi nha / tat tu doi mang) — app chi lo khong dap nham router. */
     private fun acquireCamNet(timeoutMs: Long): Network? {
         camNet?.let { if(correctNet(it)) return it else camNet=null }
-        if (denied) return null
+        if (denied) { if (SystemClock.elapsedRealtime()<retryNetAt) return null; denied=false }
         if (netCb == null) {
             val b = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                 .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -158,8 +161,8 @@ class MirrorCam(
                 override fun onUnavailable() {
                     synchronized(netLock) {
                         if(netCb !== this) return
-                        netCb = null; camNet = null; denied = hiddenMode
-                        if(hiddenMode) CameraWifi.failure = kind
+                        netCb = null; camNet = null; denied = hiddenMode; retryNetAt=SystemClock.elapsedRealtime()+30000L
+                        if(hiddenMode && !failureReported) { failureReported=true; CameraWifi.failure = kind }
                         netLock.notifyAll()
                     }
                     log("Camera Wi-Fi unavailable (password, range or system approval)")
@@ -172,8 +175,8 @@ class MirrorCam(
                 if(!hiddenMode) cm.allNetworks.firstOrNull { correctNet(it) &&
                     cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true }?.let { acceptNet(it) }
             } catch (_: Exception) {
-                netCb = null; denied = hiddenMode
-                if(hiddenMode) CameraWifi.failure = kind
+                netCb = null; denied = hiddenMode; retryNetAt=SystemClock.elapsedRealtime()+30000L
+                if(hiddenMode && !failureReported) { failureReported=true; CameraWifi.failure = kind }
                 log("Camera Wi-Fi request failed"); return null
             }
         }
@@ -278,7 +281,8 @@ class MirrorCam(
     }
 
     override fun open() {
-        if (worker?.isAlive == true) { want = true; return }
+        if(retired) return
+        if (worker?.isAlive == true) return
         want = true
         worker = Thread { runLoop() }.apply { isDaemon = true; name = "mirror-ffmpeg"; start() }
         watch = Thread { watchLoop() }.apply { isDaemon = true; name = "mirror-watch"; start() }
@@ -572,7 +576,8 @@ class MirrorCam(
         want = false
         val g = grabber
         grabber = null
-        try { g?.stop() } catch (_: Exception) {}   // mo khoa grabImage dang cho
+        // Do not block the UI on native FFmpeg stop; worker owns final release.
+        if (g != null) Thread { try { g.stop() } catch (_: Exception) {} }.apply { isDaemon=true; start() }
         keep?.interrupt(); keep = null
         watch?.interrupt()
         worker?.interrupt()
@@ -583,7 +588,7 @@ class MirrorCam(
 
     override fun setRate(hz: Int) {}
     override fun setPreview(s: Surface?) {}
-    override fun release() { close() }
+    override fun release() { retired=true; close() }
 
     companion object {
         private const val TAG = "MirrorCam"
