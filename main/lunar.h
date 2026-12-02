@@ -13,4 +13,9 @@ void lunar_year_name(int lunar_year, char *buf, int cap);
 /* so ngay tu hom nay toi mung 1 Tet ke tiep; 0 = hom nay la mung 1 */
 int lunar_days_to_tet(int dd, int mm, int yy);
 
+/* le lon gan nhat (duong + am lich) trong `within` ngay toi: tra so ngay (0 = hom nay), -1 = khong co; *name = ten ngan */
+int lunar_next_holiday(int dd, int mm, int yy, int within, const char **name);
+/* am lich -> duong lich (thang thuong), tra nam duong lich */
+int lunar_solar_of(int ld, int lm, int ly, int *dd, int *mm);
+
 #endif

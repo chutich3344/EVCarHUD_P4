@@ -60,7 +60,7 @@ void ui_set_date(int day, int month);
 void ui_set_year(int year);                          /* 03/12: goi truoc ui_set_date; man cho kieu lich (am lich, Tet) */
 /* 03/12 man cho kieu lich: thoi tiet chi tiet tu open-meteo. Gia tri khong co: UI_WX_NA. */
 #define UI_WX_NA (-999)
-void ui_set_weather_detail(int temp_c, int humidity, int rain_pct, int aqi, const char *cond, const char *city);
+void ui_set_weather_detail(int temp_c, int humidity, int rain_pct, int tmax, int tmin, const char *cond, const char *city);
 /* 03/12: app LANE (4556d005) dang gui goi: o nguon "LANE" sang tren thanh tren va man cho */
 void ui_set_lane(bool live);
 bool ui_get_clock(int *h, int *m);                /* false: chua co gio */
