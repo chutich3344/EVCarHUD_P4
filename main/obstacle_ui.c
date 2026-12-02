@@ -791,14 +791,19 @@ static bool tl_paint(void)
     if (!live && (s_tl_col || s_tl_arr)) { s_tl_col = 0; s_tl_sec = -1; s_tl_arr = 0; }
     ui_hold_drive(live);                                         /* do den lau: khong ve man cho */
     bool warn = eff_level() >= OBS_CAUTION;                      /* xe truoc gan / qua gan: o canh bao giu cho */
-    if (!live || warn || !ui_xa_slot(&a)) {
+    bool stopped = ui_get_speed() >= 0 && ui_get_speed() < 3;    /* dung den sau xe khac thi xe truoc luon "gan": van hien den */
+    if (!live || (warn && !stopped) || !ui_xa_slot(&a)) {
         if (!lv_obj_has_flag(s_tl, LV_OBJ_FLAG_HIDDEN)) { vis(s_tl, false); s_tl_sig[0] = 0; s_tl_cell = false; vis(s_xc, s_xc_on); }
         return false;
     }
     bool night = ui_is_night();
-    bool big = s_tl_style == 2 && ui_get_speed() >= 0 && ui_get_speed() < 3;
+    /* 03/12: xe dung (< 3 km/h) -> den + so giay + mui ten phong to gan kin man (duoi thanh tren), an toc do va bien */
+    bool full = stopped;
+    bool big = full || (s_tl_style == 2 && ui_get_speed() >= 0 && ui_get_speed() < 3);
     int cellH = a.y2 - a.y1 + 1;
-    if (big) {                                                   /* cot trai: duoi hang km/h + dong ho, toi day o duoi bien */
+    if (full) {
+        a.x1 = 0; a.x2 = 479; a.y1 = 31; a.y2 = 319;              /* phu kin phan duoi thanh tren */
+    } else if (big) {                                            /* cot trai: duoi hang km/h + dong ho, toi day o duoi bien */
         a.x2 = a.x1 - 10;
         a.x1 = 6;
         a.y1 = a.y1 - cellH - 10 + 24;
@@ -809,7 +814,7 @@ static bool tl_paint(void)
     bool soon = (ci == 0 && sec >= 0 && sec <= 3);               /* do sap het: nhac chuan bi */
     bool blink = ci == 2 && sec >= 0 && sec <= 3 && (lv_tick_get() / 250) % 2;   /* xanh sap het: so chop 2 Hz */
     char sig[96];
-    snprintf(sig, sizeof sig, "%d,%d,%d,%d|%d%d%d|%c%d|%d|%d", (int)a.x1, (int)a.y1, (int)a.x2, (int)a.y2, night, big, blink,
+    snprintf(sig, sizeof sig, "%d,%d,%d,%d|%d%d%d%d|%c%d|%d|%d", (int)a.x1, (int)a.y1, (int)a.x2, (int)a.y2, night, big, full, blink,
              s_tl_col ? s_tl_col : '-', sec, s_tl_style, s_tl_arr);
     if (!strcmp(sig, s_tl_sig)) return true;
     snprintf(s_tl_sig, sizeof s_tl_sig, "%s", sig);
@@ -822,7 +827,7 @@ static bool tl_paint(void)
     lv_color_t fg = lv_color_hex((night ? fgN : fgD)[ci]);
     lv_obj_set_pos(s_tl, a.x1, a.y1);
     lv_obj_set_size(s_tl, w, h);
-    if (big) {                                                   /* de len nen trang: khong vien, cung mau nen */
+    if (big && !full) {                                          /* de len nen trang: khong vien, cung mau nen */
         lv_obj_set_style_bg_color(s_tl, lv_color_hex(night ? 0x000000 : 0xECEDF1), 0);
         lv_obj_set_style_border_width(s_tl, 0, 0);
         lv_obj_set_style_shadow_width(s_tl, 0, 0);
@@ -834,13 +839,18 @@ static bool tl_paint(void)
         lv_obj_set_style_shadow_color(s_tl, night ? lv_color_black() : lv_color_hex(0x96A0B8), 0);
         lv_obj_set_style_shadow_opa(s_tl, night ? 128 : 140, 0);
     }
+    lv_obj_set_style_radius(s_tl, full ? 0 : 14, 0);
+    if (full) {                                                  /* kin man: nen pha mau den, khong vien / bong */
+        lv_obj_set_style_border_width(s_tl, 0, 0);
+        lv_obj_set_style_shadow_width(s_tl, 0, 0);
+    }
 
     /* hop den doc 3 bong ben trai */
     int gap = big ? 8 : 4, pad = big ? 7 : 5;
     int dl = (h - 2 * (big ? 14 : 10) - 2 * pad - 2 * gap) / 3;
-    if (dl > (big ? 46 : 28)) dl = big ? 46 : 28;
+    if (dl > (full ? 68 : big ? 46 : 28)) dl = full ? 68 : big ? 46 : 28;
     int hw = dl + 2 * pad, hh = 3 * dl + 2 * gap + 2 * pad;
-    int hx = big ? 8 : 10;
+    int hx = full ? 24 : big ? 8 : 10;
     lv_obj_set_size(s_tl_house, hw, hh);
     lv_obj_set_pos(s_tl_house, hx, (h - hh) / 2 - 2);
     lv_obj_set_style_radius(s_tl_house, hw / 2 < 14 ? hw / 2 : 14, 0);
@@ -860,14 +870,15 @@ static bool tl_paint(void)
     int as = 0;
     if (na) {
         as = (h - 14 - (na - 1) * 5) / na;
-        if (as > (big ? 56 : 40)) as = big ? 56 : 40;
+        if (as > (full ? 82 : big ? 56 : 40)) as = full ? 82 : big ? 56 : 40;
         int ay = (h - (na * as + (na - 1) * 5)) / 2, k = 0;
         for (int i = 0; i < 3; i++) {
             bool on = s_tl_arr & (1 << i);
             vis(s_tl_abox[i], on);
             if (!on) continue;
             lv_obj_set_size(s_tl_abox[i], as, as);
-            lv_obj_set_pos(s_tl_abox[i], w - 9 - as, ay + k * (as + 5));
+            lv_obj_set_pos(s_tl_abox[i], w - (full ? 26 : 9) - as, ay + k * (as + 5));
+            lv_obj_set_style_radius(s_tl_abox[i], full ? 14 : 8, 0);
             int is = as - 6;
             lv_image_set_scale(s_tl_arrow[i], (uint32_t)(is * 256 / 64));
             lv_obj_set_pos(s_tl_arrow[i], 3, 3);
@@ -880,8 +891,8 @@ static bool tl_paint(void)
     /* phan chu + so ben phai hop den */
     static const char *const nm[3] = {"ĐÈN ĐỎ", "ĐÈN VÀNG", "ĐÈN XANH"};
     const char *lab = nolamp ? "MŨI TÊN" : soon ? "CHUẨN BỊ" : nm[ci];
-    int rx = hx + hw + (big ? 14 : 8), rw = w - rx - (big ? 8 : 8) - (na ? as + 6 : 0);
-    const lv_font_t *lf = big ? &ui_font_txt20 : (sec >= 0 ? &ui_font_txt14 : &ui_font_txt16);
+    int rx = hx + hw + (big ? 14 : 8), rw = w - rx - (big ? 8 : 8) - (na ? as + (full ? 20 : 6) : 0);
+    const lv_font_t *lf = full ? &ui_font_txt26 : big ? &ui_font_txt20 : (sec >= 0 ? &ui_font_txt14 : &ui_font_txt16);
     lv_obj_set_style_text_font(s_tl_lab, lf, 0);
     set_txt(s_tl_lab, lab);
     lv_obj_set_style_text_color(s_tl_lab, sec >= 0 ? (night ? lv_color_white() : lv_color_hex(0x14112B)) : fg, 0);
@@ -918,7 +929,7 @@ static bool tl_paint(void)
     }
     vis(s_tl, true);
     s_tl_cell = !big;
-    vis(s_xc, big && s_xc_on);
+    vis(s_xc, big && !full && s_xc_on);
     lv_obj_move_foreground(s_tl);
     if (!lv_obj_has_flag(s_crit, LV_OBJ_FLAG_HIDDEN)) lv_obj_move_foreground(s_crit);
     return true;
