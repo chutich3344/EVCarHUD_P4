@@ -9,31 +9,39 @@ import android.net.wifi.WifiManager
 import android.os.Build
 
 object StartupCheck {
-    fun report(ctx: Context, kind:String, snap:Snap?):String {
+    data class Item(val title:String,val detail:String,val state:Int)
+    fun dual(ctx:Context):Boolean = if(Build.VERSION.SDK_INT>=31) try {
+        (ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).isStaConcurrencyForLocalOnlyConnectionsSupported
+    } catch(_:Exception){false} else false
+    fun mode(ctx:Context,kind:String):String = when {
+        kind=="phone" -> "Camera điện thoại · Internet mặc định"
+        dual(ctx) -> "Wi-Fi riêng: thiết bị báo hỗ trợ · cần kiểm tra RTSP"
+        else -> "Giới hạn Dual STA · ưu tiên Wi-Fi camera + 4G/5G"
+    }
+    fun items(ctx:Context,kind:String,snap:Snap?):List<Item>{
         val wifi=ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         val cm=ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val dual=if(Build.VERSION.SDK_INT>=31) try { if(wifi.isStaConcurrencyForLocalOnlyConnectionsSupported) "Hỗ trợ" else "Không hỗ trợ theo Android" } catch(_:Exception) {"Chưa xác định"} else "Android dưới 12"
-        val validated=try { cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)==true } } catch(_:Exception){false}
-        val networks=try { cm.allNetworks.count { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true } } catch(_:Exception){0}
+        val nets=try{cm.allNetworks.toList()}catch(_:Exception){emptyList()}
+        val valid=nets.any{cm.getNetworkCapabilities(it)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)==true}
+        val count=nets.count{cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true}
         val loc=ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
-        val nearby=Build.VERSION.SDK_INT<33 || ctx.checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES)==PackageManager.PERMISSION_GRANTED
-        val camera=ctx.checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED
-        val profile=if(kind=="phone") null else CameraWifi.get(ctx,kind)
-        val source=when(kind) {"70mai"->"70mai";"mirror"->"Sinjet";else->"Điện thoại"}
+        val nearby=Build.VERSION.SDK_INT<33||ctx.checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES)==PackageManager.PERMISSION_GRANTED
+        val cam=ctx.checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED
+        val profile=kind=="phone"||CameraWifi.get(ctx,kind)!=null
+        val live=snap?.camLive==true
+        val source=when(kind){"70mai"->"70mai";"mirror"->"Sinjet";else->"Điện thoại"}
         return listOf(
-            "Wi-Fi kép nội bộ: "+dual,
-            "Wi-Fi: "+ifText(wifi.isWifiEnabled,"Bật","Tắt"),
-            "Mạng Wi-Fi Android thấy: "+networks,
-            "Internet đã xác thực: "+ifText(validated,"Có","Chưa thấy"),
-            "Quyền camera: "+ifText(camera,"OK","Thiếu"),
-            "Quyền dò Wi-Fi: "+ifText(loc && nearby,"OK","Cần vị trí chính xác / thiết bị lân cận"),
-            "Nguồn: "+source,
-            "Cấu hình: "+(if(kind=="phone") "Camera nội bộ" else if(profile!=null) "Có cấu hình" else "Chưa ghép nối"),
-            "Khung hình: "+ifText(snap?.camLive==true,"Đang nhận","Chờ camera"),
-            "AI: "+(if(snap==null) "Đang nạp" else if(snap.hz>0) "${snap.hz} Hz · ${snap.backend}" else "Chờ / nghỉ"),
-            "3D: Tạm ẩn",
-            "Có thể vào LANE dù chưa ở gần xe."
-        ).joinToString("\n")
+            Item("Quyền camera",if(cam)"Đã cấp" else "Thiếu quyền",if(cam)1 else 3),
+            Item("Quyền Wi-Fi / GPS",if(loc&&nearby)"Đã cấp" else "Thiếu quyền",if(loc&&nearby)1 else 3),
+            Item("Wi-Fi",if(wifi.isWifiEnabled)"Bật · $count mạng" else "Tắt",if(wifi.isWifiEnabled)1 else 2),
+            Item("Internet",if(valid)"Đã xác thực" else "Chưa xác thực",if(valid)1 else 2),
+            Item("Dual STA",if(dual(ctx))"Android hỗ trợ" else "Android báo giới hạn",if(dual(ctx))1 else 2),
+            Item("Nguồn camera",source,1),
+            Item("Cấu hình",if(profile)"Có cấu hình" else "Chưa ghép nối",if(profile)1 else 2),
+            Item("Khung hình",if(live)"Đang nhận" else "Chờ camera",if(live)1 else 2),
+            Item("AI Engine",if(snap!=null&&snap.hz>0)"${snap.hz} Hz · ${snap.backend}" else "Chờ / nghỉ",if(snap!=null&&snap.hz>0&&live)1 else 2),
+            Item("3D Engine","Tạm ẩn",2)
+        )
     }
-    private fun ifText(b:Boolean,y:String,n:String)=if(b)y else n
+    fun report(ctx:Context,kind:String,snap:Snap?)=items(ctx,kind,snap).joinToString("\n"){it.title+": "+it.detail}
 }

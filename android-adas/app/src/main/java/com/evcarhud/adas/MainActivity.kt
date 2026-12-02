@@ -310,26 +310,65 @@ class MainActivity : Activity() {
     private var startupDialog: AlertDialog? = null
     private fun showStartupCheck() {
         if (startupDialog?.isShowing == true || isFinishing) return
-        val body = android.widget.TextView(this).apply { textSize=16f; setPadding(24,16,24,16) }
-        val d = AlertDialog.Builder(this).setTitle("LANE · Kiểm tra khởi động")
-            .setView(body).setPositiveButton("Vào LANE",null)
-            .setNeutralButton("Chọn camera") { _,_ ->
-                AlertDialog.Builder(this).setTitle("Nguồn camera").setItems(arrayOf("Điện thoại","70mai","Sinjet")) { _,i ->
-                    if(i==0) { prefs.camSrc="phone"; svc?.switchCam() } else chooseCameraWifi(if(i==1)"70mai" else "mirror")
-                }.show()
-            }.create()
-        startupDialog=d
-        d.show()
-        val update=object:Runnable {
-            override fun run() {
-                if(!d.isShowing || isDestroyed) return
-                body.text=StartupCheck.report(this@MainActivity,prefs.camSrc,overlay.snap)
-                cameraUi.postDelayed(this,1000)
+        val density=resources.displayMetrics.density
+        fun dp(v:Int)=(v*density).toInt()
+        val panel=android.widget.LinearLayout(this).apply {
+            orientation=android.widget.LinearLayout.VERTICAL
+            setPadding(dp(20),dp(10),dp(20),dp(8))
+        }
+        val heading=android.widget.TextView(this).apply { textSize=20f; setTextColor(0xffeff5ff.toInt()) }
+        panel.addView(heading)
+        val bar=android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply {
+            max=100; progress=0
+            progressTintList=android.content.res.ColorStateList.valueOf(0xff48db9b.toInt())
+        }
+        panel.addView(bar,android.widget.LinearLayout.LayoutParams(-1,dp(12)))
+        val grid=android.widget.LinearLayout(this).apply { orientation=android.widget.LinearLayout.HORIZONTAL }
+        val columns=List(2){ android.widget.LinearLayout(this).apply { orientation=android.widget.LinearLayout.VERTICAL; setPadding(dp(4),dp(6),dp(4),dp(6)) } }
+        columns.forEach { grid.addView(it,android.widget.LinearLayout.LayoutParams(0,-2,1f)) }
+        val rows=List(10){ i ->
+            android.widget.TextView(this).apply {
+                textSize=15f; setPadding(dp(4),dp(3),dp(4),dp(3)); setTextColor(0xffaab3c0.toInt())
+                columns[i/5].addView(this,android.widget.LinearLayout.LayoutParams(-1,-2))
             }
         }
-        d.setOnDismissListener { cameraUi.removeCallbacks(update); startupDialog=null }
+        panel.addView(grid)
+        val mode=android.widget.TextView(this).apply { textSize=14f; setTextColor(0xfff4bf50.toInt()); setPadding(0,dp(4),0,0) }
+        panel.addView(mode)
+        val scroll=android.widget.ScrollView(this).apply { addView(panel) }
+        val d=AlertDialog.Builder(this).setTitle("EVCarHUD LANE · SYSTEM CHECK")
+            .setView(scroll).setPositiveButton("Vào LANE",null)
+            .setNegativeButton("Kiểm tra lại",null)
+            .setNeutralButton("Chọn camera"){_,_->
+                AlertDialog.Builder(this).setTitle("Nguồn camera").setItems(arrayOf("Điện thoại","70mai","Sinjet")){_,i->
+                    if(i==0){prefs.camSrc="phone";svc?.switchCam()}else chooseCameraWifi(if(i==1)"70mai" else "mirror")
+                }.show()
+            }.create()
+        startupDialog=d; d.show()
+        var completed=0
+        var logged=false
+        val update=object:Runnable {
+            override fun run() {
+                if(!d.isShowing || isDestroyed)return
+                val data=StartupCheck.items(this@MainActivity,prefs.camSrc,overlay.snap)
+                completed=(completed+1).coerceAtMost(data.size)
+                rows.forEachIndexed { i,v ->
+                    val item=data[i]
+                    val state=if(i>=completed)0 else item.state
+                    val mark=when(state){1->"✓";2->"!";3->"×";else->"○"}
+                    v.text="$mark ${item.title}\n    ${if(i>=completed)"Đang chờ" else item.detail}"
+                    v.setTextColor(when(state){1->0xff48db9b.toInt();2->0xfff4bf50.toInt();3->0xffff7474.toInt();else->0xffaab3c0.toInt()})
+                }
+                bar.progress=completed*100/data.size
+                heading.text=if(completed==data.size)"100% · Đã kiểm tra" else "${bar.progress}% · Đang kiểm tra"
+                mode.text=StartupCheck.mode(this@MainActivity,prefs.camSrc)
+                if(completed==data.size && !logged && svc!=null){svc?.logLine("STARTUP "+data.joinToString(" | "){it.title+": "+it.detail});logged=true}
+                cameraUi.postDelayed(this,if(completed<data.size)200 else 1000)
+            }
+        }
+        d.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { completed=0;logged=false;cameraUi.removeCallbacks(update);update.run() }
+        d.setOnDismissListener {cameraUi.removeCallbacks(update);startupDialog=null}
         update.run()
-        svc?.logLine("STARTUP "+StartupCheck.report(this,prefs.camSrc,overlay.snap).replace("\n"," | "))
     }
     private fun chooseCameraWifi(kind: String) {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
