@@ -74,11 +74,57 @@ class MirrorCam(
     private var drainLogAt = 0L
 
     // 2 bo dem I420 luan phien (buffer chi can hop le trong luc goi onFrame dong bo)
-    private val i420 = arrayOf(
-        ByteBuffer.allocateDirect(W * H * 3 / 2),
-        ByteBuffer.allocateDirect(W * H * 3 / 2),
-    )
-    private var bufI = 0
+    // Three reusable buffers: producer, pending latest, consumer. Never overwrite a consumer-owned frame.
+    private data class Pending(val buffer: ByteBuffer, val at: Long)
+    private val frameLock = Object()
+    private val free = java.util.ArrayDeque<ByteBuffer>().apply {
+        repeat(3) { add(ByteBuffer.allocateDirect(W*H*3/2)) }
+    }
+    private var pending: Pending? = null
+    private var consumer: Thread? = null
+    private val decodedCount = java.util.concurrent.atomic.AtomicLong()
+    private val deliveredCount = java.util.concurrent.atomic.AtomicLong()
+    private val droppedCount = java.util.concurrent.atomic.AtomicLong()
+    private val queueSum = java.util.concurrent.atomic.AtomicLong()
+    private val workSum = java.util.concurrent.atomic.AtomicLong()
+    private val grabSum = java.util.concurrent.atomic.AtomicLong()
+    private var metricAt=0L
+    private fun clearPending() = synchronized(frameLock) {
+        pending?.let { free.addLast(it.buffer) }; pending=null; frameLock.notifyAll()
+    }
+    private fun consumeLoop() {
+        while(want) {
+            val item=synchronized(frameLock) {
+                while(want && pending==null) {
+                    try { frameLock.wait(500) } catch(_:InterruptedException) {}
+                }
+                if(!want) null else pending.also { pending=null }
+            } ?: continue
+            try {
+                val at=SystemClock.elapsedRealtime()
+                if(want && camNet!=null && at-item.at<=250) {
+                    val fr=YuvFrame(W,H,item.at*1_000_000L,arrayOf(
+                        YuvFrame.Plane(sliced(item.buffer,0,W*H),W,1),
+                        YuvFrame.Plane(sliced(item.buffer,W*H,W*H/4),W/2,1),
+                        YuvFrame.Plane(sliced(item.buffer,W*H+W*H/4,W*H/4),W/2,1)
+                    )) {}
+                    queueSum.addAndGet(at-item.at)
+                    try { onFrame(fr) } catch(e:Throwable){Log.w(TAG,"onFrame",e)}
+                    workSum.addAndGet(SystemClock.elapsedRealtime()-at)
+                    deliveredCount.incrementAndGet()
+                } else droppedCount.incrementAndGet()
+            } finally { synchronized(frameLock) { free.addLast(item.buffer) } }
+        }
+    }
+    private fun metric(now:Long) {
+        if(metricAt==0L) { metricAt=now; return }
+        val span=now-metricAt
+        if(span<5000)return
+        metricAt=now
+        val d=decodedCount.getAndSet(0);val n=deliveredCount.getAndSet(0)
+        val drop=droppedCount.getAndSet(0);val q=queueSum.getAndSet(0);val w=workSum.getAndSet(0);val g=grabSum.getAndSet(0)
+        log("RT154 decode=${d*1000/span}fps dispatch=${n*1000/span}fps drop=$drop queueAvg=${q/maxOf(1L,n)}ms dispatchAvg=${w/maxOf(1L,n)}ms grabAvg=${g/maxOf(1L,d)}ms")
+    }
 
     override val size: Size get() = Size(W, H)
     // 70mai: ong kinh mat ca goc rong -> tieu cu equidistant (f = 1262 px o ngang 2880 = 0.438*W,
@@ -284,6 +330,8 @@ class MirrorCam(
         if(retired) return
         if (worker?.isAlive == true) return
         want = true
+        if(consumer?.isAlive==true) { want=false; return }
+        consumer = Thread { consumeLoop() }.apply { isDaemon=true; name="mirror-latest"; start() }
         worker = Thread { runLoop() }.apply { isDaemon = true; name = "mirror-ffmpeg"; start() }
         watch = Thread { watchLoop() }.apply { isDaemon = true; name = "mirror-watch"; start() }
     }
@@ -325,7 +373,7 @@ class MirrorCam(
                 if (registered70) {
                     hisnet(net, "getdeviceattr.cgi")            // kiem con dung AP 70mai (200 = ok, 404 = sai mang)
                 } else {
-                    if (retry == 0) log("70mai: " + hisnet(net, "getdeviceattr.cgi"))
+                    if (retry == 0) log("70mai device check: " + hisnet(net, "getdeviceattr.cgi").substringBefore(" "))
                     val r = hisnet(net, "client.cgi?&-operation=register&-ip=${myIp(net)}")
                     if (r.startsWith("200")) registered70 = true
                     r
@@ -390,7 +438,7 @@ class MirrorCam(
                     pixelFormat = avutil.AV_PIX_FMT_YUV420P
                     imageWidth = W                        // ffmpeg tu scale ve 1920x1080 (nguon co the 4K)
                     imageHeight = H
-                    imageScalingFlags = swscale.SWS_BICUBIC   // co anh net hon mac dinh (bilinear)
+                    imageScalingFlags = swscale.SWS_BILINEAR   // co anh net hon mac dinh (bilinear)
                 }
                 g.start()
                 synchronized(bindLock) { if(bindOwner === this) { cm.bindProcessToNetwork(null); bindOwner=null; bound=false } }
@@ -398,10 +446,13 @@ class MirrorCam(
                 log("ffmpeg mở luồng OK ${g.imageWidth}x${g.imageHeight} codec=${try { g.videoCodecName } catch (_: Exception) { "?" }} fps=${try { "%.0f".format(g.frameRate) } catch (_: Exception) { "?" }}")
                 gotFrame = false
                 lastFrameAt = 0L
-                var lastDeliver = 0L
+                clearPending()
+                metricAt=0L
+                decodedCount.set(0);deliveredCount.set(0);droppedCount.set(0);queueSum.set(0);workSum.set(0);grabSum.set(0)
                 var excN = 0                                  // so lan grabImage NEM LOI lien tiep (grabber da bi stop)
                 val startAt = SystemClock.elapsedRealtime()
                 while (want && camNet == net && correctNet(net)) {
+                    val grabAt=SystemClock.elapsedRealtime()
                     var grabEx = false
                     val f: Frame? = try { g.grabImage() } catch (e: Exception) { grabEx = true; if (excN < 2) log("grab lỗi ${e.message?.take(80)}"); null }
                     if (f == null) {
@@ -425,43 +476,12 @@ class MirrorCam(
                         continue
                     }
                     excN = 0
-                    // CAM GUONG: cat tre ~2s = khung bi DON HANG (giai ma/TCP cham hon luc toi) -> grabImage luon tra
-                    // khung CU. Khac phuc chac (khong ep max_delay=0 gay rung): VOT bo khung ton dong, chi giu khung
-                    // MOI NHAT. Grab lien tiep: tra ngay (<12ms) = con hang ton -> bo, lay tiep; grab cho lau = da bat
-                    // kip luong truc tiep -> dung. 23/11: AP DUNG CA 70mai (Kevin bao 70mai van tre 2s).
-                    var cur = f
-                    run {
-                        // Phan biet "con hang ton" vs "da bat kip live" KHONG dua vao thoi gian giai ma mot khung
-                        // (1080p giai ma >12ms se danh lua nguong cu -> dung vot ngay -> van tre 2s). Dua vao:
-                        // PTS cua luong (dong ho trong khung) chay NHANH hon dong ho thuc bao nhieu. Con hang ton ->
-                        // moi lan grab PTS nhay vot >> thoi gian thuc -> vot tiep; bang nhau -> da bat kip -> dung.
-                        // 70mai (23/11): cung vot. 70mai day khung theo DOT nhung khi co don hang (tre 2s) thi cac
-                        // khung ton nam san trong buffer -> grabImage tra lien tiep, PTS vot -> vot toi khung moi nhat;
-                        // het ton thi grabImage tra null -> break ngay (khong bo khung live, khong dung tang demux -> khong rung).
-                        var k = 0
-                        val wall0 = SystemClock.elapsedRealtime()
-                        val pts0 = g.timestamp                        // us, PTS khung f vua lay
-                        val budget = wall0 + 150L                     // tran an toan 150ms/chu ky (khong chiem CPU mai)
-                        while (k < 90 && want && SystemClock.elapsedRealtime() < budget) {
-                            val nf: Frame? = try { g.grabImage() } catch (_: Exception) { null }
-                            if (nf == null) break                     // het hang ton / loi -> giu khung moi nhat da co
-                            cur = nf; k++
-                            val ptsAdvMs = (g.timestamp - pts0) / 1000.0        // luong da tien (ms)
-                            val wallAdvMs = (SystemClock.elapsedRealtime() - wall0).toDouble()
-                            if (ptsAdvMs - wallAdvMs < 45) break      // luong khong con vuot dong ho -> da bat kip live
-                        }
-                        drainSum += k; drainCyc++
-                        if (SystemClock.elapsedRealtime() - drainLogAt > 3000) {
-                            drainLogAt = SystemClock.elapsedRealtime()
-                            log("${if (is70) "70mai" else "cam gương"}: vớt ${if (drainCyc > 0) drainSum / drainCyc else 0} khung tồn/chu kỳ (hết = đã bám live)")
-                            drainSum = 0; drainCyc = 0
-                        }
-                    }
-                    val now = SystemClock.elapsedRealtime()
-                    lastFrameAt = now                           // luong con song (watchdog theo doi)
-                    if (now - lastDeliver < (if (is70) 70 else 55)) continue   // ~14fps 70mai / ~18fps cam gương
-                    lastDeliver = now
-                    deliver(cur ?: continue)
+                    val now=SystemClock.elapsedRealtime()
+                    lastFrameAt=now
+                    decodedCount.incrementAndGet()
+                    grabSum.addAndGet(now-grabAt)
+                    deliver(f)
+                    metric(now)
                     if (gotFrame && hiddenMode && profile != null && !profileSaved) { profileSaved=CameraWifi.verified(ctx,kind,profile); log("Camera profile verified frame; saved=$profileSaved") }        // cur luon non-null (f non-null + vot chi gan khung that), guard cho chac
                 }
             } catch (e: Throwable) {
@@ -469,6 +489,7 @@ class MirrorCam(
                 log("ffmpeg lỗi: ${e.javaClass.simpleName} ${e.message?.take(100)}")
                 onErr("Cam ${if (udp) "UDP" else "TCP"}: ffmpeg lỗi · ${e.message?.take(60)}")
             } finally {
+                clearPending()
                 synchronized(bindLock) { if(bindOwner === this) { try { cm.bindProcessToNetwork(null) } catch (_: Exception) {}; bindOwner=null; bound=false } }
                 grabber = null
                 try { g?.stop() } catch (_: Exception) {}
@@ -502,7 +523,10 @@ class MirrorCam(
         val yStride = f.imageStride                      // stride plane Y (>= W do can le)
         val cStride = yStride / 2                         // YUV420P: stride U/V = 1/2 plane Y
         val cw = W / 2; val ch = H / 2
-        val buf = i420[bufI]; bufI = bufI xor 1
+        val buf = synchronized(frameLock) {
+            if(free.isEmpty()) { pending?.let { free.addLast(it.buffer);pending=null;droppedCount.incrementAndGet() } }
+            free.pollFirst()
+        } ?: return
         buf.clear()
         val uStart = W * H
         val vStart = W * H + W * H / 4
@@ -532,18 +556,12 @@ class MirrorCam(
         val now = SystemClock.elapsedRealtime()
         if (now - frAt > 10_000) { log("nhận $frames khung/10 s"); frames = 0; frAt = now }
 
-        val yPlane = sliced(buf, 0, W * H)
-        val uPlane = sliced(buf, uStart, W * H / 4)
-        val vPlane = sliced(buf, vStart, W * H / 4)
-        val fr = YuvFrame(
-            W, H, SystemClock.elapsedRealtimeNanos(),
-            arrayOf(
-                YuvFrame.Plane(yPlane, W, 1),
-                YuvFrame.Plane(uPlane, W / 2, 1),
-                YuvFrame.Plane(vPlane, W / 2, 1),
-            ),
-        ) {}
-        try { onFrame(fr) } catch (e: Throwable) { Log.w(TAG, "onFrame", e) }
+        synchronized(frameLock) {
+            if(!want || camNet==null) { free.addLast(buf); return }
+            pending?.let { free.addLast(it.buffer); droppedCount.incrementAndGet() }
+            pending=Pending(buf,now)
+            frameLock.notifyAll()
+        }
     }
 
     private fun sliced(buf: ByteBuffer, start: Int, len: Int): ByteBuffer {
@@ -574,6 +592,8 @@ class MirrorCam(
 
     override fun close() {
         want = false
+        clearPending()
+        consumer?.interrupt()
         val g = grabber
         grabber = null
         // Do not block the UI on native FFmpeg stop; worker owns final release.
