@@ -317,7 +317,7 @@ class Overlay(ctx: Context) : View(ctx) {
         label(if(lead==null)"--" else "%.1f".format(java.util.Locale.US,lead)+" m",lx+0.18f*h,y+0.57f*h,0.46f*h,Color.WHITE,Paint.Align.LEFT)
         label("KHOẢNG CÁCH",lx+0.18f*h,y+0.83f*h,0.15f*h,Color.LTGRAY,Paint.Align.LEFT)
         val col=sn?.tl?.takeIf { sn.camLive }
-        val arrows=sn?.tlGo.orEmpty().filter { it in "LUR" }.distinct().take(3)
+        val arrows=sn?.tlGo.orEmpty().toList().filter { it in "LUR" }.distinct().take(3)
         if(col!=null || (sn?.camLive==true && arrows.isNotEmpty())) {
             val w=2.05f*h
             val x=mid-w/2
