@@ -53,6 +53,7 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         prefs = Prefs(this)
+        prefs.scene3d = 0
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // hien phien ban moi lan mo app de biet da cai dung ban (nguoi dung hoi 20/11)
         android.widget.Toast.makeText(this, "App LANE ${appVer()}", android.widget.Toast.LENGTH_LONG).show()
@@ -70,7 +71,7 @@ class MainActivity : Activity() {
             text = "3D"; textSize = 15f; setTextColor(android.graphics.Color.WHITE); gravity = android.view.Gravity.CENTER
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 999f; setColor(0xcc141b25.toInt()); setStroke(3, 0x66ffffff) }
-            setOnClickListener { toggle3d() }
+            visibility = View.GONE
         }
         root.addView(btn3d, FrameLayout.LayoutParams(1, 1))
         btnGear = android.widget.TextView(this).apply {
@@ -264,12 +265,14 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         started = true
+        cameraUi.removeCallbacks(wifiMonitor); cameraUi.post(wifiMonitor)
         svc?.uiVisible = true
         if (scene?.visibility == View.VISIBLE) scene?.resume()
     }
 
     override fun onStop() {
         started = false
+        cameraUi.removeCallbacks(wifiMonitor)
         // ra nen: bo ve camera, AI van chay trong dich vu
         svc?.uiVisible = false
         overlay.frame = null
@@ -285,6 +288,75 @@ class MainActivity : Activity() {
     }
 
     // ---------------- quyen ----------------
+    private val cameraUi = android.os.Handler(android.os.Looper.getMainLooper())
+    private var scanKind: String? = null
+    private val wifiMonitor = object : Runnable {
+        override fun run() {
+            val failed = CameraWifi.failure
+            if (started && failed != null && failed == prefs.camSrc) {
+                CameraWifi.failure = null
+                val ssid = CameraWifi.get(this@MainActivity,failed)?.ssid
+                if (ssid != null) AlertDialog.Builder(this@MainActivity).setTitle("Không kết nối được Wi-Fi camera")
+                    .setMessage("Có thể sai mật khẩu, camera ngoài vùng phủ hoặc Android chưa cho phép kết nối riêng.")
+                    .setPositiveButton("Nhập mật khẩu") { _,_ -> cameraPassword(failed,ssid) }
+                    .setNeutralButton("Wi-Fi thường") { _,_ -> CameraWifi.setHidden(this@MainActivity,failed,false); svc?.restartCam(); toast("Kết nối Wi-Fi camera trong cài đặt Android") }
+                    .setNegativeButton("Đóng",null).show()
+            }
+            if(started) cameraUi.postDelayed(this,1000)
+        }
+    }
+    private fun chooseCameraWifi(kind: String) {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
+            scanKind=kind
+            requestPermissions(arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES),12)
+            return
+        }
+        val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+        try { wifi.startScan() } catch (_: Exception) {}
+        val wait = AlertDialog.Builder(this).setMessage("Đang dò Wi-Fi camera…").setNegativeButton("Hủy",null).create()
+        wait.show()
+        cameraUi.postDelayed({
+            if(!wait.isShowing || isFinishing || isDestroyed) return@postDelayed
+            wait.dismiss()
+            val found = try { wifi.scanResults.sortedByDescending { it.level }.filter { it.SSID.isNotBlank() }.distinctBy { it.SSID } } catch (_: Exception) { emptyList() }
+            val names = found.map { it.SSID }
+            val labels = found.map { "${it.SSID}   ${it.level} dBm" }
+            val all = labels + "Nhập tên Wi-Fi thủ công" + "Dò lại"
+            AlertDialog.Builder(this).setTitle(if(kind=="70mai") "Chọn Wi-Fi 70mai" else "Chọn Wi-Fi Sinjet")
+                .setItems(all.toTypedArray()) { _,i ->
+                    when {
+                        i < names.size -> connectCameraWifi(kind,names[i],CameraWifi.get(this,kind)?.takeIf { it.ssid==names[i] }?.password ?: "12345678")
+                        i == names.size -> {
+                            val field=android.widget.EditText(this).apply { hint="Tên Wi-Fi camera"; setSingleLine(true) }
+                            AlertDialog.Builder(this).setTitle("Tên Wi-Fi").setView(field).setPositiveButton("Kết nối") { _,_ ->
+                                val ssid=field.text.toString().trim(); if(ssid.isNotEmpty()) connectCameraWifi(kind,ssid,"12345678")
+                            }.setNegativeButton("Hủy",null).show()
+                        }
+                        else -> chooseCameraWifi(kind)
+                    }
+                }.setNegativeButton("Hủy",null).show()
+        },1800)
+    }
+    private fun cameraPassword(kind: String, ssid: String) {
+        val field=android.widget.EditText(this).apply {
+            hint="Mật khẩu Wi-Fi"; inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this).setTitle(ssid).setView(field).setPositiveButton("Kết nối") { _,_ ->
+            val pass=field.text.toString()
+            if(pass.length in 8..63) connectCameraWifi(kind,ssid,pass) else toast("Mật khẩu WPA2 cần 8–63 ký tự")
+        }.setNegativeButton("Hủy",null).show()
+    }
+    private fun connectCameraWifi(kind: String, ssid: String, pass: String) {
+        CameraWifi.failure=null
+        CameraWifi.select(kind,ssid,pass)
+        CameraWifi.setHidden(this,kind,true)
+        val changed=prefs.camSrc!=kind
+        prefs.camSrc=kind
+        if(changed) svc?.switchCam() else svc?.restartCam()
+        toast("Đang kết nối camera · xác nhận Android nếu được hỏi")
+        refreshSettings()
+    }
+
     private fun askPerms() {
         val need = mutableListOf(Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         if (Build.VERSION.SDK_INT >= 31) { need += Manifest.permission.BLUETOOTH_SCAN; need += Manifest.permission.BLUETOOTH_CONNECT }
@@ -295,6 +367,7 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
         super.onRequestPermissionsResult(code, perms, res)
+        if(code==12) { val k=scanKind; scanKind=null; if(k!=null && res.firstOrNull()==PackageManager.PERMISSION_GRANTED) chooseCameraWifi(k) else toast("Cần quyền thiết bị lân cận để kết nối Wi-Fi"); return }
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startService()
         else AlertDialog.Builder(this).setMessage("App cần quyền Camera để nhìn làn đường.").setPositiveButton("OK") { _, _ -> finish() }.show()
     }
@@ -367,8 +440,12 @@ class MainActivity : Activity() {
             SettingsView.Cat("cam", "Camera", { (when (prefs.camSrc) { "mirror" -> "cam gương"; "70mai" -> "70mai"; else -> "ĐT" }) + " · " + (if (!prefs.autoCalib) "chỉnh tay" else if (prefs.calibrated) "đã hiệu chỉnh" else "đang học") }) { listOfNotNull(
                 S("Nguồn camera", null, listOf("Điện thoại", "Cam gương", "70mai"), { when (prefs.camSrc) { "mirror" -> 1; "70mai" -> 2; else -> 0 } }, { k ->
                     val m = when (k) { 1 -> "mirror"; 2 -> "70mai"; else -> "phone" }
-                    if (m != prefs.camSrc) { prefs.camSrc = m; svc?.switchCam(); toast(when (k) { 1 -> "Dùng cam gương: điện thoại phải đang nối Wi-Fi của cam"; 2 -> "Dùng cam 70mai: nối Wi-Fi 70mai_… của cam"; else -> "Dùng camera điện thoại" }) }
+                    if (m == "phone") { prefs.camSrc=m; svc?.switchCam() } else chooseCameraWifi(m)
                 }, false),
+                if (prefs.camSrc != "phone") A("Chọn Wi-Fi camera", CameraWifi.get(this,prefs.camSrc)?.ssid ?: "Chưa lưu camera", null) { chooseCameraWifi(prefs.camSrc) } else null,
+                if (prefs.camSrc != "phone") A("Nhập lại mật khẩu", "Nếu mật khẩu mặc định không kết nối được", null) { val k=prefs.camSrc; val ssid=CameraWifi.get(this,k)?.ssid; if(ssid!=null) cameraPassword(k,ssid) else chooseCameraWifi(k) } else null,
+                if (prefs.camSrc != "phone") T("Wi-Fi ẩn (thử nghiệm)", "Tách mạng camera khỏi Wi-Fi Internet nếu máy hỗ trợ", { CameraWifi.hidden(this,prefs.camSrc) }, { b -> CameraWifi.setHidden(this,prefs.camSrc,b); svc?.restartCam() }, false) else null,
+                if (prefs.camSrc != "phone") A("Quên camera", "Xóa SSID và mật khẩu đã lưu", null) { CameraWifi.forget(this,prefs.camSrc); prefs.camSrc="phone"; svc?.switchCam(); refreshSettings() } else null,
                 // Cac muc sau chi cho cam Wi-Fi (cam guong / 70mai)
                 if (prefs.camSrc != "phone") H("Camera Wi-Fi — hiệu năng & hình ảnh") else null,
                 if (prefs.camSrc != "phone") S("Độ phân giải", "720p mát, mượt, đỡ trễ · AI tự thu nhỏ ảnh nên 720p không giảm độ chính xác", listOf("720p", "1080p"), { if (prefs.camHd) 1 else 0 }, { k -> val hd = k == 1; if (hd != prefs.camHd) { prefs.camHd = hd; svc?.restartCam(); toast(if (hd) "1080p: nét hơn, nóng & trễ hơn" else "720p: mát, mượt, đỡ trễ") } }, true) else null,
@@ -385,10 +462,6 @@ class MainActivity : Activity() {
             ) },
             SettingsView.Cat("hien", "Hiển thị", { if (prefs.hidePip) "ẩn PiP" else listOfNotNull(if (prefs.showMap) "bản đồ" else null, if (prefs.showTemp) "nhiệt" else null).joinToString(" · ").ifEmpty { "gọn" } }) { listOf(
                 T("Chia đôi màn (camera | bản đồ)", "trái camera + ADAS, phải bản đồ · bật nhanh bằng nút ◫ trên màn", { prefs.splitScreen }, { b -> prefs.splitScreen = b; overlay.split = b; sizePips(root.width) }, true),
-                S("Cảnh lái 3D (kiểu Tesla)", "vẽ lại lane, đường đi, xe xung quanh từ AI · bật nhanh bằng nút 3D trên màn", listOf("Tắt", "Toàn màn", "Thay bản đồ"), { prefs.scene3d.coerceIn(0, 2) }, { k -> prefs.scene3d = k; if (k != 0) prefs.scene3dLast = k; sizePips(root.width) }, true),
-                S("Góc nhìn cảnh 3D", null, listOf("Sau xe", "Trên cao", "Sát sau", "V14"), { VIEWS3D.indexOf(prefs.scene3dView).coerceAtLeast(0) }, { k -> prefs.scene3dView = VIEWS3D[k]; scene?.view = VIEWS3D[k] }, true),
-                T("Phủ hình camera thật lên 3D", "mặt đường, nhà hai bên lấy từ hình camera (giống Reality View) · tắt nếu máy nóng", { prefs.scene3dCamSkin }, { b -> prefs.scene3dCamSkin = b; scene?.camSkin = b }, true),
-                T("Cây + nhà minh hoạ trong 3D", "chỉ là hình trang trí, không phải cây/nhà thật camera thấy", { prefs.scene3dDeco }, { b -> prefs.scene3dDeco = b; scene?.deco = b }, true),
                 A("Mẫu xe 3D của mình", "chọn file .glb (vd VF7 tải từ Sketchfab) · tự co về dài 4,6 m", if (prefs.egoGlb.isNotEmpty()) "File .glb" else if (prefs.egoKind == "basic") "Cơ bản" else "VF7 trắng") { egoModelDialog() },
                 T("Ẩn cửa sổ nổi (PiP)", "ẩn nhanh bản đồ + ô nhiệt để xem camera gọn", { prefs.hidePip }, { b -> prefs.hidePip = b; showPips() }, false),
                 T("Bản đồ góc", "kéo để đổi góc", { prefs.showMap }, { b -> prefs.showMap = b; showPips() }, false),

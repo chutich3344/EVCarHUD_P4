@@ -5,6 +5,9 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.LinkProperties
+import android.net.wifi.WifiNetworkSpecifier
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.util.Size
@@ -99,6 +102,23 @@ class MirrorCam(
     private var netCb: ConnectivityManager.NetworkCallback? = null
 
     private val netLock = Object()
+    private val profile = CameraWifi.get(ctx, kind)
+    private val hiddenMode = CameraWifi.hidden(ctx, kind) && profile != null && Build.VERSION.SDK_INT >= 29
+    @Volatile private var denied = false
+    private var profileSaved=false
+    private fun correctNet(n: Network): Boolean {
+        val ip = myIp(n) ?: return false
+        return ip.substringBeforeLast('.') == HOST.substringBeforeLast('.') && ip != HOST
+    }
+    private fun acceptNet(n: Network) {
+        if (!want || !correctNet(n)) return
+        synchronized(netLock) {
+            if (!want || camNet == n) return
+            camNet = n; registered70 = false
+            log("Camera network OK ip=${myIp(n)} hidden=$hiddenMode")
+            netLock.notifyAll()
+        }
+    }
 
     /** Xin mang Wi-Fi cam (khong internet), cho co mang <=timeoutMs, bam tien trinh. Tra Network hoac null.
      *  Dung Wi-Fi may DANG NOI san (user tu chon Wi-Fi cam), requestNetwork thuong cho CA 2 cam.
@@ -106,40 +126,60 @@ class MirrorCam(
      *  ffmpeg qua bindProcessToNetwork -> ca register HTTP lan RTSP deu ENONET (-64) (da thu 0.1.105, teo han).
      *  Chong nhay mang = viec nguoi dung (quen Wi-Fi nha / tat tu doi mang) — app chi lo khong dap nham router. */
     private fun acquireCamNet(timeoutMs: Long): Network? {
-        camNet?.let { return it }
+        camNet?.let { if(correctNet(it)) return it else camNet=null }
+        if (denied) return null
         if (netCb == null) {
             val b = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                 .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .removeCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            if (hiddenMode && Build.VERSION.SDK_INT >= 29) {
+                val p = profile ?: return null
+                try {
+                    b.setNetworkSpecifier(WifiNetworkSpecifier.Builder().setSsid(p.ssid).setWpa2Passphrase(p.password).build())
+                } catch (_: Exception) {
+                    denied = true; CameraWifi.failure = kind
+                    onErr("Cấu hình Wi-Fi không hợp lệ"); return null
+                }
+            }
             val cb = object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(n: Network) {
-                    synchronized(netLock) {
-                        camNet = n
-                        try { cm.bindProcessToNetwork(n); bound = true; log("bám mạng Wi-Fi cam ip=${myIp(n)} ${wifiInfo(n)}") }
-                        catch (e: Exception) { log("bind net lỗi ${e.javaClass.simpleName}") }
-                        netLock.notifyAll()
-                    }
+                override fun onAvailable(n: Network) { if (netCb === this) acceptNet(n) }
+                override fun onLinkPropertiesChanged(n: Network, lp: LinkProperties) {
+                    if (netCb !== this) return
+                    if (correctNet(n)) acceptNet(n)
+                    else synchronized(netLock) { if(camNet == n) { camNet=null; registered70=false } }
                 }
                 override fun onLost(n: Network) {
-                    synchronized(netLock) { if (camNet == n) { camNet = null; bound = false } }
-                }
-                override fun onUnavailable() {
-                    // 70mai: specifier bi tu choi / het han -> go callback de vong sau xin lai (hien lai hop thoai).
+                    if (netCb !== this) return
                     synchronized(netLock) {
-                        try { cm.unregisterNetworkCallback(this) } catch (_: Exception) {}
-                        if (netCb === this) netCb = null
+                        if (camNet == n) { camNet = null; registered70 = false; log("Camera network lost") }
                         netLock.notifyAll()
                     }
+                }
+                override fun onUnavailable() {
+                    synchronized(netLock) {
+                        if(netCb !== this) return
+                        netCb = null; camNet = null; denied = hiddenMode
+                        if(hiddenMode) CameraWifi.failure = kind
+                        netLock.notifyAll()
+                    }
+                    log("Camera Wi-Fi unavailable (password, range or system approval)")
                 }
             }
             try {
-                cm.requestNetwork(b.build(), cb)
                 netCb = cb
-            } catch (e: Exception) { log("requestNetwork lỗi ${e.javaClass.simpleName}"); return null }
+                if(hiddenMode) cm.requestNetwork(b.build(), cb, 25000)
+                else cm.registerNetworkCallback(b.build(), cb)
+                if(!hiddenMode) cm.allNetworks.firstOrNull { correctNet(it) &&
+                    cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true }?.let { acceptNet(it) }
+            } catch (_: Exception) {
+                netCb = null; denied = hiddenMode
+                if(hiddenMode) CameraWifi.failure = kind
+                log("Camera Wi-Fi request failed"); return null
+            }
         }
         synchronized(netLock) {
             val end = SystemClock.elapsedRealtime() + timeoutMs
-            while (camNet == null && SystemClock.elapsedRealtime() < end) {
+            while (want && !denied && camNet == null && SystemClock.elapsedRealtime() < end) {
                 try { netLock.wait(end - SystemClock.elapsedRealtime()) } catch (_: InterruptedException) { break }
             }
         }
@@ -147,14 +187,26 @@ class MirrorCam(
     }
 
     /** Bam lai tien trinh vao mang cam (goi ngay truoc khi mo ffmpeg). */
-    private fun rebind() {
-        camNet?.let { try { cm.bindProcessToNetwork(it); bound = true } catch (_: Exception) {} }
+    private fun rebind(net: Network): Boolean {
+        synchronized(bindLock) {
+            if (!want || camNet != net || !correctNet(net)) return false
+            return try {
+                val ok = cm.bindProcessToNetwork(net)
+                if(ok) { bound = true; bindOwner = this }
+                ok
+            } catch (_: Exception) { false }
+        }
     }
 
     private fun releaseCamNet() {
         netCb?.let { try { cm.unregisterNetworkCallback(it) } catch (_: Exception) {} }
         netCb = null
-        if (bound) { try { cm.bindProcessToNetwork(null) } catch (_: Exception) {} }
+        synchronized(bindLock) {
+            if (bindOwner === this) {
+                try { cm.bindProcessToNetwork(null) } catch (_: Exception) {}
+                bindOwner = null
+            }
+        }
         bound = false; camNet = null
     }
 
@@ -211,12 +263,14 @@ class MirrorCam(
         keep = Thread {
             var n = 0
             while (want) {
+                val current = camNet
+                if(current == null || !correctNet(current)) { sleep(500); continue }
                 // 70mai: luong NGUNG day hinh ~6s sau khi mo = PHIEN LIVE het han vi thieu HEARTBEAT (app goc gui
                 // lenh giu phien lien tuc khi xem live). getdeviceattr (0.1.108) KHONG giu duoc. => gui LAI register
                 // (lenh DUY NHAT dong toi luong live) 3s/lan de LAM TUOI phien. Register lai tu CUNG mot IP = lam tuoi
                 // nguoi xem san co, thuong KHONG keu "ting" moi (ting = nguoi xem MOI). Ghi 4 dap an dau de doi chieu.
-                val r = if (is70) hisnet(net, "client.cgi?&-operation=register&-ip=${myIp(net)}")
-                        else api(net, "getparamvalue?param=rec")
+                val r = if (is70) hisnet(current, "client.cgi?&-operation=register&-ip=${myIp(current)}")
+                        else api(current, "getparamvalue?param=rec")
                 if (n++ < 4) log("${if (is70) "70mai làm tươi phiên" else "cam gương giữ phiên"}: $r")
                 try { Thread.sleep(if (is70) 3000 else 1500) } catch (_: InterruptedException) { break }
             }
@@ -280,14 +334,14 @@ class MirrorCam(
             // 70mai: neu register KHONG thanh cong = may dang o NHAM mang (Wi-Fi nha trả 404/HTML) HOAC khong
             // dinh tuyen (ENONET/ENETUNREACH/UnknownHost). Dung mo ffmpeg (chi toi -64/-111 lap vo tan). Nha
             // mang (de he dieu hanh chon lai), backoff, cho may ve dung AP 70mai (nguoi dung co the can chon lai Wi-Fi).
-            val bad70 = info.startsWith("404") || info.contains("<?xml") || info.contains("<html") ||
+            val bad70 = !info.startsWith("200") || info.startsWith("404") || info.contains("<?xml") || info.contains("<html") ||
                 info.contains("<!DOCTYPE") || info.contains("ENONET") || info.contains("ENETUNREACH") ||
                 info.contains("UnknownHost") || info.contains("ECONNREFUSED")
             if (is70 && bad70) {
                 log("70mai: sai mạng (kiểm=$info) → chờ về AP 70mai")
                 onErr("Camera chưa lên hình (hãy nối lại Wi-Fi 70mai)")
                 registered70 = false        // mat mang = phien cu chet, lan sau phai register lai
-                releaseCamNet()
+                if (!hiddenMode) releaseCamNet()
                 retry++
                 sleep(minOf(6000L, 2000L * retry))
                 continue
@@ -310,12 +364,12 @@ class MirrorCam(
 
             var g: FFmpegFrameGrabber? = null
             try {
-                rebind()   // bam lai mang cam ngay truoc khi ffmpeg mo socket (tranh -101 ra 5G)
+                if (!rebind(net)) throw IllegalStateException("Camera network bind failed")
                 g = FFmpegFrameGrabber(url).apply {
                     format = "rtsp"
                     setOption("rtsp_transport", if (udp) "udp" else "tcp")
                     // KHONG set rtsp_flags="" (rong) -> avformat_open_input tra -22 EINVAL. Chi set khi co gia tri.
-                    setOption("timeout", "8000000")       // timeout socket (us) cho rtsp (ffmpeg 6)
+                    setOption("timeout", "4000000")       // timeout socket (us) cho rtsp (ffmpeg 6)
                     setOption("buffer_size", "1048576")
                     setOption("fflags", "nobuffer")       // khong don khung -> khong tre dan (realtime)
                     setOption("flags", "low_delay")
@@ -335,6 +389,7 @@ class MirrorCam(
                     imageScalingFlags = swscale.SWS_BICUBIC   // co anh net hon mac dinh (bilinear)
                 }
                 g.start()
+                synchronized(bindLock) { if(bindOwner === this) { cm.bindProcessToNetwork(null); bindOwner=null; bound=false } }
                 grabber = g
                 log("ffmpeg mở luồng OK ${g.imageWidth}x${g.imageHeight} codec=${try { g.videoCodecName } catch (_: Exception) { "?" }} fps=${try { "%.0f".format(g.frameRate) } catch (_: Exception) { "?" }}")
                 gotFrame = false
@@ -342,7 +397,7 @@ class MirrorCam(
                 var lastDeliver = 0L
                 var excN = 0                                  // so lan grabImage NEM LOI lien tiep (grabber da bi stop)
                 val startAt = SystemClock.elapsedRealtime()
-                while (want) {
+                while (want && camNet == net && correctNet(net)) {
                     var grabEx = false
                     val f: Frame? = try { g.grabImage() } catch (e: Exception) { grabEx = true; if (excN < 2) log("grab lỗi ${e.message?.take(80)}"); null }
                     if (f == null) {
@@ -402,13 +457,15 @@ class MirrorCam(
                     lastFrameAt = now                           // luong con song (watchdog theo doi)
                     if (now - lastDeliver < (if (is70) 70 else 55)) continue   // ~14fps 70mai / ~18fps cam gương
                     lastDeliver = now
-                    deliver(cur ?: continue)        // cur luon non-null (f non-null + vot chi gan khung that), guard cho chac
+                    deliver(cur ?: continue)
+                    if (gotFrame && hiddenMode && profile != null && !profileSaved) { profileSaved=CameraWifi.verified(ctx,kind,profile); log("Camera profile verified frame; saved=$profileSaved") }        // cur luon non-null (f non-null + vot chi gan khung that), guard cho chac
                 }
             } catch (e: Throwable) {
                 status = "lỗi ffmpeg ${if (udp) "UDP" else "TCP"}"
                 log("ffmpeg lỗi: ${e.javaClass.simpleName} ${e.message?.take(100)}")
                 onErr("Cam ${if (udp) "UDP" else "TCP"}: ffmpeg lỗi · ${e.message?.take(60)}")
             } finally {
+                synchronized(bindLock) { if(bindOwner === this) { try { cm.bindProcessToNetwork(null) } catch (_: Exception) {}; bindOwner=null; bound=false } }
                 grabber = null
                 try { g?.stop() } catch (_: Exception) {}
                 try { g?.release() } catch (_: Exception) {}
@@ -530,5 +587,7 @@ class MirrorCam(
 
     companion object {
         private const val TAG = "MirrorCam"
+        private val bindLock = Any()
+        private var bindOwner: MirrorCam? = null
     }
 }
