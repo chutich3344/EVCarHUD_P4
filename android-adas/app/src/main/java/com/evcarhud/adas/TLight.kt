@@ -118,11 +118,11 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         var vs = 0L; var vn = 0
         for (yy in 0 until hh / 2 step 16) for (xx in 0 until w step 16) { vs += hsv(rgb(xx, yy)) and 255; vn++ }
         val night = vn > 0 && vs / vn < NIGHT_V
-        val cand = if (night) infer(s, inpN, (RX0 * w).toInt(), 0, (RX1 * w).toInt(), (0.5f * hh).toInt(), IW, IH_N)
+        val cand = if (night) infer(s, inpN, (RX0 * w).toInt(), 0, (RX1 * w).toInt(), (0.58f * hh).toInt(), IW, IH_N)
                    else infer(s, inp, (RX0 * w).toInt(), 0, (RX1 * w).toInt(), (RY1 * hh).toInt(), IW, IH)
         // 24/11 ("bat tu xa cham"): den xa nho nam o dai chan troi giua khung -> quet them vung nay o do phan giai cao hon
         // (Test06: thay den xanh som hon ~3,5 s). Chi khi xe dang chay va chua thay den gan (den gan thi lan quet chinh du).
-        if (zoom && !night && cand.none { it[4] >= 0.4f && it[3] - it[1] >= 0.03f * hh })
+        if (zoom && cand.none { it[4] >= 0.4f && it[3] - it[1] >= 0.03f * hh })
             cand += infer(s, inpZ, (ZX0 * w).toInt(), (ZY0 * hh).toInt(), (ZX1 * w).toInt(), (ZY1 * hh).toInt(), ZW, ZH)
         cand.sortByDescending { it[4] }
         val keep = ArrayList<FloatArray>()
@@ -135,7 +135,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             if (b[2] - b[0] < 4 || b[3] - b[1] < 4) continue
             // 24/11 toi (cam dien thoai): ban dem hang loat cham vang/do nho (1x2% khung: den duong, bien quang cao) chop 1-2 lan
             // roi mat -> the den hien/tat lien tuc. Dem chi nhan hop den cao >= 3% khung (~22 px, den o gan giao lo).
-            if (night && b[3] - b[1] < 0.03f * hh) continue
+            if (night && b[3] - b[1] < 0.018f * hh) continue
             if ((lamps + cds).any { inside(b, it.b, 0.6f) }) continue
             var col = lampColor(b)
             val bw = b[2] - b[0]; val bh = b[3] - b[1]
@@ -155,12 +155,12 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         var col: Char? = null; var sec: Int? = null
         if (lit.isNotEmpty()) {
             // den to + tin cay + gan giua ngang (den 2 mep vung quet thuong cua huong khac) duoc uu tien
-            val m = lit.maxByOrNull { val cxn = (it.b[0] + it.b[2]) / 2f / w; (it.b[2] - it.b[0]) * (it.b[3] - it.b[1]) * it.conf * (1f - 1.2f * abs(cxn - 0.5f)) }!!
+            val m = (lit.filter { it.ar == null }.ifEmpty { lit }).maxByOrNull { val cxn = (it.b[0] + it.b[2]) / 2f / w; (it.b[2] - it.b[0]) * (it.b[3] - it.b[1]) * it.conf * (1f - 1.2f * abs(cxn - 0.5f)) }!!
             col = m.col
             sec = m.cd?.v ?: cds.firstOrNull { it.col == m.col }?.cd?.v ?: lit.firstOrNull { it.col == m.col && it.cd != null }?.cd?.v
         }
         val fw = w.toFloat(); val fh = hh.toFloat()
-        val res = (lit + cds).map { l ->
+        val res = lit.map { l ->
             val c = l.cd
             Lamp(l.col!!, l.conf, l.b[0] / fw, l.b[1] / fh, l.b[2] / fw, l.b[3] / fh, c?.v,
                 (c?.box?.get(0) ?: 0) / fw, (c?.box?.get(1) ?: 0) / fh, (c?.box?.get(2) ?: 0) / fw, (c?.box?.get(3) ?: 0) / fh,
@@ -585,20 +585,24 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         fun update(r: Res, now: Long) {
             // Lock to the previously observed physical lamp rather than the newest color.
             // Arrow direction alone is not sufficient evidence of the ego lane.
-            go = ""
+            // Confirm observed arrow directions twice; display only, not permission to proceed.
+            val observed = r.lamps.filter { it.arrow != null && it.arrowCol == 'G' && it.conf >= 0.35f }.mapNotNull { it.arrow }.toSet()
+            goSeen.keys.retainAll(observed)
+            for(d in observed) { val prev=goSeen[d]; goSeen[d]=longArrayOf(now,now,if(prev!=null && now-prev[1]<1800L) prev[2]+1 else 1) }
+            go=goSeen.filterValues { it[2]>=2 }.keys.sorted().joinToString("")
             lamps = r.lamps
             val lock = mainBox
             val candidate = if (lock != null && now - seenAt <= holdMs) {
-                r.lamps.filter { it.conf >= 0.35f && boxIou(lock, it) >= 0.3f }
+                r.lamps.filter { it.arrow == null && it.conf >= 0.30f && boxIou(lock, it) >= 0.3f }
                     .maxByOrNull { boxIou(lock, it) * it.conf }
             } else {
                 if (lock != null) { clear(); lamps = r.lamps }
-                r.lamps.filter { it.col == r.col && it.conf >= 0.5f }
+                r.lamps.filter { it.arrow == null && it.col == r.col && it.conf >= 0.35f }
                     .maxByOrNull { (it.x2-it.x1)*(it.y2-it.y1)*it.conf }
             }
             if (candidate == null) {
                 cand = null; candN = 0; want = null
-                if (now - seenAt > holdMs) clear()
+                if (now - seenAt > holdMs) { col=null; mainBox=null; sec=-1; pendV=-1 }
                 return
             }
             val w = candidate.col
@@ -648,8 +652,8 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         private const val VMAX = 242
         private const val MIN_DH = 9.5f
         private const val CONF = 0.25f
-        private const val RX0 = 0.22f
-        private const val RX1 = 0.78f
+        private const val RX0 = 0.12f
+        private const val RX1 = 0.88f
         private const val RY1 = 0.62f   // 24/11: den xa nam o chan troi ~0,5-0,6 chieu cao (70mai), 0,5 cat mat
         // vung phong to den xa (dai chan troi giua khung)
         private const val ZX0 = 0.30f

@@ -631,7 +631,7 @@ class AdasService : Service() {
             // Nay: dung 450 ms (dung cho do thi AI openpilot da nghi con 2 lan/giay nen du may), chay 600 ms + quet phong to den xa;
             // nong 1 chi x1,5; tiet kiem x1,5.
             if (v < TL_MAX_KMH) {
-                val base = if (v < 3) 450f else if (v < 35) 600f else 900f   // 35..50 km/h: van quet (thua) de bat den tu xa
+                val base = if (v < 3) 300f else if (v < 35) 500f else 850f   // 35..50 km/h: van quet (thua) de bat den tu xa
                 val k = when (hot) { 0 -> 1f; 1 -> 1.5f; else -> 2.5f } * (if (prefs.perf == 0) 1.5f else 1f)
                 tl.offer(im, cam?.flip == true, (base * k).toLong(), zoom = v >= 3 && hot < 2)
             }
@@ -1141,7 +1141,7 @@ class AdasService : Service() {
         val goBefore = tlTrack.go
         // 24/11 "dem chua lien mach": xe dung cho den thi giu the 6 s khi quet hut, dang chay 3 s
         val vNow = if (now - gpsAt < 3000 && gpsKmh >= 0) gpsKmh else poseKmh
-        tlTrack.holdMs = if (vNow < 3) 2500L else 1500L
+        tlTrack.holdMs = if (vNow < 3) 3500L else 2000L
         tlTrack.update(r, now)
         if ('U' in tlTrack.go && 'U' !in goBefore) {
             clog?.line("DEN mui ten xanh di thang (den tron ${tlTrack.col ?: '-'})")
@@ -1151,7 +1151,7 @@ class AdasService : Service() {
         }
         val col = tlTrack.col
         // log tung lan quet (toi da 1 dong / 1,5 s) khi thay den: mau, tin cay %, tam x,y %, rong x cao % -> doi chieu loi tu xa
-        if (r.lamps.isNotEmpty() && now - tlLogAt > 1500) {
+        if (now - tlLogAt > 1500) {
             tlLogAt = now
             fun p(x: Float) = (x * 100).roundToInt()
             clog?.line("DENQ${if (r.night) " dem" else ""} ${r.ms}ms hien ${col ?: '-'}${if (tlTrack.go.isNotEmpty()) " di ${tlTrack.go}" else ""} chon ${tlTrack.want ?: '-'} quet ${r.col ?: '-'}${r.sec?.let { "/$it" } ?: ""} · " +
@@ -1161,9 +1161,10 @@ class AdasService : Service() {
             clog?.line("DEN ${before ?: '-'} -> ${col ?: '-'}${tlTrack.cur(now)?.let { " con $it s" } ?: ""}")
             val v = if (now - gpsAt < 3000 && gpsKmh >= 0) gpsKmh else poseKmh
             // dang dung cho den do/vang -> chuyen xanh: nhac nhe
-            if (col == 'G' && (before == 'R' || before == 'Y') && v < 3 && prefs.beep) beeper.green()
+            // No proceed chime until ego-lane signal association is validated.
             applyRate()
         }
+        if (targetHz == 0 && uiVisible) publishScene()
         if (col != null) pushTl(now)                                   // doi mau / doi so: bao HUD ngay (khong cho nhip 1 giay)
     }
     /** Dang dung cho den do/vang: AI openpilot nghi bot. */
@@ -1198,7 +1199,7 @@ class AdasService : Service() {
         if (nl != null && (limit == null || limit == nl || navLimAt > limitAt)) { s.limit = nl; s.limitSrc = if (waze?.ok == true) "Waze" else "GOFA" }
         if (s.limit == null && prefs.defLimit && gpsAt > 0) road?.cur?.let { d -> if (d.kmh != null) { s.limit = d.kmh; s.limitWhy = d.why } }
         if (lastSign != null && now - lastSignAt <= 8000) s.sign = lastSign
-        if (prefs.tlight && tlTrack.col != null && now - tlTrack.seenAt < tlTrack.holdMs) { s.tl = tlTrack.col; s.tlSec = tlTrack.cur(now); s.tlGo = tlTrack.go; if (now - tlResAt < 800) s.tlLamps = tlTrack.lamps }
+        if (prefs.tlight && s.camLive) { if(tlTrack.col != null && now-tlTrack.seenAt<tlTrack.holdMs) { s.tl=tlTrack.col; s.tlSec=tlTrack.cur(now) }; if(now-tlResAt<1200) { s.tlGo=tlTrack.go; s.tlLamps=tlTrack.lamps } }
         val lim = s.limit
         s.over = lim != null && v > lim + 3
         // chi keu khi vuot bien that; toc do mac dinh chi hien chu (tranh keu sai tren duong ngoai do thi 80-90)
@@ -1307,7 +1308,7 @@ class AdasService : Service() {
         val h = hud ?: return
         if (!hudOk) { tlSent = ""; return }
         val c = tlTrack.col
-        val live = prefs.tlight && c != null && now - tlTrack.seenAt < tlTrack.holdMs
+        val live = prefs.tlight && c != null && lastFrameAt>0L && now-lastFrameAt<2000L && now - tlTrack.seenAt < tlTrack.holdMs
         // den tron do/vang + mui ten xanh di thang: HUD bao xanh (khong so, so dem la cua den tron do)
         val goU = false // CORE: do not convert an unrelated arrow to green HUD state
         val msg = if (!live) "T1|-" else if (goU) "T1|G|-" else "T1|$c|${tlTrack.cur(now) ?: "-"}"
