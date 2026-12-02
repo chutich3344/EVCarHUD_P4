@@ -1,0 +1,26 @@
+# EVCarHUD LANE CORE — nhật ký kỹ thuật
+
+Cập nhật 03/12/2026. Nhánh riêng `chatgpt/lane-core`; không thay đổi nhánh Claude.
+
+## V156 — build thành công
+- Commit APK: `8b3a2144b0ce5280b74b434203015227d38df9f4`.
+- CI run 46982646919, success. APK: [lan-core-0.1.156-20261203.apk](https://github.com/chutich3344/EVCarHUD_P4/releases/download/app-lan-core-thu/lan-core-0.1.156-20261203.apk). Tag thử nghiệm được thay thế khi phát hành bản mới.
+- V155 lỗi biên dịch Kotlin ở Overlay.kt: distinct trên String. V156 chuyển thành toList trước distinct.
+- Overlay.kt: Digital Minimal HUD toàn màn hình, khoảng cách trái, cụm đèn giữa, biển tốc độ và tốc độ phải cùng chiều cao, mũi tên nét bo, TTC khi cảnh báo mức >=2. Chế độ chia màn và hiệu chỉnh giữ giao diện cũ.
+- TLight.kt: quét ngày và đêm, ROI ngang 12–88%, vùng đêm cao 58%, ngưỡng chiều cao đèn đêm 1,8% ảnh; cho phép zoom đêm khi đang chạy và chưa thấy đèn đủ lớn. Ngưỡng khóa đèn 0,30, bắt mới 0,35; ưu tiên đèn không phải mũi tên; không đưa bảng số độc lập vào danh sách đèn. Mũi tên xanh xác nhận qua hai lần quét, chỉ hiển thị tín hiệu quan sát, không kết luận quyền đi của làn mình.
+- AdasService.kt: chu kỳ yêu cầu 300/500/850 ms tương ứng dưới 3/35/50 km/h, còn phụ thuộc nhiệt, tải và thời gian inference. Giữ đèn 3,5 s khi dừng, 2 s khi chạy. Log DENQ cả khi không có kết quả. Không phát chuông được đi khi chưa xác định làn. Kiểm tra độ mới khung khi gửi HUD. Giữ giảm tải Openpilot khi dừng đỏ/vàng.
+- Kế thừa Camera Engine V154: bỏ grab thừa, mailbox khung mới nhất, đo decode/delivery/drop/queue/work/grab; chưa xác nhận giảm trễ trên xe.
+- Chưa đổi firmware HUD P4 để truyền nhiều hướng; chưa xác thực liên kết đèn với làn hoặc bảng đếm riêng từng hướng. Chưa kiểm nghiệm hình ảnh thực địa V156. Không coi build thành công là chứng nhận ADAS.
+
+## V154
+Commit `4829eebf8510233f8f53dcde143ef5309946776d`, CI 46899032393 thành công. Tách xử lý camera, bỏ vòng grab thừa; giữ Wi-Fi manager và checklist V153.
+
+## V153 — đối chứng
+Commit `e443919868d4fab03bdb49ccac353cd6810e8dc3`. Checklist khởi động, progress bar, dual STA không được thiết bị báo hỗ trợ. Log 02/12 19:00–20:38 không có DENQ, 32 dòng camera phạt nguội đèn đỏ không phải nhận diện tín hiệu. Người dùng báo trễ 3–4 s, 1080p giật, 720p còn trễ.
+
+## Checklist test V156
+- Kết nối 70mai lần đầu/lần hai; test 720p trước, 1080p sau; đo trễ bằng đồng hồ vật lý đồng thời với màn hình, không suy từ FPS.
+- Đèn ngày/đêm; đèn nhỏ từ xa; đỏ/vàng/xanh; có số/không số; đỏ + mũi tên xanh trái/thẳng/phải; nhiều cụm; không ghép số sai.
+- Dừng đỏ: theo dõi DENQ và tần suất thực; khôi phục Openpilot khi chạy; không suy diễn hướng được đi.
+- Mất camera: xóa tín hiệu quá hạn. Kiểm tra giao diện ngang, biển tốc độ và cụm đèn cùng chiều cao, không che đường.
+- 3D tiếp tục ẩn. Chỉ test quan sát, không dựa vào ứng dụng để quyết định lái xe.
