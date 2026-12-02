@@ -33,6 +33,7 @@ void hlp_dash_vml(bool on);                    /* VietMap Live (cau noi UART) la
 void hlp_dash_external_touch(void);
 /* App LANE gui goi A1 (toc do GPS km/h): khong co Waze / GOFA thi LANE lam nguon chinh (tin hieu + toc do). Goi trong lock UI. */
 void hlp_dash_lane(int kmh);
+void hlp_dash_lane_touch(void);                  /* 03/12: goi bat ky cua app LANE -> o "LANE" sang */
 const char *hlp_dev_line(void);                    /* dong `dev` xin du truong (gui cho Waze Mod) */
 void hlp_dash_set_local_time(int hour, int minute, int second);   /* gio dia phuong, giu ngay dang co */
 

@@ -89,6 +89,9 @@ static unsigned s_cnt;
 
 void phone_adas_on_write(const char *s, size_t n)
 {
+    board_ui_lock();
+    hlp_dash_lane_touch();                                         /* 03/12: goi nao cua app LANE cung lam o "LANE" sang */
+    board_ui_unlock();
     phone_nav_t nv;
     if (phone_nav_parse(s, n, &nv)) {
         static int d_turn = -1;

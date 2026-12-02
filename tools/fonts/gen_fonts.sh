@@ -58,3 +58,5 @@ gen ui_font_r92    92 inter 800 digits
 # canh bao vat can khan cap (obstacle_ui.c): "PHANH!" + "12 m · 1,4 s"
 gen ui_font_warn64  64 inter 900 warn
 gen ui_font_warn40  40 inter 800 warn
+# 03/12: man cho kieu lich (thu, am lich, nhiet do, AQI)
+gen ui_font_txt26   26 inter 700 full
