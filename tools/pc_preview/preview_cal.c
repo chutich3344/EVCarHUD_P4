@@ -130,7 +130,7 @@ int main(int argc, char **argv)
     ui_set_year(2026);
     ui_set_date(2, 12);
     ui_set_weather(UI_WX_SUN, "TP.HCM · 31°C · Ít mây");
-    ui_set_weather_detail(31, 66, 46, 138, "Ít mây", "TP.HCM");
+    ui_set_weather_detail(31, 66, 46, 33, 26, "Ít mây", "TP.HCM");
     cal_frame(dir, "2_co_gio_chua_noi_dt");
 
     ui_set_phone(true);
@@ -142,7 +142,7 @@ int main(int argc, char **argv)
     cal_frame(dir, "3_waze_va_lane");
 
     ui_set_weather(UI_WX_RAIN, "Hà Nội · 19°C · Mưa");
-    ui_set_weather_detail(19, 88, 90, 62, "Mưa", "Hà Nội");
+    ui_set_weather_detail(19, 88, 90, 21, 17, "Mưa", "Hà Nội");
     ui_set_time(6, 5, 6);
     ui_set_year(2027);
     ui_set_date(30, 1);
@@ -152,9 +152,16 @@ int main(int argc, char **argv)
     ui_set_date(7, 2);
     ui_set_time(9, 30, 0);
     ui_set_weather(UI_WX_CLOUD, "Đà Nẵng · 24°C · Nhiều mây");
-    ui_set_weather_detail(24, 75, 20, 35, "Nhiều mây", "Đà Nẵng");
+    ui_set_weather_detail(24, 75, 20, 27, 22, "Nhiều mây", "Đà Nẵng");
     lane_pkt("A1|-|0|1|1|0|0|0|0|0|0");
     cal_frame(dir, "5_mung_2_tet");
+
+    ui_set_year(2026);
+    ui_set_date(2, 9);
+    ui_set_time(8, 15, 3);
+    ui_set_weather(UI_WX_SUN, "TP.HCM · 33°C · Nắng");
+    ui_set_weather_detail(33, 58, 10, 35, 27, "Nắng", "TP.HCM");
+    cal_frame(dir, "5b_quoc_khanh");
 
     /* man chay khi chi co app LANE: chip LANE tren thanh tren */
     ui_set_date(2, 12);

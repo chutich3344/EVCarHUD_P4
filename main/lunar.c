@@ -127,3 +127,69 @@ int lunar_days_to_tet(int dd, int mm, int yy)
     if (t < today) t = tet_jd(l.year + 1);
     return (int)(t - today);
 }
+
+/* am lich -> duong lich (ngay Julius), thang thuong; nam nhuan chon thang thuong */
+static long lunar_to_jd(int ld, int lm, int ly)
+{
+    long a11, b11;
+    if (lm < 11) { a11 = lunar_month11(ly - 1); b11 = lunar_month11(ly); }
+    else { a11 = lunar_month11(ly); b11 = lunar_month11(ly + 1); }
+    long k = (long)floor(0.5 + (a11 - 2415021.076998695) / 29.530588853);
+    int off = lm - 11;
+    if (off < 0) off += 12;
+    if (b11 - a11 > 365) {
+        int lo = leap_month_offset(a11), lpm = lo - 2;
+        if (lpm < 0) lpm += 12;
+        if (off >= lo) off += 1;
+        (void)lpm;
+    }
+    return new_moon_day(k + off) + ld - 1;
+}
+
+static void jd_to_date(long jd, int *dd, int *mm, int *yy)
+{
+    long a = jd + 32044, b = (4 * a + 3) / 146097, c = a - b * 146097 / 4;
+    long d = (4 * c + 3) / 1461, e = c - 1461 * d / 4, m = (5 * e + 2) / 153;
+    *dd = (int)(e - (153 * m + 2) / 5 + 1);
+    *mm = (int)(m + 3 - 12 * (m / 10));
+    *yy = (int)(b * 100 + d - 4800 + m / 10);
+}
+
+typedef struct { char cal; int d, m; const char *name; } holiday_t;
+/* 03/12: le lon Viet Nam (ten ngan, vua o 150 px chu 14) */
+static const holiday_t HOL[] = {
+    {'S', 1, 1, "Tết Dương lịch"}, {'S', 14, 2, "Lễ Tình nhân"}, {'S', 8, 3, "Quốc tế Phụ nữ"},
+    {'S', 30, 4, "Giải phóng 30/4"}, {'S', 1, 5, "Quốc tế Lao động"}, {'S', 1, 6, "Quốc tế Thiếu nhi"},
+    {'S', 2, 9, "Quốc khánh 2/9"}, {'S', 20, 10, "Phụ nữ Việt Nam"}, {'S', 20, 11, "Nhà giáo Việt Nam"},
+    {'S', 22, 12, "Ngày Quân đội"}, {'S', 25, 12, "Giáng sinh"},
+    {'L', 1, 1, "Tết Nguyên đán"}, {'L', 15, 1, "Rằm tháng Giêng"}, {'L', 10, 3, "Giỗ Tổ Hùng Vương"},
+    {'L', 5, 5, "Tết Đoan Ngọ"}, {'L', 15, 7, "Lễ Vu Lan"}, {'L', 15, 8, "Tết Trung thu"}, {'L', 23, 12, "Ông Công Ông Táo"},
+};
+
+int lunar_next_holiday(int dd, int mm, int yy, int within, const char **name)
+{
+    long today = jd_from_date(dd, mm, yy);
+    lunar_t l;
+    lunar_from_solar(dd, mm, yy, &l);
+    long best = -1;
+    const char *bn = NULL;
+    for (unsigned i = 0; i < sizeof HOL / sizeof HOL[0]; i++) {
+        const holiday_t *h = &HOL[i];
+        for (int k = 0; k < 2; k++) {
+            long j = h->cal == 'S' ? jd_from_date(h->d, h->m, yy + k) : lunar_to_jd(h->d, h->m, l.year + k);
+            if (j < today) continue;
+            if (best < 0 || j < best) { best = j; bn = h->name; }
+            break;
+        }
+    }
+    if (best < 0 || best - today > within) return -1;
+    if (name) *name = bn;
+    return (int)(best - today);
+}
+
+int lunar_solar_of(int ld, int lm, int ly, int *dd, int *mm)
+{
+    int y;
+    jd_to_date(lunar_to_jd(ld, lm, ly), dd, mm, &y);
+    return y;
+}

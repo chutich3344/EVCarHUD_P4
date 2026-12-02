@@ -60,7 +60,7 @@ void ui_set_date(int day, int month);
 void ui_set_year(int year);                          /* 03/12: goi truoc ui_set_date; man cho kieu lich (am lich, Tet) */
 /* 03/12 man cho kieu lich: thoi tiet chi tiet tu open-meteo. Gia tri khong co: UI_WX_NA. */
 #define UI_WX_NA (-999)
-void ui_set_weather_detail(int temp_c, int humidity, int rain_pct, int aqi, const char *cond, const char *city);
+void ui_set_weather_detail(int temp_c, int humidity, int rain_pct, int tmax, int tmin, const char *cond, const char *city);
 /* 03/12: app LANE (4556d005) dang gui goi: o nguon "LANE" sang tren thanh tren va man cho */
 void ui_set_lane(bool live);
 bool ui_get_clock(int *h, int *m);                /* false: chua co gio */
@@ -127,10 +127,6 @@ void ui_rotate(void);                                  /* xoay 180 do (bam BOOT 
 void ui_set_rotate_hook(void (*cb)(void));             /* bam BOOT 2 lan: board xoay 180 do */
 void ui_set_level_hook(void (*cb)(int level));         /* UI_LEVEL_*: board bat den LED / loa */
 void ui_toast(const char *text);
-void ui_set_nav_icon(const lv_image_dsc_t *img);         /* VietMap Live: anh mui ten A8 64x64 thay mui ten theo ma (NULL: bo) */
-void ui_set_alert_icon(const lv_image_dsc_t *img);
-void ui_set_alert_label(const char *txt);                /* VietMap Live: ten canh bao (nhan goi 40FE) cho ma 3 */
-void ui_set_vml(bool on);                                /* VietMap Live dang noi: o nguon "VML" do, giu man chay */       /* VietMap Live: anh bien / canh bao 48x48 cho ma 3 va 8 (NULL: bo) */
 /* Camera USB: Cai dat > Hien thi > "Xem camera" goi cb (task LVGL); ui_cam_state: dang cam camera hay khong (dong phu) */
 void ui_set_cam_hook(void (*cb)(void));
 void ui_cam_state(bool connected);

@@ -279,7 +279,8 @@ static bool weather_once(void)
     char url[200];
     snprintf(url, sizeof url, "https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f"
              "&current=temperature_2m,relative_humidity_2m,weather_code,is_day"
-             "&hourly=precipitation_probability&forecast_hours=3&timezone=auto", lat, lon);
+             "&hourly=precipitation_probability&forecast_hours=3&daily=temperature_2m_max,temperature_2m_min&forecast_days=1"
+             "&timezone=auto", lat, lon);
     if (http_get(url, buf, sizeof buf) <= 0) return false;
     j = cJSON_Parse(buf);
     if (!j) return false;
@@ -301,32 +302,22 @@ static bool weather_once(void)
         memcpy(wx_txt, txt, sizeof wx_txt);
         wx_gps = gps;
         portEXIT_CRITICAL(&pos_mux);
-        /* 03/12 man cho kieu lich: do am, kha nang mua 3 gio toi (lon nhat), AQI (open-meteo air-quality, chuan US) */
+        /* 03/12 man cho kieu lich: do am, kha nang mua 3 gio toi (lon nhat), cao / thap trong ngay */
         cJSON *rh = cJSON_GetObjectItem(cur, "relative_humidity_2m");
-        int hum = cJSON_IsNumber(rh) ? (int)(rh->valuedouble + 0.5) : UI_WX_NA, rain = UI_WX_NA, aqi = UI_WX_NA;
+        int hum = cJSON_IsNumber(rh) ? (int)(rh->valuedouble + 0.5) : UI_WX_NA, rain = UI_WX_NA, tmax = UI_WX_NA, tmin = UI_WX_NA;
         cJSON *hr = cJSON_GetObjectItem(j, "hourly"), *pp = hr ? cJSON_GetObjectItem(hr, "precipitation_probability") : NULL;
         cJSON *it;
         if (cJSON_IsArray(pp)) cJSON_ArrayForEach(it, pp) if (cJSON_IsNumber(it) && it->valueint > rain) rain = it->valueint;
+        cJSON *dl = cJSON_GetObjectItem(j, "daily");
+        cJSON *mx = dl ? cJSON_GetArrayItem(cJSON_GetObjectItem(dl, "temperature_2m_max"), 0) : NULL;
+        cJSON *mn = dl ? cJSON_GetArrayItem(cJSON_GetObjectItem(dl, "temperature_2m_min"), 0) : NULL;
+        if (cJSON_IsNumber(mx)) tmax = (int)floor(mx->valuedouble + 0.5);
+        if (cJSON_IsNumber(mn)) tmin = (int)floor(mn->valuedouble + 0.5);
+        ESP_LOGI(TAG, "thoi tiet chi tiet: am %d%%, mua %d%%, %d/%d", hum, rain, tmax, tmin);
         board_ui_lock();
         ui_set_weather(kind, txt);
-        ui_set_weather_detail(deg, hum, rain, UI_WX_NA, name, city);
+        ui_set_weather_detail(deg, hum, rain, tmax, tmin, name, city);
         board_ui_unlock();
-        static char abuf[512];
-        char aurl[160];
-        snprintf(aurl, sizeof aurl, "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%.3f&longitude=%.3f"
-                 "&current=us_aqi", lat, lon);
-        if (http_get(aurl, abuf, sizeof abuf) > 0) {
-            cJSON *aj = cJSON_Parse(abuf);
-            cJSON *ac = aj ? cJSON_GetObjectItem(aj, "current") : NULL, *av = ac ? cJSON_GetObjectItem(ac, "us_aqi") : NULL;
-            if (cJSON_IsNumber(av)) aqi = (int)(av->valuedouble + 0.5);
-            cJSON_Delete(aj);
-        }
-        ESP_LOGI(TAG, "thoi tiet chi tiet: am %d%%, mua %d%%, AQI %d", hum, rain, aqi);
-        if (aqi != UI_WX_NA) {
-            board_ui_lock();
-            ui_set_weather_detail(deg, hum, rain, aqi, name, city);
-            board_ui_unlock();
-        }
     }
     if (cJSON_IsNumber(off)) {                                   /* mui gio noi dang dung: luu lai cho dong ho */
         int tz = off->valueint / 60;
