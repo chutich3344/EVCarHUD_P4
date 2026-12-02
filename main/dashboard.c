@@ -2429,7 +2429,7 @@ static void sb_icon(void)
     show(sb_ico_sun, sun);
     show(sb_ico_moon, moon);
     lv_obj_set_style_bg_color(sb_ico_sun, lv_color_hex(moon ? 0xFDE68A : C_YEL), 0);
-    lv_obj_set_style_bg_color(sb_ico_moon, th->bg, 0);
+    lv_obj_set_style_bg_color(sb_ico_moon, lv_color_hex(night ? 0x000000 : 0xFFFFFF), 0);
     int dx = sun ? 0 : 3, dy = sun ? 0 : -6;                       /* chi co may: dua may vao giua */
     uint32_t cc = k == UI_WX_STORM ? (night ? 0x7C6FA6 : 0x9B93C0) : k == UI_WX_RAIN ? (night ? 0x7D8BA3 : 0x9AA7B8)
                                                                                        : (night ? 0xA9B4C7 : 0xC3CCD8);
@@ -2449,6 +2449,16 @@ static void render_standby(void)
     char b[112];
     bool none = clk_h < 0, has_date = day > 0 && month > 0;
     bool wok = wifi_st == UI_WIFI_CONNECTED, wcon = wifi_st == UI_WIFI_CONNECTING;
+
+    /* 03/12: nen den tuyen (dem) / trang tuyen (ngay); to lich nhat hon nen mot chut cho noi */
+    uint32_t pbg = night ? 0x000000 : 0xFFFFFF;
+    lv_obj_t *pg = page[SCR_STANDBY];
+    lv_obj_set_style_bg_color(pg, lv_color_hex(pbg), 0);
+    lv_obj_set_style_bg_grad_dir(pg, LV_GRAD_DIR_NONE, 0);
+    lv_obj_set_style_bg_color(sb_cal, lv_color_hex(night ? 0x1E1F26 : 0xF1F2F5), 0);
+    lv_obj_set_style_border_color(sb_cal, lv_color_hex(night ? 0x34353F : 0xE1E3E8), 0);
+    lv_obj_set_style_border_side(sb_cal, LV_BORDER_SIDE_FULL, 0);
+    lv_obj_set_style_shadow_opa(sb_cal, night ? LV_OPA_TRANSP : 70, 0);
 
     /* ---- hang trang thai: [mic] Wi-Fi  Bluetooth  [waze|GOFA]  [LANE] ---- */
     bool g = src == UI_SRC_GOFA;
@@ -2490,7 +2500,7 @@ static void render_standby(void)
     const lv_font_t *cf = &ui_font_d96;
     int hw = text_w(hh, cf), gap = 26;
     lv_obj_set_x(sb_mm, PAD + hw + gap);
-    uint32_t cfg = night ? 0xF4F5F8 : 0x22222A;
+    uint32_t cfg = night ? 0xFFFFFF : 0x111114;
     lv_obj_set_style_text_color(sb_hh, lv_color_hex(cfg), 0);
     lv_obj_set_style_text_color(sb_mm, lv_color_hex(cfg), 0);
     for (int i = 0; i < 2; i++) {
@@ -2541,7 +2551,7 @@ static void render_standby(void)
         else snprintf(b, sizeof b, "%s --", i ? "Ẩm" : "Mưa");
         lv_label_set_text(sb_pill_l[i], b);
         uint32_t c = i ? (night ? 0x5EEAD4 : 0x0F766E) : (night ? 0x7DD3FC : 0x0369A1);
-        uint32_t bg = i ? (night ? 0x1D3D3A : 0xD5F0EC) : (night ? 0x1E3A50 : 0xDCEFFA);
+        uint32_t bg = i ? (night ? 0x10302D : 0xE3F5F2) : (night ? 0x0F2A3D : 0xE6F3FB);
         lv_obj_set_style_bg_color(sb_pill[i], lv_color_hex(bg), 0);
         lv_obj_set_style_text_color(sb_pill_l[i], lv_color_hex(c), 0);
         lv_obj_set_style_bg_color(sb_pill_dot[i], lv_color_hex(i ? c : 0x38BDF8), 0);
@@ -2569,7 +2579,7 @@ static void render_standby(void)
     if (lunar_ok) lunar_from_solar(day, month, year, &lu);
     show(sb_al, lunar_ok);
     show(sb_div, lunar_ok);
-    lv_obj_set_style_bg_color(sb_div, th->border, 0);
+    lv_obj_set_style_bg_color(sb_div, lv_color_hex(night ? 0x3A3B46 : 0xD6D8DE), 0);
     if (lunar_ok) {
         snprintf(b, sizeof b, "%d/%d", lu.day, lu.month);
         lv_label_set_text(sb_ld, b);
