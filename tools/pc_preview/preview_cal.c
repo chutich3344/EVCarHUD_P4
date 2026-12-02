@@ -168,5 +168,14 @@ int main(int argc, char **argv)
     ui_set_year(2026);
     for (int i = 0; i < 30; i++) { lane_pkt("A1|-|0|90|88|25|0|0|0|42|0"); run(100); }
     cal_frame(dir, "6_man_chay_lane");
+
+    /* 03/12 Traffic Light V2 (T2): xe dung den */
+    static const struct { char c; int s; const char *a; const char *n; } t2[] = {
+        {'R', 28, "R", "7_t2_do28_phai"}, {'R', 15, "UL", "8_t2_do15_thang_trai"}, {'G', 29, NULL, "9_t2_xanh29"},
+        {'R', -1, NULL, "9b_t2_do_khong_so"}, {0, -1, "R", "9c_t2_chi_mui_ten_phai"}, {'R', 42, "LUR", "9d_t2_do42_ca_3"}};
+    for (unsigned i = 0; i < sizeof t2 / sizeof t2[0]; i++) {
+        for (int k = 0; k < 8; k++) { lane_pkt("A1|-|0|90|88|0|0|0|0|0|0"); obstacle_ui_tlight2(t2[i].c, t2[i].s, t2[i].a); run(100); }
+        cal_frame(dir, t2[i].n);
+    }
     return 0;
 }

@@ -31,5 +31,7 @@ void obstacle_ui_cam(bool on);
  * HUD ve den 3 bong + so giay dem nguoc trong o duoi bien (thay "XE DUNG" / so met an toan); xADAS gan / qua gan van uu tien.
  * Tu bo sau 3 s khong co goi. */
 void obstacle_ui_tlight(char col, int sec);
+/* 03/12 Traffic Light V2 (goi T2): them mui ten xanh, arrows chuoi "L" "U" "R" (vd "UL"), NULL / "" / "-" = khong co */
+void obstacle_ui_tlight2(char col, int sec, const char *arrows);
 /* Kieu hien (de chup gia lap): 1 = chi o duoi bien, 2 = xe dung (< 3 km/h) thi den + so to thay so toc do. */
 void obstacle_ui_tlight_style(int style);

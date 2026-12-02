@@ -131,6 +131,26 @@ void phone_adas_on_write(const char *s, size_t n)
         board_ui_unlock();
         return;
     }
+    if (n >= 4 && n < 24 && strncmp(s, "T2|", 3) == 0) {          /* 03/12 V2: "T2|mau|giay|huong" vd T2|R|15|UL, T2|-|-|R; "T2|-" = het */
+        char b[24], *f[3] = {0};
+        memcpy(b, s, n);
+        b[n] = 0;
+        static char s_l2[24];
+        if (strcmp(s_l2, b)) { snprintf(s_l2, sizeof s_l2, "%s", b); ESP_LOGI(TAG, "den tu app %s", b); }
+        int k = 0;
+        for (char *p = b + 3; k < 3 && p; ) {
+            f[k++] = p;
+            p = strchr(p, '|');
+            if (p) *p++ = 0;
+        }
+        char col = f[0] ? f[0][0] : 0;
+        int sec = f[1] && f[1][0] >= '0' && f[1][0] <= '9' ? atoi(f[1]) : -1;
+        const char *arr = f[2] && f[2][0] != '-' ? f[2] : NULL;
+        board_ui_lock();
+        obstacle_ui_tlight2(col, sec, arr);
+        board_ui_unlock();
+        return;
+    }
     if (n >= 3 && n < 16 && strncmp(s, "S1|", 3) == 0) {          /* "S1|km/h": bien toc do app doc tu camera, 0 = het */
         char b[16];
         memcpy(b, s, n);

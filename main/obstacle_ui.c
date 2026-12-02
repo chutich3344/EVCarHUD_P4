@@ -8,6 +8,7 @@
 #include "detect.h"
 #include "ui_fonts.h"
 #include "adas_feed.h"
+#include "dashboard_signs.h"
 
 extern const lv_image_dsc_t obs_ico_car28, obs_ico_moto28, obs_ico_person28;
 extern const lv_image_dsc_t obs_ico_car64, obs_ico_moto64, obs_ico_person64;
@@ -718,6 +719,10 @@ static int s_tl_sec = -1;
 static uint32_t s_tl_tick;
 static int s_tl_style = 1;
 static lv_obj_t *s_tl_house, *s_tl_lamp[3], *s_tl_lab, *s_tl_num, *s_tl_unit;
+/* 03/12 Traffic Light V2 (goi T2): mui ten xanh trai / thang / phai, hien doc lap voi den chinh, khong suy ra duoc di */
+enum { TL_ARR_L = 1, TL_ARR_U = 2, TL_ARR_R = 4 };
+static int s_tl_arr;
+static lv_obj_t *s_tl_arrow[3], *s_tl_abox[3];
 static char s_tl_sig[96];
 
 static void tl_create(void)
@@ -744,10 +749,27 @@ static void tl_create(void)
     lv_obj_set_style_text_letter_space(s_tl_num, -2, 0);
     s_tl_unit = label(s_tl, &ui_font_unit22);
     lv_label_set_text(s_tl_unit, "s");
+    static const lv_image_dsc_t *const ai[3] = {&arrow_left, &arrow_straight, &arrow_right};
+    for (int i = 0; i < 3; i++) {                                 /* o xanh bo goc + mui ten toi, giong bong mui ten that */
+        s_tl_abox[i] = box(s_tl);
+        lv_obj_set_style_radius(s_tl_abox[i], 8, 0);
+        lv_obj_set_style_bg_opa(s_tl_abox[i], LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(s_tl_abox[i], lv_color_hex(0x22D36B), 0);
+        lv_obj_set_style_shadow_color(s_tl_abox[i], lv_color_hex(0x22D36B), 0);
+        lv_obj_set_style_shadow_width(s_tl_abox[i], 10, 0);
+        lv_obj_set_style_shadow_opa(s_tl_abox[i], 140, 0);
+        s_tl_arrow[i] = lv_image_create(s_tl_abox[i]);
+        lv_image_set_src(s_tl_arrow[i], ai[i]);
+        lv_image_set_pivot(s_tl_arrow[i], 0, 0);
+        lv_image_set_antialias(s_tl_arrow[i], true);
+        lv_obj_set_style_image_recolor(s_tl_arrow[i], lv_color_hex(0x05240F), 0);
+        lv_obj_set_style_image_recolor_opa(s_tl_arrow[i], LV_OPA_COVER, 0);
+        lv_obj_add_flag(s_tl_abox[i], LV_OBJ_FLAG_HIDDEN);
+    }
     lv_obj_add_flag(s_tl, LV_OBJ_FLAG_HIDDEN);
 }
 
-static bool tl_live(void) { return s_tl_col && lv_tick_elaps(s_tl_tick) < TL_STALE_MS; }
+static bool tl_live(void) { return (s_tl_col || s_tl_arr) && lv_tick_elaps(s_tl_tick) < TL_STALE_MS; }
 
 /* Dat chu so font so (fs: co font 96 / 190) vao (x, y dinh chu, cao chu cap) co gian theo scale sc/256. */
 static void tl_place_num(const lv_font_t *nf, int fs, int x_left, int y_cap_top, int sc, int tw)
@@ -766,7 +788,7 @@ static bool tl_paint(void)
     if (!s_tl) return false;
     lv_area_t a;
     bool live = tl_live();
-    if (!live && s_tl_col) { s_tl_col = 0; s_tl_sec = -1; }
+    if (!live && (s_tl_col || s_tl_arr)) { s_tl_col = 0; s_tl_sec = -1; s_tl_arr = 0; }
     ui_hold_drive(live);                                         /* do den lau: khong ve man cho */
     bool warn = eff_level() >= OBS_CAUTION;                      /* xe truoc gan / qua gan: o canh bao giu cho */
     if (!live || warn || !ui_xa_slot(&a)) {
@@ -781,13 +803,14 @@ static bool tl_paint(void)
         a.x1 = 6;
         a.y1 = a.y1 - cellH - 10 + 24;
     }
-    int ci = s_tl_col == 'R' ? 0 : s_tl_col == 'Y' ? 1 : 2;
-    int sec = s_tl_sec;
+    int ci = s_tl_col == 'R' ? 0 : s_tl_col == 'Y' ? 1 : 2;     /* chi co mui ten (khong thay den chinh): kieu xanh, 3 bong tat */
+    bool nolamp = !s_tl_col;
+    int sec = nolamp ? -1 : s_tl_sec;
     bool soon = (ci == 0 && sec >= 0 && sec <= 3);               /* do sap het: nhac chuan bi */
     bool blink = ci == 2 && sec >= 0 && sec <= 3 && (lv_tick_get() / 250) % 2;   /* xanh sap het: so chop 2 Hz */
     char sig[96];
-    snprintf(sig, sizeof sig, "%d,%d,%d,%d|%d%d%d|%c%d|%d", (int)a.x1, (int)a.y1, (int)a.x2, (int)a.y2, night, big, blink,
-             s_tl_col, sec, s_tl_style);
+    snprintf(sig, sizeof sig, "%d,%d,%d,%d|%d%d%d|%c%d|%d|%d", (int)a.x1, (int)a.y1, (int)a.x2, (int)a.y2, night, big, blink,
+             s_tl_col ? s_tl_col : '-', sec, s_tl_style, s_tl_arr);
     if (!strcmp(sig, s_tl_sig)) return true;
     snprintf(s_tl_sig, sizeof s_tl_sig, "%s", sig);
 
@@ -825,16 +848,39 @@ static bool tl_paint(void)
         lv_obj_t *l = s_tl_lamp[i];
         lv_obj_set_size(l, dl, dl);
         lv_obj_set_pos(l, pad - 1, pad - 1 + i * (dl + gap));
-        lv_obj_set_style_bg_color(l, lv_color_hex(i == ci ? lit[i] : off[i]), 0);
+        bool on = i == ci && !nolamp;
+        lv_obj_set_style_bg_color(l, lv_color_hex(on ? lit[i] : off[i]), 0);
         lv_obj_set_style_shadow_color(l, lv_color_hex(lit[i]), 0);
-        lv_obj_set_style_shadow_width(l, i == ci ? dl / 2 + 4 : 0, 0);
-        lv_obj_set_style_shadow_opa(l, i == ci ? 200 : 0, 0);
+        lv_obj_set_style_shadow_width(l, on ? dl / 2 + 4 : 0, 0);
+        lv_obj_set_style_shadow_opa(l, on ? 200 : 0, 0);
+    }
+
+    /* cot mui ten xanh (T2) sat mep phai: tu tren xuong trai, thang, phai (chi cac huong dang sang) */
+    int na = !!(s_tl_arr & TL_ARR_L) + !!(s_tl_arr & TL_ARR_U) + !!(s_tl_arr & TL_ARR_R);
+    int as = 0;
+    if (na) {
+        as = (h - 14 - (na - 1) * 5) / na;
+        if (as > (big ? 56 : 40)) as = big ? 56 : 40;
+        int ay = (h - (na * as + (na - 1) * 5)) / 2, k = 0;
+        for (int i = 0; i < 3; i++) {
+            bool on = s_tl_arr & (1 << i);
+            vis(s_tl_abox[i], on);
+            if (!on) continue;
+            lv_obj_set_size(s_tl_abox[i], as, as);
+            lv_obj_set_pos(s_tl_abox[i], w - 9 - as, ay + k * (as + 5));
+            int is = as - 6;
+            lv_image_set_scale(s_tl_arrow[i], (uint32_t)(is * 256 / 64));
+            lv_obj_set_pos(s_tl_arrow[i], 3, 3);
+            k++;
+        }
+    } else {
+        for (int i = 0; i < 3; i++) vis(s_tl_abox[i], false);
     }
 
     /* phan chu + so ben phai hop den */
     static const char *const nm[3] = {"ĐÈN ĐỎ", "ĐÈN VÀNG", "ĐÈN XANH"};
-    const char *lab = soon ? "CHUẨN BỊ" : nm[ci];
-    int rx = hx + hw + (big ? 14 : 8), rw = w - rx - (big ? 8 : 8);
+    const char *lab = nolamp ? "MŨI TÊN" : soon ? "CHUẨN BỊ" : nm[ci];
+    int rx = hx + hw + (big ? 14 : 8), rw = w - rx - (big ? 8 : 8) - (na ? as + 6 : 0);
     const lv_font_t *lf = big ? &ui_font_txt20 : (sec >= 0 ? &ui_font_txt14 : &ui_font_txt16);
     lv_obj_set_style_text_font(s_tl_lab, lf, 0);
     set_txt(s_tl_lab, lab);
@@ -844,7 +890,7 @@ static bool tl_paint(void)
     vis(s_tl_num, sec >= 0 && !blink);
     vis(s_tl_unit, sec >= 0 && !blink);
     if (sec < 0) {                                               /* khong co so: nhan to giua */
-        if (!big) lv_obj_set_style_text_font(s_tl_lab, &ui_font_txt20, 0);
+        if (!big) lv_obj_set_style_text_font(s_tl_lab, nolamp ? &ui_font_txt16 : &ui_font_txt20, 0);
         lv_obj_set_pos(s_tl_lab, rx, h / 2 - (int)lv_obj_get_style_text_font(s_tl_lab, 0)->line_height / 2);
     } else {
         char num[12];
@@ -878,14 +924,20 @@ static bool tl_paint(void)
     return true;
 }
 
-void obstacle_ui_tlight(char col, int sec)
+void obstacle_ui_tlight2(char col, int sec, const char *arrows)
 {
     tl_create();
     if (col != 'R' && col != 'Y' && col != 'G') col = 0;
+    int m = 0;
+    for (const char *p = arrows; p && *p; p++)
+        m |= *p == 'L' ? TL_ARR_L : *p == 'U' ? TL_ARR_U : *p == 'R' ? TL_ARR_R : 0;
     s_tl_col = col;
     s_tl_sec = col ? sec : -1;
+    s_tl_arr = m;
     s_tl_tick = lv_tick_get();
     tl_paint();
 }
+
+void obstacle_ui_tlight(char col, int sec) { obstacle_ui_tlight2(col, sec, NULL); }
 
 void obstacle_ui_tlight_style(int style) { s_tl_style = style == 2 ? 2 : 1; s_tl_sig[0] = 0; }
