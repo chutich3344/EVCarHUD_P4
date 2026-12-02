@@ -45,14 +45,14 @@ typedef struct {
 } theme_t;
 
 #define C(h) LV_COLOR_MAKE(((h) >> 16) & 0xFF, ((h) >> 8) & 0xFF, (h) & 0xFF)
-static const theme_t TH_NIGHT = {                /* Gradient dem: nen #1E2235, the #252A40, nhan cam -> do */
-    .bg = C(0x1E2235), .card = C(0x252A40), .card2 = C(0x252A40), .border = C(0x292D3F), .fg = C(0xFFFFFF),
+static const theme_t TH_NIGHT = {                /* 03/12: dem nen den tuyen #000000, the #1C1D24 (truoc: #1E2235 / #252A40), nhan cam -> do */
+    .bg = C(0x000000), .card = C(0x1C1D24), .card2 = C(0x1C1D24), .border = C(0x2A2B33), .fg = C(0xFFFFFF),
     .mut = C(0xFFFFFF), .ok = C(0x34F5B0), .warn = C(0xFFC23A), .over = C(0xFF4560), .over_bg = C(0x3A0D10),
     .over_fg = C(0xFFB4B4), .blue = C(0x1F5FBF), .blue_fg = C(0xD6E4FF), .blue_dim = C(0x1A3866),
     .al_bg = C(0x1A1606), .al_border = C(0x3A3108), .al_fg = C(0xFFD400), .hw = C(0x0B7A3E), .hw_fg = C(0xCFEBDB), .band = C(0xFFD400),
     .nav_bg = C(0x10284F), .nav_bd = C(0x2A5BA8), .hw_bg = C(0x25615A), .hw_bd = C(0x28816C),
     .flip_top = C(0x1E293B), .flip_bot = C(0x0C111D), .flip_line = C(0x020408), .accent = C(0xFF6A4D), .dim = C(0x717483),
-    .bg_top = C(0x1E2235), .track = C(0x161A2A), .shadow = C(0x000000), .hi = C(0x32374C), .sub = C(0xA3A8BD),
+    .bg_top = C(0x000000), .track = C(0x111116), .shadow = C(0x000000), .hi = C(0x30313B), .sub = C(0xA3A8BD),
     .sh_opa = 128, .sign_opa = 89,
     .g_ok = {0x34F5B0, 0x22B8FF}, .g_near = {0xFFE066, 0xFFA23A}, .g_over = {0xFFA23A, 0xFF3D5A},
     .acc = {0xFFA23A, 0xFF4560}, .clk = {0xFFA23A, 0xFF4560},
@@ -70,16 +70,16 @@ static const theme_t TH_DAY = {                  /* Gradient ngay: nen #ECEDF1, 
     .acc = {0xFF3D3D, 0xFFA23A}, .clk = {0xFF3D3D, 0xFFA23A},
 };
 /* Cai dat: luon nen toi Gradient (#1E2235), nhan cam (S_GREEN* giu ten cu) */
-#define S_BG      lv_color_hex(0x1E2235)
-#define S_CARD    lv_color_hex(0x252A40)
-#define S_BORDER  lv_color_hex(0x32374C)
+#define S_BG      lv_color_hex(0x000000)
+#define S_CARD    lv_color_hex(0x1C1D24)
+#define S_BORDER  lv_color_hex(0x30313B)
 #define S_ON_BG   lv_color_hex(0x4C3841)
 #define S_GREEN   lv_color_hex(0xFF6A4D)
 #define S_GREEN2  lv_color_hex(0xFFB067)
 #define S_GREEN3  lv_color_hex(0xFF8A70)
 #define S_FG      lv_color_hex(0xFFFFFF)
 #define S_MUT     lv_color_hex(0xA3A8BD)
-#define S_TRACK   lv_color_hex(0x161A2A)
+#define S_TRACK   lv_color_hex(0x111116)
 #define RED_SIGN  lv_color_hex(0xE11D48)
 
 static const char *const MODE_NAME[3] = {"Tự động", "Ban ngày", "Ban đêm"};
@@ -2429,7 +2429,7 @@ static void sb_icon(void)
     show(sb_ico_sun, sun);
     show(sb_ico_moon, moon);
     lv_obj_set_style_bg_color(sb_ico_sun, lv_color_hex(moon ? 0xFDE68A : C_YEL), 0);
-    lv_obj_set_style_bg_color(sb_ico_moon, lv_color_hex(night ? 0x000000 : 0xFFFFFF), 0);
+    lv_obj_set_style_bg_color(sb_ico_moon, th->bg, 0);
     int dx = sun ? 0 : 3, dy = sun ? 0 : -6;                       /* chi co may: dua may vao giua */
     uint32_t cc = k == UI_WX_STORM ? (night ? 0x7C6FA6 : 0x9B93C0) : k == UI_WX_RAIN ? (night ? 0x7D8BA3 : 0x9AA7B8)
                                                                                        : (night ? 0xA9B4C7 : 0xC3CCD8);
@@ -2449,16 +2449,6 @@ static void render_standby(void)
     char b[112];
     bool none = clk_h < 0, has_date = day > 0 && month > 0;
     bool wok = wifi_st == UI_WIFI_CONNECTED, wcon = wifi_st == UI_WIFI_CONNECTING;
-
-    /* 03/12: nen den tuyen (dem) / trang tuyen (ngay); to lich nhat hon nen mot chut cho noi */
-    uint32_t pbg = night ? 0x000000 : 0xFFFFFF;
-    lv_obj_t *pg = page[SCR_STANDBY];
-    lv_obj_set_style_bg_color(pg, lv_color_hex(pbg), 0);
-    lv_obj_set_style_bg_grad_dir(pg, LV_GRAD_DIR_NONE, 0);
-    lv_obj_set_style_bg_color(sb_cal, lv_color_hex(night ? 0x1E1F26 : 0xF1F2F5), 0);
-    lv_obj_set_style_border_color(sb_cal, lv_color_hex(night ? 0x34353F : 0xE1E3E8), 0);
-    lv_obj_set_style_border_side(sb_cal, LV_BORDER_SIDE_FULL, 0);
-    lv_obj_set_style_shadow_opa(sb_cal, night ? LV_OPA_TRANSP : 70, 0);
 
     /* ---- hang trang thai: [mic] Wi-Fi  Bluetooth  [waze|GOFA]  [LANE] ---- */
     bool g = src == UI_SRC_GOFA;
@@ -2688,7 +2678,7 @@ static void sp_buf_free_cb(lv_event_t *e) { lv_draw_buf_destroy((lv_draw_buf_t *
 static lv_obj_t *mk_splash_base(lv_obj_t *s)
 {
     lv_obj_remove_flag(s, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(s, lv_color_hex(sp_night() ? 0x1E2235 : 0xECEDF1), 0);
+    lv_obj_set_style_bg_color(s, lv_color_hex(sp_night() ? 0x000000 : 0xECEDF1), 0);
     lv_obj_set_style_bg_opa(s, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_grad_dir(s, LV_GRAD_DIR_NONE, 0);
     lv_obj_t *img = lv_image_create(s);
@@ -2770,7 +2760,7 @@ lv_obj_t *ui_splash_create(const char *version, int source)
     lv_obj_add_event_cb(s, sp_deleted_cb, LV_EVENT_DELETE, NULL);
     sp_boot = mk_box(s, 0, SP_ROW_Y + 8, UI_W, 40);
     lv_obj_t *bar = mk_fill(sp_boot, (UI_W - 200) / 2, 0, 200, 6, 3);
-    lv_obj_set_style_bg_color(bar, lv_color_hex(sp_night() ? 0x161A2A : 0x23253A), 0);
+    lv_obj_set_style_bg_color(bar, lv_color_hex(sp_night() ? 0x111116 : 0x23253A), 0);
     sp_fill = mk_fill(bar, 0, 0, 6, 6, 3);
     const uint32_t *c = sp_acc();
     hgrad(sp_fill, lv_color_hex(c[0]), lv_color_hex(c[1]));

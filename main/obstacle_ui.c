@@ -260,7 +260,7 @@ static bool xa_card_paint(void)
     if (!strcmp(sig, s_xc_sig) && (!lv_obj_has_flag(s_xc, LV_OBJ_FLAG_HIDDEN) || tl_shown())) return true;
     snprintf(s_xc_sig, sizeof s_xc_sig, "%s", sig);
 
-    static const uint32_t bgN[4] = {0x252A40, 0x3A300A, 0x4A0F16, 0x252A40}, bgD[4] = {0xF4F5F8, 0xFFF4C2, 0xFFE0E4, 0xF4F5F8};
+    static const uint32_t bgN[4] = {0x1C1D24, 0x3A300A, 0x4A0F16, 0x1C1D24}, bgD[4] = {0xF4F5F8, 0xFFF4C2, 0xFFE0E4, 0xF4F5F8};
     static const uint32_t bdN[4] = {0x343A58, 0xFFD400, 0xFF4D4F, 0x4A5068}, bdD[4] = {0xDADDE5, 0xB45309, 0xBE123C, 0xC4C8D2};
     static const uint32_t nmN[4] = {0x34D399, 0xFFD400, 0xFF6B6B, 0x6B7280}, nmD[4] = {0x047857, 0xB45309, 0xBE123C, 0x9CA3AF};
     int w = a.x2 - a.x1 + 1, h = a.y2 - a.y1 + 1;
@@ -800,7 +800,7 @@ static bool tl_paint(void)
     lv_obj_set_pos(s_tl, a.x1, a.y1);
     lv_obj_set_size(s_tl, w, h);
     if (big) {                                                   /* de len nen trang: khong vien, cung mau nen */
-        lv_obj_set_style_bg_color(s_tl, lv_color_hex(night ? 0x1E2235 : 0xECEDF1), 0);
+        lv_obj_set_style_bg_color(s_tl, lv_color_hex(night ? 0x000000 : 0xECEDF1), 0);
         lv_obj_set_style_border_width(s_tl, 0, 0);
         lv_obj_set_style_shadow_width(s_tl, 0, 0);
     } else {

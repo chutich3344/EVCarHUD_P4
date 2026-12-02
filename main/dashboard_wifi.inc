@@ -271,7 +271,7 @@ static lv_obj_t *wf_key(int x, int y, int w, const char *txt, const lv_font_t *f
 {
     lv_obj_t *o = mk_card(wf_keys, x, y, w, 42, 8);
     lv_obj_set_style_bg_color(o, lv_color_hex(0x2C3149), 0);
-    lv_obj_set_style_border_color(o, lv_color_hex(0x32374C), 0);
+    lv_obj_set_style_border_color(o, lv_color_hex(0x30313B), 0);
     lv_obj_set_style_bg_color(o, lv_color_hex(0x7A4535), LV_STATE_PRESSED);
     lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(o, wf_key_cb, LV_EVENT_CLICKED, (void *)(intptr_t)code);
