@@ -276,7 +276,7 @@ static bool weather_once(void)
     }
     ESP_LOGI(TAG, "thoi tiet theo %s: %.3f, %.3f", gps ? "GPS dien thoai" : "IP", lat, lon);
 
-    char url[200];
+    char url[360];
     snprintf(url, sizeof url, "https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f"
              "&current=temperature_2m,relative_humidity_2m,weather_code,is_day"
              "&hourly=precipitation_probability&forecast_hours=3&daily=temperature_2m_max,temperature_2m_min&forecast_days=1"
