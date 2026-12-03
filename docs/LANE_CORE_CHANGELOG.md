@@ -31,3 +31,13 @@ Commit `e443919868d4fab03bdb49ccac353cd6810e8dc3`. Checklist khởi động, pro
 - Traffic Light: màu độc lập OCR, không mượn số cụm khác, ba lần đọc hợp logic, đủ kích thước vùng LED, mất/nhảy số thì ẩn. Cho phép ứng viên mũi tên chưa xác định màu tham gia khóa đèn tròn. Giữ xác nhận xanh 3 lần.
 - UI fallback DỪNG/CHẬM/ĐÈN XANH; tránh CAM đè tốc độ. T1 giữ nguyên, chưa T2; 3D vẫn ẩn.
 - Chưa kiểm nghiệm thực địa; không dùng để quyết định lái xe.
+
+## CORE 2D (Claude, nhánh claude/project-thread-qdzuac, PR #20) — gộp trên V157
+Tách riêng với phần V157: APK `lan-core2d-0.1.N-ngày.apk`, bản phát hành `app-lan-core2d-thu` (không đè `app-lan-core-thu`).
+Không đổi Camera Engine (MirrorCam/CamSource), TLight, giao thức HUD, giao diện Digital Minimal. 3D vẫn ẩn.
+- File mới: `Fusion.kt` (ByteTrack-lite, chọn xe trước theo Path openpilot, chen ngang, cắt ngang, FCW chống báo giả khi tắc đường), `Bench.kt` (đo CPU/XNNPACK/NNAPI), `tools/core2d/` (benchmark 5 video Record 02–03/12).
+- `Op.kt`: thêm độ tin cậy vạch/lề (laneStd, edgeStd).
+- `AdasService.kt`: VehDet chạy toàn khung cho mọi cam (không còn phụ thuộc 3D), nhịp theo tốc độ/đèn đỏ/nhiệt; cặp khung 200±60 ms; bỏ kết quả AI quá 700 ms, mất cam >1 s xoá xe trước/cảnh báo; log PERF2D mỗi 10 s; 70mai yaw −1°.
+- `Overlay.kt`: khung xe theo vai trò (xe trước/CHEN/cắt ngang), vạch đỏ không xuyên xe, chỉ vẽ vạch/lề/đường đủ tin cậy.
+- `MainActivity.kt`: Kỹ thuật › Báo cáo nhận diện 2D, Đo hiệu năng AI.
+- Đo 5 video (V156 → CORE 2D): nhảy xe trước 65→27, cảnh báo vàng giả <25 km/h 51→10, rung khoảng cách đứng yên 0,35→0,17 m.
