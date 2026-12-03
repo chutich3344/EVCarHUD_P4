@@ -1172,7 +1172,7 @@ class AdasService : Service() {
         if (now - tlLogAt > 1500) {
             tlLogAt = now
             fun p(x: Float) = (x * 100).roundToInt()
-            clog?.line("DENQ${if (r.night) " dem" else ""} ${r.ms}ms hien ${col ?: '-'}${if (tlTrack.go.isNotEmpty()) " di ${tlTrack.go}" else ""} chon ${tlTrack.want ?: '-'} accepted=${tlTrack.cur(now) ?: "-"} quet ${r.col ?: '-'}${r.sec?.let { "/$it" } ?: ""} · " +
+            clog?.line("DENQ${if (r.night) " dem" else ""} ${r.ms}ms hien ${col ?: '-'}${if (tlTrack.go.isNotEmpty()) " di ${tlTrack.go}" else ""} chon ${tlTrack.want ?: '-'} accepted=${tlTrack.cur(now) ?: "-"} ${tlTrack.trackInfo} quet ${r.col ?: '-'}${r.sec?.let { "/$it" } ?: ""} · " +
                 r.lamps.joinToString(" · ") { l -> "${l.col}${p(l.conf)} @${p((l.x1 + l.x2) / 2)},${p((l.y1 + l.y2) / 2)} ${p(l.x2 - l.x1)}x${p(l.y2 - l.y1)}${l.sec?.let { " so $it" } ?: ""}${l.arrow?.let { " mui $it${l.arrowCol ?: '?'}" } ?: ""}" })
         }
         if (col != before) {

@@ -39,3 +39,6 @@ Selective port from Claude ede5278: shape templates, bloom handling, night OCR d
 - Startup opens saved source without mandatory system-check modal (manual check remains in settings). Same saved source/profile no longer forces restart; explicit new credentials/resolution/transport still restart. No changes to Wi-Fi protocol or Sinjet decoder.
 - Clear traffic lock on camera rebuild. Stopped traffic scan interval 250ms baseline, zoom permitted while stationary if thermals allow. Night ROI 62%, cautious dominant-color bloom exception, same temporal color confirmation. No night OCR, T1/T2 unchanged.
 - MediaCodec / separate decoder and voice alerts deferred; actual video latency and detection quality require vehicle test. No firmware change.
+
+## Hybrid Tracking trial after V163
+Geometry-first multi-ID association inspired by ByteTrack (not full ByteTrack/Kalman). Lower detector threshold for association, new IDs require >=0.35; main signal confirmation remains 2/3 independent scans on same ID. Clear contradictory color while confirming; short missing detection hold. RGB halo supplement for high confidence night detections. Track counts/IDs in DENQ. No ROI-only tracking or new model, no replay parity or field validation; Wi-Fi, decoder, T1/T2 unchanged.

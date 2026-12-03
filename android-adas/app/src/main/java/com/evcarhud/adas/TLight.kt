@@ -308,6 +308,26 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             if (v > 150) bright++; if (v < 90) dark++; if (v > vmax) vmax = v
             when (colOf(hv, 150, 90)) { 'R' -> r++; 'Y' -> y++; 'G' -> g++; else -> {} }
         }
+        // Hybrid: recover saturated colored halo around a white LED core.
+        // Only for a strong detector box, require bright core and dominant chroma.
+        if (night && conf >= 0.45f && vmax >= 225 && bright >= n * 0.08f) {
+            var rr=0; var gg=0; var yy0=0
+            for (py in b[1] until b[3]) for (px in b[0] until b[2]) {
+                val c=rgb(px,py); val cr=(c shr 16) and 255; val cg=(c shr 8) and 255; val cb=c and 255
+                if (maxOf(cr,cg,cb)<120) continue
+                when {
+                    cr-cg>=30 && cr-cb>=35 -> rr++
+                    cg-cr>=25 && cg-cb>=15 -> gg++
+                    cr-cb>=40 && cg-cb>=30 && abs(cr-cg)<35 -> yy0++
+                }
+            }
+            val peak=maxOf(rr,gg,yy0)
+            if (peak>=maxOf(6,(n*0.15f).toInt()) && peak>=2*(rr+gg+yy0-peak)) {
+                if(rr==peak) r=maxOf(r,rr)
+                if(gg==peak) g=maxOf(g,gg)
+                if(yy0==peak) y=maxOf(y,yy0)
+            }
+        }
         val best = maxOf(r, y, g)
         if (best < 3 || n == 0) return null
         val col = if (best == r) 'R' else if (best == g) 'G' else 'Y'
@@ -656,6 +676,37 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         var go: String = ""; private set
 
         private var mainBox: FloatArray? = null
+        // Geometry-first multi-object association. Low-score detections can
+        // maintain an existing track but cannot create a new one.
+        private data class Node(val id: Int, var box: FloatArray, var at: Long, var hits: Int, val arrow: Char?)
+        private val nodes=ArrayList<Node>()
+        private var nextId=1
+        private var mainId: Int?=null
+        private var pendingId: Int?=null
+        private var lastObservation=0L
+        private fun assoc(a: FloatArray,l: Lamp): Float {
+            val aw=a[2]-a[0]; val ah=a[3]-a[1]
+            val bw=l.x2-l.x1; val bh=l.y2-l.y1
+            if(aw<=0f || ah<=0f || bw<=0f || bh<=0f) return 0f
+            val i=boxIou(a,l)
+            val dx=abs((a[0]+a[2]-l.x1-l.x2)*0.5f)/max(aw,bw)
+            val dy=abs((a[1]+a[3]-l.y1-l.y2)*0.5f)/max(ah,bh)
+            if(min(aw,bw)/max(aw,bw)<0.5f || min(ah,bh)/max(ah,bh)<0.5f) return 0f
+            return if(i>=0.25f) i+0.5f else if(dx<=0.32f && dy<=0.32f) 0.3f else 0f
+        }
+        private fun associate(ls: List<Lamp>, now: Long): Map<Lamp,Node> {
+            nodes.removeAll { now-it.at>1500L }
+            val out=HashMap<Lamp,Node>(); val used=HashSet<Int>()
+            for(l in ls.sortedByDescending { it.conf }) {
+                val n=nodes.filter { it.id !in used && it.arrow==l.arrow && assoc(it.box,l)>0f }
+                    .maxByOrNull { assoc(it.box,l) }
+                val box=floatArrayOf(l.x1,l.y1,l.x2,l.y2)
+                if(n!=null) { n.box=box; n.at=now; n.hits++; used.add(n.id); out[l]=n }
+                else if(l.conf>=0.35f) { val nn=Node(nextId++,box,now,1,l.arrow); nodes.add(nn); used.add(nn.id); out[l]=nn }
+            }
+            return out
+        }
+        var trackInfo: String=""; private set
         /** Giu the den bao lau khi mat dau (ms). AdasService dat 6 s khi xe dung cho den (quet hut 1-2 lan khong tat the). */
         @Volatile var holdMs = 3000L
         private var candAt = 0L
@@ -675,32 +726,39 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             for(d in observed) { val prev=goSeen[d]; goSeen[d]=longArrayOf(now,now,if(prev!=null && now-prev[1]<1800L) prev[2]+1 else 1) }
             go=goSeen.filterValues { it[2]>=2 }.keys.sorted().joinToString("")
             lamps = r.lamps
-            val lock = mainBox
-            val candidate = if (lock != null && now - seenAt <= holdMs) {
-                r.lamps.filter { (it.arrow == null || it.arrowCol == null) && it.conf >= 0.30f && boxIou(lock, it) >= 0.3f }
-                    .maxByOrNull { boxIou(lock, it) * it.conf }
+            val ids=associate(r.lamps,now)
+            if(mainId!=null && nodes.none { it.id==mainId }) {
+                mainId=null; mainBox=null; col=null; cand=null; candN=0; pendingId=null; resetCount()
+            }
+            val candidate = if(mainId!=null) {
+                r.lamps.filter { it.arrow==null && ids[it]?.id==mainId && it.conf>=0.30f }
+                    .maxByOrNull { it.conf }
             } else {
-                if (lock != null) { clear(); lamps = r.lamps }
-                r.lamps.filter { (it.arrow == null || it.arrowCol == null) && it.col == r.col && it.conf >= 0.35f }
+                r.lamps.filter { it.arrow==null && it.col==r.col && it.conf>=0.35f && ids[it]!=null }
                     .maxByOrNull { (it.x2-it.x1)*(it.y2-it.y1)*it.conf }
             }
-            if (candidate == null) {
-                cand = null; candN = 0; want = null
-                resetCount()
-                if (now - seenAt > holdMs) { col=null; mainBox=null; sec=-1; pendV=-1 }
+            trackInfo="tracks="+nodes.size+" main="+(mainId ?: "-")+" candidate="+(candidate?.let { ids[it]?.id } ?: "-")
+            if(candidate==null) {
+                cand=null; candN=0; pendingId=null; want=null; resetCount()
+                // Never keep a stale green through an occlusion.
+                if(now-seenAt>minOf(holdMs, if(col=='G') 600L else 1200L)) col=null
                 return
             }
+            val id=ids[candidate]?.id ?: return
+            if(pendingId!=id || now-lastObservation>1200L) { cand=null; candN=0 }
+            pendingId=id; lastObservation=now
             val w = candidate.col
             want = w
             if (w != col) {
                 if (cand == w && now - candAt < 2500) candN++ else { cand = w; candN = 1 }
                 candAt = now
                 val need = if (w == 'G' || (r.night && w == 'Y')) 3 else 2
-                if (candN < need) { resetCount(); return }
+                if (candN < need) { if(col!=null && col!=w) col=null; resetCount(); return }
                 prevCol = col; col = w; changedAt = now; resetCount()
                 cand = null; candN = 0
             } else { cand = null; candN = 0 }
             seenAt = now
+            mainId=id
             mainBox = floatArrayOf(candidate.x1, candidate.y1, candidate.x2, candidate.y2)
             seenPrev = now
             // Color is independent of OCR. Require a sufficiently large, associated LED
@@ -732,7 +790,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             val v=sec-((now-secAt)/1000L).toInt()
             return if(v>=0) v else null
         }
-        fun clear() { mainBox = null; col = null; resetCount(); lamps = emptyList(); cand = null; candN = 0; streak.clear(); goSeen.clear(); go = "" }
+        fun clear() { nodes.clear(); mainId=null; pendingId=null; lastObservation=0L; seenAt=0L; trackInfo=""; mainBox = null; col = null; resetCount(); lamps = emptyList(); cand = null; candN = 0; streak.clear(); goSeen.clear(); go = "" }
     }
 
     companion object {
@@ -744,7 +802,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         private const val NIGHT_V = 80
         private const val VMAX = 242
         private const val MIN_DH = 9.5f
-        private const val CONF = 0.25f
+        private const val CONF = 0.20f
         private const val RX0 = 0.12f
         private const val RX1 = 0.88f
         private const val RY1 = 0.62f   // 24/11: den xa nam o chan troi ~0,5-0,6 chieu cao (70mai), 0,5 cat mat
