@@ -80,8 +80,8 @@ class Prefs(ctx: Context) {
         set(v) = p.edit().putBoolean("scene3ddeco", v).apply()
     /** 30/11: phu anh cam that len canh 3D (kieu Reality View). */
     var scene3dCamSkin: Boolean
-        get() = p.getBoolean("scene3dskin", true)
-        set(v) = p.edit().putBoolean("scene3dskin", v).apply()
+        get() = p.getBoolean("scene3dskin2", false)
+        set(v) = p.edit().putBoolean("scene3dskin2", v).apply()
     var egoWhite: Boolean
         get() = p.getBoolean("egowhite", false)
         set(v) = p.edit().putBoolean("egowhite", v).apply()
