@@ -74,6 +74,8 @@ class Snap(
     var objs: List<SignDet.Obj>? = null   // xe/nguoi YOLOX (de ghi loai xe truoc)
     var bd: String? = null   // 30/11: day nha 2 ben duong theo ban do (JSON, RoadInfo.facades) cho canh 3D
     var wide: List<SignDet.Obj>? = null   // xe/nguoi TOAN KHUNG (VehDet) khi man canh 3D dang bat
+    /** CORE 2D: vet xe (ByteTrack), xe truoc hop nhat, chen ngang, gioi han ve vach / duong di. */
+    var fz: Fusion.Res? = null
     var wideSeq = 0L   // moc lan nhan (de canh 3D chi cap nhat vet khi co lan nhan MOI, khong lap lai list cu 20 lan/giay)
     var wideAge = 0L   // tuoi lan nhan do (ms)
     var cal = true     // camera da hieu chinh xong VA thi giac tin duoc (khong: vach openpilot chao -> canh 3D lam muot manh, bo khung vo ly)
@@ -214,6 +216,14 @@ class AdasService : Service() {
     private var wide: List<SignDet.Obj>? = null
     private var wideAt = 0L
     private var laneMk: IntArray? = null; private var laneMkAt = 0L
+    // ---- CORE 2D (03/12): YOLO + openpilot hop nhat ----
+    private val fus = Fusion()
+    private val fcw = Fcw(false)
+    @Volatile private var vehAt = 0L          // moc khung cua lan YOLO moi nhat
+    private var vehN = 0; private var vehNAt = 0L; @Volatile private var vehHz = 0
+    private var ageSum = 0L; private var ageN = 0; private var staleN = 0; private var ageMax = 0L
+    private var pair30 = 0; private var pair60 = 0
+    private var wN1 = 0; private var wN2 = 0; private var wN3 = 0; private var lastLvCnt = 0; private var cutN = 0
     private var limit: Int? = null
     private var limitAt = 0L
     private val votes = ArrayList<Triple<Long, Int, Float>>()
@@ -228,18 +238,10 @@ class AdasService : Service() {
     private var overBeepAt = 0L
     val beeper = Beeper()
     private var lastLvLog = 0
-    private var vrelF = Float.NaN
-    private var vrelT = 0L
-    private var l3Since = 0L
-    private var l3Hold = 0L
-    private var l2n = 0
     // Do tin thi giac: sai lech |toc do model (poseVx) - GPS|. Cam goc rong meo (70mai) lam model hong
     // (poseVx ~0 du chay 50 km/h) -> van toc/cu ly xe truoc rac -> chan canh bao phanh oan.
     private var poseErrF = Float.NaN
     private var poseErrT = 0L
-    // EMA nhanh/cham cua cu ly xe truoc -> do "xe truoc co THAT SU lai gan khong" (chong phanh ao).
-    private var leadXfast = Float.NaN
-    private var leadXslow = Float.NaN
     private var ldwSide = '-'
     @Volatile private var lastMs = 0
 
@@ -296,7 +298,16 @@ class AdasService : Service() {
         signDb = SignDb(this); camDb = CamDb(this); road = RoadInfo { m -> clog?.line(m) }
         waze = WazeModLink(this, { m -> clog?.line(m) }) { b -> onWaze(b) }.also { it.start() }
         signDet = SignDet(this, { ob -> main.post { objs = ob; objsAt = SystemClock.elapsedRealtime() } }) { hits -> main.post { onSigns(hits) } }
-        vehDet = VehDet(this) { ob, lm, fAt -> main.post { wide = ob; wideAt = fAt; if (lm != null) { laneMk = lm; laneMkAt = wideAt }
+        vehDet = VehDet(this) { ob, lm, fAt ->
+            // CORE 2D: theo vet + chieu mat duong ngay tren luong YOLO (khong cho luong chinh)
+            val o = lastOut; val g = geom
+            val vms = (if (SystemClock.elapsedRealtime() - gpsAt < 3000 && gpsKmh >= 0) gpsKmh else maxOf(0f, poseKmh)) / 3.6f
+            synchronized(fus) {
+                fus.camH = prefs.camH; fus.hood = minOf(prefs.hood, 0.97f)
+                fus.onDets(ob.map { Fusion.Box(it.cls, it.conf, it.x1, it.y1, it.x2, it.y2) }, fAt, g, o, vms, o?.poseRz ?: 0f)
+            }
+            vehAt = fAt; vehN++
+            main.post { wide = ob; wideAt = fAt; if (lm != null) { laneMk = lm; laneMkAt = wideAt }
             if (targetHz == 0 && uiVisible) publishScene() } }   // 23/11: AI nghi (xe dung lau) van day xe YOLO len canh 3D
         tlight = TLight(this) { r -> main.post { onTLight(r) } }
         hud = HudLink(this) { m, ok -> hudMsg = m; hudOk = ok; publishIdle() }.also {
@@ -618,11 +629,12 @@ class AdasService : Service() {
             sd.objsOn = true   // nhan loai xe gio chi tren vung quanh xe truoc (192x192), du nhe de luon bat
             sd.offer(im, cam?.flip == true, (if (prefs.perf == 0) 2L else 1L) * when (hot) { 0 -> if (now - spdAt < 2500) 200 else 500; 1 -> if (now - spdAt < 2500) 500 else 1000; else -> 2000 })
         }
-        // man 3D: nhan xe toan khung 4 lan/giay (may am 2, nong thi dung)
-        if (uiVisible && hot < 2 && (prefs.camSrc == "phone" || scene3d)) vehDet?.let { vd ->
+        // CORE 2D (03/12): YOLO toan khung TACH khoi man 3D - chay voi moi nguon cam (70mai, Sinjet, DT), ca khi tat man hinh
+        // (canh bao HUD can no). Tan suat theo toc do / nhiet / den do; nong muc 2 thi dung.
+        if (hot < 2) vehDet?.let { vd ->
             val g = geom; val p = FloatArray(2)
             val top = if (g != null && g.project(1000f, 0f, 0f, p, 0)) ((p[1] - 0.06f * g.w) / g.h) else 0.3f
-            vd.offer(im, cam?.flip == true, top, if (hot == 0) (if (prefs.camSrc != "phone" || prefs.perf == 0) 250L else 150L) else 500L, g, lastOut)
+            vd.offer(im, cam?.flip == true, top, vehPeriod(now), g, if (scene3d) lastOut else null)
         }
         // den giao thong: chi khi xe cham/dung (gan giao lo), thua; nong thi thua hon, rat nong thi tat
         if (prefs.tlight && hot < 3) tlight?.let { tl ->
@@ -851,12 +863,16 @@ class AdasService : Service() {
             val err = abs((ts - ringT[j]) - 200)
             if (err < bestErr) { bestErr = err; best = j }
         }
-        if (bestErr > 120) best = slot
-        pairMs = ts - ringT[best]; pairAll++; if (best == slot) pairBad++
+        // CORE 2D: cap khung phai cach 200 +- 60 ms (truoc +-120 ms: 80-320 ms van nhan -> pose/van toc lech)
+        if (bestErr > PAIR_TOL) best = slot
+        pairMs = ts - ringT[best]; pairAll++; if (best == slot) pairBad++ else if (bestErr <= 30) pair30++ else pair60++
         // 23/11 toi (gop y P0): cap khung hong (2 khung giong nhau) -> KHONG chay mo hinh, giu vach lan truoc
         // (khung nay da vao ring nen lan sau co cap dung). Chi chap nhan cap hong khi da >2 s khong co ket qua (moi mo cam).
         if (best == slot && t0 - goodPairAt < 2000) { pairSkip++; return }
         if (best != slot) goodPairAt = t0
+        // CORE 2D: khung qua cu (cam tre / dồn hang) -> bo, khong chay mo hinh tren anh da qua thoi diem canh bao
+        val fAge = frameAge(ts, wall)
+        if (fAge > STALE_MS) { staleN++; return }
         System.arraycopy(ringMed[best], 0, img, 0, Op.PACK); System.arraycopy(ringMed[slot], 0, img, Op.PACK, Op.PACK)
         System.arraycopy(ringBig[best], 0, big, 0, Op.PACK); System.arraycopy(ringBig[slot], 0, big, Op.PACK, Op.PACK)
 
@@ -918,47 +934,42 @@ class AdasService : Service() {
         }
         if (side != '-') { ldwSide = side; ldwHoldUntil = wall + 1200 }
         val ldw = if (wall < ldwHoldUntil && prefs.ldwOn) ldwSide else '-'
-        var leadM: Float? = null; var ttc: Float? = null; var level = 0
-        if (o.leadProb > 0.5f && o.leadX > 0) {
-            leadM = o.leadX
-            // cu ly xe truoc THAT SU co lai gan khong (dao ham leadX qua EMA nhanh/cham): model co the bao sai
-            // cu ly (bao gan 5-9m dung yen) -> neu khoang cach khong thuc su co lai thi KHONG phu do PHANH oan.
-            if (wall - vrelT > 1500 || leadXfast.isNaN()) { leadXfast = o.leadX; leadXslow = o.leadX }
-            else { leadXfast += 0.5f * (o.leadX - leadXfast); leadXslow += 0.12f * (o.leadX - leadXslow) }
-            val closingMeas = leadXslow - leadXfast   // >0 = cu ly dang co lai that su
-            // toc do tuong doi: lead v cua mo hinh tru toc do xe theo chinh mo hinh (cung thang do, khong tre nhu GPS), lam muot
-            val ego = if (o.poseVx > 0.5f) o.poseVx else vms
-            val raw = o.leadV - ego
-            vrelF = if (wall - vrelT > 1500 || vrelF.isNaN()) raw else vrelF + 0.3f * (raw - vrelF)
-            vrelT = wall
-            val vrel = vrelF
-            if (vrel < -1f) ttc = o.leadX / -vrel
-            if (v > 5 && o.leadX < Op.safeDist(v)) level = 1
-            // do nhay (cai dat): som / vua / muon
-            val t2 = when (prefs.fcwSens) { 0 -> 3.0f; 2 -> 2.0f; else -> 2.5f }
-            val t3 = when (prefs.fcwSens) { 0 -> 1.8f; 2 -> 1.2f; else -> 1.5f }
-            if (v > 15 && ttc != null && ttc < t2 && vrel < -2f) level = 2
-            if (v > 15 && ttc != null && ttc < t3 && vrel < -3f && o.leadX < 2f * Op.safeDist(v)) level = 3
-            // CHOT CHAN phanh ao:
-            //  (a) thi giac khong tin (cam goc rong meo lam model doan sai van toc/cu ly) -> khong canh bao/phanh.
-            //  (b) PHANH (muc 3) chi khi cu ly DO DUOC dang that su co lai; chi tin van toc model thi ha xuong muc 2.
-            if (level >= 2 && !visReliable) level = minOf(level, 1)
-            if (level >= 3 && closingMeas < 0.5f) level = 2
-        } else { vrelF = Float.NaN; leadXfast = Float.NaN; leadXslow = Float.NaN }
-        // PHANH chi bat khi muc 3 keo dai >= 0,4 s; da bat thi giu 2 s (khong chop tat lien tuc)
-        if (level >= 3) { if (l3Since == 0L) l3Since = wall } else l3Since = 0L
-        if (level >= 3 && wall - l3Since < 400) level = 2
-        if (level >= 3) l3Hold = wall + 2000 else if (wall < l3Hold && leadM != null) level = 3
-        // muc 2 can 2 lan lien tiep
-        if (level == 2) { l2n++; if (l2n < 2) level = 1 } else if (level < 2) l2n = 0
-        // cam vua rot/noi lai: khung dau hay nhay -> chan canh bao gia (khong keu PHANH oan)
-        if (wall < camSettleUntil) { level = 0; ttc = null; vrelF = Float.NaN; l3Since = 0L; l3Hold = 0L; l2n = 0 }
+        // ---- CORE 2D: xe truoc = hop nhat YOLO (vet ByteTrack) + openpilot; FCW chong bao gia khi tac duong ----
+        val fr = synchronized(fus) {
+            fus.camH = prefs.camH
+            fus.onOp(o, wall)
+            fus.decide(o, wall, vms, o.poseRz, wall - vehAt < 700)
+        }
+        val leadM: Float? = fr.leadM
+        var level = fcw.level(leadM, Float.NaN, fr.leadV ?: Float.NaN, o.poseVx, v, prefs.fcwSens, visReliable, wall, wall < camSettleUntil, fr.cutIn != null)
+        val ttc: Float? = fcw.ttc
+        // ket qua da qua han luc tinh xong (AI cham / cam dong): khong canh bao tren du lieu cu
+        val doneAge = frameAge(ts, SystemClock.elapsedRealtime())
+        if (doneAge > STALE_MS) { staleN++; level = 0 }
+        ageSum += doneAge; ageN++; ageMax = maxOf(ageMax, doneAge)
+        lastFus = fr
         val near = leadM != null && (level > 0 || (ttc != null && ttc < 4f))
         calibYaw(o, v)
         main.post { onResult(o, g, v, ldw, off, leadM, ttc, level, near) }
     }
 
     private var lastNear = false
+    @Volatile private var lastFus: Fusion.Res? = null
+
+    /** Tuoi khung (ms) tu luc camera giao toi gio. Cam Wi-Fi: ts = luc giai ma (elapsedRealtime); cam DT: moc camera co the khac goc -> dung luc nhan. */
+    private fun frameAge(tsMs: Long, now: Long): Long = if (abs(now - tsMs) < 5000) maxOf(0L, now - tsMs) else maxOf(0L, now - lastAccept)
+
+    /** Chu ky YOLO toan khung (ms): theo toc do, nhiet, den do, man hinh. */
+    private fun vehPeriod(now: Long): Long {
+        val v = if (now - gpsAt < 3000 && gpsKmh >= 0) gpsKmh else poseKmh
+        var p = when { v < 3 -> 400L; v < 60 -> 250L; else -> 200L }
+        if (tlRest(v)) p = 1000L                      // dung den do: nhuong may cho doc den + dem giay
+        if (hot == 1) p *= 2
+        if (!uiVisible) p = maxOf(p, 333L)            // chay nen (chi HUD): van du cho canh bao
+        if (prefs.perf == 0) p = p * 3 / 2
+        if (targetHz == 0 && !scene3d) p = maxOf(p, 1000L)   // xe do / AI nghi
+        return p
+    }
 
     /** Dong thong so ngan tren man (nhu video demo) de chup man hinh khi chay thu. */
     private fun statLine(o: Op.Out?): String {
@@ -974,6 +985,7 @@ class AdasService : Service() {
         return "$ai$det$pr · $cal · $src · $lg$sg$tg"
     }
     private var clog: CloudLog? = null
+    private var cutLogId = -1
     private var pairLogAt = 0L
     private var logAt = 0L
     private var lastXc = ""
@@ -995,16 +1007,33 @@ class AdasService : Service() {
         // chan doan lane 3D (23/11): cap khung vao mo hinh + so lan doi hinh hoc, moi 10 s
         if (now - pairLogAt >= 10_000) { pairLogAt = now
             l.line("CORE cam=${prefs.camSrc} veh=${vehDet?.lastMs ?: -1}ms targetAI=$targetHz actualAI=$measHz hot=$hot")
+            l.line(perfLine()); resetPerf()
             l.line("cap khung ${pairMs}ms · hong $pairBad/$pairAll (bo $pairSkip) · doi hinh hoc $geomN · feed3d ${Scene3D.info}"); pairBad = 0; pairAll = 0; geomN = 0; pairSkip = 0 }
     }
 
+    /** P2: bao cao hieu nang 2D (10 s/lan vao log + Ky thuat > Bao cao 2D). */
+    fun perfLine(): String {
+        val now = SystemClock.elapsedRealtime()
+        val span = maxOf(1L, now - vehNAt)
+        vehHz = (vehN * 1000 / span).toInt()
+        val st = synchronized(fus) { fus.stats() }
+        return "PERF2D op ${if (targetHz == 0) 0 else measHz}/s ${lastMs}ms ${model?.backend ?: "-"} tuoi ${if (ageN > 0) ageSum / ageN else -1}/${ageMax}ms qua-han $staleN" +
+            " | yolo ${vehHz}/s ${vehDet?.lastMs ?: -1}ms tuoi ${if (vehAt > 0) now - vehAt else -1}ms | $st" +
+            " | canh bao vang $wN1 do $wN2 phanh $wN3 chen $cutN | cap +-30:$pair30 +-60:$pair60 hong $pairBad bo $pairSkip | nong $hot pin ${batt.roundToInt()}"
+    }
+    private fun resetPerf() { vehN = 0; vehNAt = SystemClock.elapsedRealtime(); ageSum = 0; ageN = 0; ageMax = 0; staleN = 0; pair30 = 0; pair60 = 0
+        wN1 = 0; wN2 = 0; wN3 = 0; cutN = 0; synchronized(fus) { fus.resetStats() } }
+
     private fun onResult(o: Op.Out, g: Op.Cam, v: Float, ldw: Char, off: Float?, leadM: Float?, ttc: Float?, level: Int, near: Boolean) {
         if(lastFrameAt==0L || SystemClock.elapsedRealtime()-lastFrameAt>2000L) return
+        // CORE 2D: mat hinh > 1 s -> khong giu canh bao / xe truoc tu ket qua cu
+        val camStale = SystemClock.elapsedRealtime() - lastFrameAt > 1000L
+        val leadM = if (camStale) null else leadM; val ttc = if (camStale) null else ttc; val level = if (camStale) 0 else level
         lastNear = near
         val offCm = off?.let { (it * 100).roundToInt() }
         val s = Snap(o, g, prefs.camH, v, ldw, offCm, leadM, ttc, level, if (targetHz == 0) 0 else measHz, lastMs, model?.backend ?: "-",
             batt, thermal, stateCode(), stateMsg(), hudMsg, hudOk, lat, lon, bearing, gpsAt > 0)
-        s.hood = prefs.hood; camTag(s)
+        s.hood = prefs.hood; camTag(s); s.fz = lastFus
         s.stat = if (prefs.showDbg) statLine(o) else ""   // dong test chi hien khi bat "Hien so lieu" (Ky thuat)
         signSnap(s, v)
         if (prefs.showDbg) s.dbg = calibInfo()
@@ -1012,7 +1041,9 @@ class AdasService : Service() {
         logTick(o, v, leadM)
         beeper.setVolume(prefs.vol)
         beeper.update(level, ldw, prefs.beep)
-        if (level >= 2 && level != lastLvLog) clog?.line("CANH BAO muc $level xe ${leadM?.roundToInt()} m ttc ${ttc?.let { "%.1f".format(it) }} v ${v.roundToInt()}")
+        if (level >= 2 && level != lastLvLog) clog?.line("CANH BAO muc $level xe ${leadM?.roundToInt()} m ttc ${ttc?.let { "%.1f".format(it) }} v ${v.roundToInt()} nguon ${lastFus?.leadSrc ?: '-'}")
+        if (level > lastLvLog) { if (level >= 1 && lastLvLog < 1) wN1++; if (level >= 2 && lastLvLog < 2) wN2++; if (level >= 3) wN3++ }
+        lastFus?.cutIn?.let { c -> if (c.id != cutLogId) { cutLogId = c.id; cutN++; clog?.line("CHEN NGANG ${SignDet.kind(c.cls)} ${c.X.roundToInt()} m ${if (c.side < 0) "trai" else "phai"} v ${v.roundToInt()}") } }
         lastLvLog = level
         val now = SystemClock.elapsedRealtime()
         if (now - lastSend >= 95) {
@@ -1406,6 +1437,8 @@ class AdasService : Service() {
         private const val CH = "adas"
         private const val NID = 7
         const val ACTION_STOP = "stop"
+        private const val PAIR_TOL = 60L     // cap khung openpilot: 200 +- 60 ms
+        private const val STALE_MS = 700L    // ket qua AI cu hon muc nay (tinh tu luc cam giao khung) thi bo
         const val MAX_TILT = 0.55   // rad (~31 do): cui/nghieng lon hon = may dat sai huong, khong tin trong luc
         const val PW = 960            // anh xem (preview) ve 960x540 thay vi 640x360 -> net hon khi phong len man rong (bot nhoe)
         const val HOOD_R = 72
