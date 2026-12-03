@@ -179,5 +179,26 @@ int main(int argc, char **argv)
         for (int k = 0; k < 8; k++) { lane_pkt("A1|-|0|90|88|0|0|0|0|0|0"); obstacle_ui_tlight2(t2[i].c, t2[i].s, t2[i].a); run(100); }
         cal_frame(dir, t2[i].n);
     }
+    if (getenv("TLVID")) {                                      /* video: do 20 s (trai xanh toi 9 s) -> xanh 15 s; app gui T1 roi T2 moi giay */
+        static char nm[32];
+        int fr = 0;
+        obstacle_ui_tlight2(0, -1, NULL);
+        for (int t = 0; t < 36; t++) {
+            char c = t < 21 ? 'R' : 'G';
+            int sec = t < 21 ? 20 - t : 35 - t;
+            char t1[16], t2b[24];
+            snprintf(t1, sizeof t1, "T1|%c|%d", c, sec);
+            snprintf(t2b, sizeof t2b, "T2|%c|%d|%s", c, sec, t < 12 ? "L" : "-");
+            for (int q = 0; q < 4; q++) {
+                if (q == 0) { (void)t1; (void)t2b; obstacle_ui_tlight(c, sec); obstacle_ui_tlight2(c, sec, t < 12 ? "L" : NULL); }
+                lane_pkt("A1|-|0|90|88|0|0|0|0|0|0");
+                run(250);
+                snprintf(nm, sizeof nm, "v%04d", fr++);
+                char p[256];
+                snprintf(p, sizeof p, "%s/%s.bmp", dir, nm);
+                save_bmp(p);
+            }
+        }
+    }
     return 0;
 }

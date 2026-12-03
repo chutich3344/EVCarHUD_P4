@@ -1041,7 +1041,10 @@ static bool tl_paint(void)
     return true;
 }
 
-void obstacle_ui_tlight2(char col, int sec, const char *arrows)
+static uint32_t s_t2_tick;
+static bool s_t2_seen;
+
+static void tl_set(char col, int sec, const char *arrows)
 {
     tl_create();
     if (col != 'R' && col != 'Y' && col != 'G') col = 0;
@@ -1056,6 +1059,18 @@ void obstacle_ui_tlight2(char col, int sec, const char *arrows)
     tl_paint();
 }
 
-void obstacle_ui_tlight(char col, int sec) { obstacle_ui_tlight2(col, sec, NULL); }
+/* 03/12: app LANE gui T1 roi T2 moi luot (de HUD cu van chay) -> da co T2 trong 3 s thi bo qua T1, tranh T1 de mat mui ten / doi mau */
+void obstacle_ui_tlight2(char col, int sec, const char *arrows)
+{
+    s_t2_seen = true;
+    s_t2_tick = lv_tick_get();
+    tl_set(col, sec, arrows);
+}
+
+void obstacle_ui_tlight(char col, int sec)
+{
+    if (s_t2_seen && lv_tick_elaps(s_t2_tick) < TL_STALE_MS) return;
+    tl_set(col, sec, NULL);
+}
 
 void obstacle_ui_tlight_style(int style) { s_tl_style = style == 2 ? 2 : 1; s_tl_sig[0] = 0; }
