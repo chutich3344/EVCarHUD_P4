@@ -34,3 +34,8 @@ Commit `e443919868d4fab03bdb49ccac353cd6810e8dc3`. Checklist khởi động, pro
 
 ## CORE integration after V158
 Selective port from Claude ede5278: shape templates, bloom handling, night OCR disabled, width-weighted lamp selection, T1+T2 paired BLE transmission. Retain CORE spatial lock, conservative countdown, camera/preview/UI. T1 never converts red to green based on arrow. T2 directions observed, not ego-lane permission. Python scripts copied as upstream reference, not validated against CORE. No firmware edits or field verification.
+
+## Smart Camera / traffic trial after V160 (04/12)
+- Startup opens saved source without mandatory system-check modal (manual check remains in settings). Same saved source/profile no longer forces restart; explicit new credentials/resolution/transport still restart. No changes to Wi-Fi protocol or Sinjet decoder.
+- Clear traffic lock on camera rebuild. Stopped traffic scan interval 250ms baseline, zoom permitted while stationary if thermals allow. Night ROI 62%, cautious dominant-color bloom exception, same temporal color confirmation. No night OCR, T1/T2 unchanged.
+- MediaCodec / separate decoder and voice alerts deferred; actual video latency and detection quality require vehicle test. No firmware change.

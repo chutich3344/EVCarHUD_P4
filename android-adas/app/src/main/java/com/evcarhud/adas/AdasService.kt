@@ -361,12 +361,18 @@ class AdasService : Service() {
     }
 
     private var pendingCam: Runnable? = null
+    fun ensureSavedCam() {
+        if(pendingCam!=null || cam?.isOpen==true) { clog?.line("CAM161 reuse ${prefs.camSrc}"); return }
+        if(cam==null) { makeCam(); rebuildGeom() }
+        applyRate()
+    }
 
     /** Tat DUT cam cu roi moi mo cam moi. Neu cam cu la cam Wi-Fi (MirrorCam) thi cho 2s cho luong+mang cu
      *  dut han (bao "Dang ngat ket noi cu, cho 2s") -> cam moi noi SACH, khong bi 2 cam giành mang. */
     private fun rebuildCamGuarded() {
         val wifiOld = cam is MirrorCam
         lastFrameAt=0L
+        tlTrack.clear(); tlResAt=0L
         cam?.release(); cam = null
         pendingCam?.let { main.removeCallbacks(it) }
         val go = Runnable { pendingCam = null; loadMsg = ""; makeCam(); rebuildGeom(); applyRate() }
@@ -631,9 +637,9 @@ class AdasService : Service() {
             // Nay: dung 450 ms (dung cho do thi AI openpilot da nghi con 2 lan/giay nen du may), chay 600 ms + quet phong to den xa;
             // nong 1 chi x1,5; tiet kiem x1,5.
             if (v < TL_MAX_KMH) {
-                val base = if (v < 3) 300f else if (v < 35) 500f else 850f   // 35..50 km/h: van quet (thua) de bat den tu xa
+                val base = if (v < 3) 250f else if (v < 35) 450f else 850f   // 35..50 km/h: van quet (thua) de bat den tu xa
                 val k = when (hot) { 0 -> 1f; 1 -> 1.5f; else -> 2.5f } * (if (prefs.perf == 0) 1.5f else 1f)
-                tl.offer(im, cam?.flip == true, (base * k).toLong(), zoom = v >= 3 && hot < 2)
+                tl.offer(im, cam?.flip == true, (base * k).toLong(), zoom = hot < 2)
             }
         }
         val hz = targetHz
@@ -1182,7 +1188,7 @@ class AdasService : Service() {
     /** Dang dung cho den do/vang: AI openpilot nghi bot. */
     private fun tlRest(v: Float): Boolean {
         val c = tlTrack.col ?: return false
-        return prefs.tlight && (c == 'R' || c == 'Y') && 'U' !in tlTrack.go && v < 3 && SystemClock.elapsedRealtime() - tlTrack.seenAt < tlTrack.holdMs
+        return prefs.tlight && (c == 'R' || c == 'Y') && v < 3 && SystemClock.elapsedRealtime() - tlTrack.seenAt < tlTrack.holdMs
     }
     /** Giu camera mo khi dung xe lau (xe do > 30 s) ma vua thay den trong 2 phut: van doc den / dem giay cho toi luc xanh. */
     private fun tlWait() = prefs.tlight && tlTrack.seenAt > 0 && SystemClock.elapsedRealtime() - tlTrack.seenAt < 120_000

@@ -120,7 +120,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         var vs = 0L; var vn = 0
         for (yy in 0 until hh / 2 step 16) for (xx in 0 until w step 16) { vs += hsv(rgb(xx, yy)) and 255; vn++ }
         val night = vn > 0 && vs / vn < NIGHT_V
-        val cand = if (night) infer(s, inpN, (RX0 * w).toInt(), 0, (RX1 * w).toInt(), (0.58f * hh).toInt(), IW, IH_N)
+        val cand = if (night) infer(s, inpN, (RX0 * w).toInt(), 0, (RX1 * w).toInt(), (0.62f * hh).toInt(), IW, IH_N)
                    else infer(s, inp, (RX0 * w).toInt(), 0, (RX1 * w).toInt(), (RY1 * hh).toInt(), IW, IH)
         // 24/11 ("bat tu xa cham"): den xa nho nam o dai chan troi giua khung -> quet them vung nay o do phan giai cao hon
         // (Test06: thay den xanh som hon ~3,5 s). Chi khi xe dang chay va chua thay den gan (den gan thi lan quet chinh du).
@@ -314,11 +314,11 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         // den duong / den pha / troi sang: khong co vo toi hoac vung sang qua lon
         // 3/12 (video dem 19:30): den do/xanh dem nhoe tran ca hop (YOLO bat sat quang) -> luat chong den duong loai het, app
         // khong thay den nao. Dem + do/xanh + YOLO >= 0,35 + mau phu >= 30% hop: nhan (den duong la trang/cam, khong lot).
-        val bloom = night && col != 'Y' && conf >= 0.35f && best >= 0.3f * n
+        val bloom = night && col != 'Y' && conf >= 0.45f && best >= 0.20f * n && best >= 2 * (r+y+g-best)
         if (!bloom && (bright > 0.45f * n || dark < 0.25f * n || best > 0.4f * n)) return null
         // 24/11 (mo vung quet xuong 62%): bien bao vien do, co do, cua so... bi bat thanh den. Den LED dang sang luon chay ~255;
         // vat sang do ngoai troi chi 200-238 (do tren 7 clip 70mai)
-        if (vmax < VMAX) return null
+        if (vmax < VMAX && !(bloom && vmax >= 225)) return null
         return col
     }
 

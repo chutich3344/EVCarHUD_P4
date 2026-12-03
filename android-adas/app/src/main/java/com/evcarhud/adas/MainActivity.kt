@@ -101,7 +101,7 @@ class MainActivity : Activity() {
         }
         askPerms()
         handleNav(intent)
-        if (b == null) root.post { if (!isFinishing) showStartupCheck() }
+        if (b == null && prefs.camSrc != "phone" && CameraWifi.get(this,prefs.camSrc)==null && CameraWifi.hidden(this,prefs.camSrc)) root.post { if (!isFinishing) showStartupCheck() }
     }
 
     override fun onNewIntent(i: Intent) {
@@ -341,7 +341,7 @@ class MainActivity : Activity() {
             .setNegativeButton("Kiểm tra lại",null)
             .setNeutralButton("Chọn camera"){_,_->
                 AlertDialog.Builder(this).setTitle("Nguồn camera").setItems(arrayOf("Điện thoại","70mai","Sinjet")){_,i->
-                    if(i==0){prefs.camSrc="phone";svc?.switchCam()}else chooseCameraWifi(if(i==1)"70mai" else "mirror")
+                    selectSavedCamera(if(i==0)"phone" else if(i==1)"70mai" else "mirror")
                 }.show()
             }.create()
         startupDialog=d; d.show()
@@ -369,6 +369,15 @@ class MainActivity : Activity() {
         d.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { completed=0;logged=false;cameraUi.removeCallbacks(update);update.run() }
         d.setOnDismissListener {cameraUi.removeCallbacks(update);startupDialog=null}
         update.run()
+    }
+    private fun selectSavedCamera(kind: String) {
+        if(kind!="phone" && CameraWifi.hidden(this,kind) && CameraWifi.get(this,kind)==null) {
+            chooseCameraWifi(kind); return
+        }
+        val changed=prefs.camSrc!=kind
+        prefs.camSrc=kind
+        if(changed) svc?.switchCam() else svc?.ensureSavedCam()
+        refreshSettings()
     }
     private fun chooseCameraWifi(kind: String) {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
@@ -412,7 +421,10 @@ class MainActivity : Activity() {
         }.setNegativeButton("Hủy",null).show()
     }
     private fun connectCameraWifi(kind: String, ssid: String, pass: String) {
+        val old=CameraWifi.get(this,kind)
+        val same=old?.ssid==ssid && old?.password==pass && CameraWifi.hidden(this,kind)
         CameraWifi.failure=null
+        if(same && prefs.camSrc==kind) { svc?.ensureSavedCam(); refreshSettings(); return }
         CameraWifi.select(kind,ssid,pass)
         CameraWifi.setHidden(this,kind,true)
         val changed=prefs.camSrc!=kind
@@ -505,7 +517,7 @@ class MainActivity : Activity() {
             SettingsView.Cat("cam", "Camera", { (when (prefs.camSrc) { "mirror" -> "cam gương"; "70mai" -> "70mai"; else -> "ĐT" }) + " · " + (if (!prefs.autoCalib) "chỉnh tay" else if (prefs.calibrated) "đã hiệu chỉnh" else "đang học") }) { listOfNotNull(
                 S("Nguồn camera", null, listOf("Điện thoại", "Cam gương", "70mai"), { when (prefs.camSrc) { "mirror" -> 1; "70mai" -> 2; else -> 0 } }, { k ->
                     val m = when (k) { 1 -> "mirror"; 2 -> "70mai"; else -> "phone" }
-                    if (m == "phone") { prefs.camSrc=m; svc?.switchCam() } else chooseCameraWifi(m)
+                    selectSavedCamera(m)
                 }, false),
                 A("Kiểm tra kết nối", "Wi-Fi kép, Internet, camera, AI", null) { showStartupCheck() },
                 if (prefs.camSrc != "phone") A("Chọn Wi-Fi camera", CameraWifi.get(this,prefs.camSrc)?.ssid ?: "Chưa lưu camera", null) { chooseCameraWifi(prefs.camSrc) } else null,
