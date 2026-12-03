@@ -34,3 +34,13 @@ Commit `e443919868d4fab03bdb49ccac353cd6810e8dc3`. Checklist khởi động, pro
 
 ## CORE integration after V158
 Selective port from Claude ede5278: shape templates, bloom handling, night OCR disabled, width-weighted lamp selection, T1+T2 paired BLE transmission. Retain CORE spatial lock, conservative countdown, camera/preview/UI. T1 never converts red to green based on arrow. T2 directions observed, not ego-lane permission. Python scripts copied as upstream reference, not validated against CORE. No firmware edits or field verification.
+
+## CORE 2D (Claude) trên nền V160 c2aef74 — nhánh claude/lane-core2d-v160
+Chỉ thay đổi phần AI Vision (YOLO xe + Openpilot + hợp nhất). Không đổi Camera Engine (MirrorCam/CamSource), Digital HUD, BLE/HudLink, TLight; 3D vẫn ẩn. Chưa phát hành APK riêng (commit [skip ci]); chờ ChatGPT/CORE tích hợp.
+- `Fusion.kt` (mới): ByteTrack-lite cho xe/xe máy/tải/buýt/người, ID ổn định; chọn xe trước theo Path openpilot (hành lang ±0,95 m, trễ chuyển, xe chỉ YOLO cần 2 lần); chen ngang (≤20 m, bỏ qua khi rẽ/dưới 7 km/h); cắt ngang; trừ cản xe khi tính cự ly; `Fcw` có chế độ legacy (giống V156) và mới (chống báo giả khi tắc đường).
+- `Op.kt`: thêm laneStd/edgeStd (độ tin cậy vạch/lề) vào `Out`.
+- `AdasService.kt`: VehDet toàn khung cho mọi nguồn cam (bỏ điều kiện `camSrc=="phone" || scene3d`); nhịp VehDet 400/250/200 ms theo tốc độ, 1000 ms khi dừng đèn đỏ (nhường Traffic Light), giãn khi nóng; cặp khung openpilot 200±60 ms (cũ ±120); bỏ kết quả AI quá 700 ms, mất cam >1 s xoá xe trước/cảnh báo; log `PERF2D` 10 s (FPS, ms suy luận, tuổi kết quả, mất track, cảnh báo); 70mai yaw −1°.
+- `Overlay.kt`: khung theo vai trò (xe trước/CHEN/cắt ngang), vạch đỏ cắt quanh khung xe, vạch/lề/đường chỉ vẽ tới đoạn đủ tin cậy (ẩn ở giao lộ).
+- `Bench.kt` (mới) + `MainActivity.kt`: Kỹ thuật › "Báo cáo nhận diện 2D", "Đo hiệu năng AI (CPU/GPU/NPU)".
+- `tools/core2d/`: benchmark 5 video Record 02–03/12 (V156 → CORE 2D: nhảy xe trước 65→27, vàng giả <25 km/h 51→10, rung cự ly đứng yên 0,35→0,17 m).
+- Chưa kiểm nghiệm thực địa. Bàn giao chi tiết: `docs/CORE2D_BAN_GIAO.md`.
