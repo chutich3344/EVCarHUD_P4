@@ -24,3 +24,10 @@ Commit `e443919868d4fab03bdb49ccac353cd6810e8dc3`. Checklist khởi động, pro
 - Dừng đỏ: theo dõi DENQ và tần suất thực; khôi phục Openpilot khi chạy; không suy diễn hướng được đi.
 - Mất camera: xóa tín hiệu quá hạn. Kiểm tra giao diện ngang, biển tốc độ và cụm đèn cùng chiều cao, không che đường.
 - 3D tiếp tục ẩn. Chỉ test quan sát, không dựa vào ứng dụng để quyết định lái xe.
+
+## V157 — thay đổi thử nghiệm 03/12
+- 70mai /12 UDP: buffer 256 KiB, max_delay 50ms, reorder 16; tự luân phiên cấu hình V156 khi phiên kết thúc. Không đổi Sinjet. PTS drift tương đối, phát hiện đọc treo và timestamp đứng, register lại khi phiên lỗi. Chưa xác minh giảm delay thực tế.
+- Preview: giới hạn một callback main đang chờ, bỏ callback quá 250ms, đo convert/mainWait.
+- Traffic Light: màu độc lập OCR, không mượn số cụm khác, ba lần đọc hợp logic, đủ kích thước vùng LED, mất/nhảy số thì ẩn. Cho phép ứng viên mũi tên chưa xác định màu tham gia khóa đèn tròn. Giữ xác nhận xanh 3 lần.
+- UI fallback DỪNG/CHẬM/ĐÈN XANH; tránh CAM đè tốc độ. T1 giữ nguyên, chưa T2; 3D vẫn ẩn.
+- Chưa kiểm nghiệm thực địa; không dùng để quyết định lái xe.

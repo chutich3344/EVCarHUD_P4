@@ -55,6 +55,12 @@ class MirrorCam(
     @Volatile private var grabber: FFmpegFrameGrabber? = null
     private var worker: Thread? = null
     private var retry = 0
+    private var failed70 = 0
+    private var ptsBase = Long.MIN_VALUE
+    private var ptsLast = Long.MIN_VALUE
+    private var ptsWall = 0L
+    private var ptsAdvanceAt = 0L
+    private var ptsDriftMs = 0L
     @Volatile private var frames = 0
     @Volatile private var gotFrame = false
     @Volatile private var lastFrameAt = 0L      // lan cuoi grabImage ra khung (watchdog đứng hình)
@@ -123,7 +129,7 @@ class MirrorCam(
         metricAt=now
         val d=decodedCount.getAndSet(0);val n=deliveredCount.getAndSet(0)
         val drop=droppedCount.getAndSet(0);val q=queueSum.getAndSet(0);val w=workSum.getAndSet(0);val g=grabSum.getAndSet(0)
-        log("RT154 decode=${d*1000/span}fps dispatch=${n*1000/span}fps drop=$drop queueAvg=${q/maxOf(1L,n)}ms dispatchAvg=${w/maxOf(1L,n)}ms grabAvg=${g/maxOf(1L,d)}ms")
+        log("RT154 decode=${d*1000/span}fps dispatch=${n*1000/span}fps drop=$drop queueAvg=${q/maxOf(1L,n)}ms dispatchAvg=${w/maxOf(1L,n)}ms grabAvg=${g/maxOf(1L,d)}ms ptsDrift=${ptsDriftMs}ms")
     }
 
     override val size: Size get() = Size(W, H)
@@ -357,6 +363,7 @@ class MirrorCam(
     private fun runLoop() {
         avutil.av_log_set_level(avutil.AV_LOG_ERROR)
         while (want) {
+            gotFrame = false
             lastFrameAt = 0L            // reset watchdog khi bat dau 1 lan noi: tranh watchLoop goi stop() luc dang mo lai
             val net = acquireCamNet(6000)
             if (net == null) {
@@ -407,7 +414,9 @@ class MirrorCam(
             // nhan chay muot 7 phut o 0.1.95). => 70mai ep UDP + /12 luon; cam guong uu tien UDP (2/3 lan),
             // thinh thoang thu TCP phong UDP bi chan.
             val udp = if (is70) true else (retry % 3 != 2)
-            val pathIdx = 0                                   // 70mai: /livestream/12 (duy nhat chay)
+            val pathIdx = 0 // Keep proven /12; fallback uses original buffer, not unverified stream.
+            val low70 = is70 && failed70 % 2 == 0
+            if(is70) log("RT157 profile=${if(low70) "low" else "compat"} failures=$failed70")
             curUdp = udp; curPath = pathIdx
             if (!want) break    // doi nguon cam giua chung -> khong mo ffmpeg nua
             val url = "rtsp://$HOST:554" + (if (is70) paths70[pathIdx] else "")
@@ -422,7 +431,7 @@ class MirrorCam(
                     setOption("rtsp_transport", if (udp) "udp" else "tcp")
                     // KHONG set rtsp_flags="" (rong) -> avformat_open_input tra -22 EINVAL. Chi set khi co gia tri.
                     setOption("timeout", "4000000")       // timeout socket (us) cho rtsp (ffmpeg 6)
-                    setOption("buffer_size", "1048576")
+                    setOption("buffer_size", if(low70) "262144" else "1048576")
                     setOption("fflags", "nobuffer")       // khong don khung -> khong tre dan (realtime)
                     setOption("flags", "low_delay")
                     // Load NHANH (ca 2 cam): khong cho phan tich lau truoc khi ra khung dau (mac dinh ~5s -> ~10s load).
@@ -431,7 +440,8 @@ class MirrorCam(
                     // Cau hinh streaming ON DINH cho CA 2 cam (nhu ban cam guong chay muot truoc day). KHONG
                     // ep giam tre ganh (max_delay=0/reorder=0/rtbufsize nho): no lam luong UDP RUNG/RƠT ca 2 cam.
                     // Cam guong tre ~2s thi chap nhan (user: "tre thi khac phuc sau", uu tien on dinh).
-                    setOption("max_delay", "100000")      // 0.1s
+                    setOption("max_delay", if(low70) "50000" else "100000")
+                    if(low70) setOption("reorder_queue_size", "16")      // 0.1s
                     imageMode = FrameGrabber.ImageMode.COLOR
                     // Lay thang YUV420P (I420) tu ffmpeg -> KHONG phai doi mau BGR->YUV tung diem tren Kotlin
                     // (vong lap 2M diem/khung = nang, tre + nong). Chi can chep khoi -> nhanh hon nhieu.
@@ -447,6 +457,7 @@ class MirrorCam(
                 gotFrame = false
                 lastFrameAt = 0L
                 clearPending()
+                ptsBase=Long.MIN_VALUE; ptsLast=Long.MIN_VALUE; ptsWall=0L; ptsAdvanceAt=0L; ptsDriftMs=0L
                 metricAt=0L
                 decodedCount.set(0);deliveredCount.set(0);droppedCount.set(0);queueSum.set(0);workSum.set(0);grabSum.set(0)
                 var excN = 0                                  // so lan grabImage NEM LOI lien tiep (grabber da bi stop)
@@ -477,7 +488,20 @@ class MirrorCam(
                     }
                     excN = 0
                     val now=SystemClock.elapsedRealtime()
-                    lastFrameAt=now
+                    val pts=f.timestamp
+                    // Relative PTS drift is NOT absolute camera latency. Repeated timestamps or
+                    // multi-second read gaps must not refresh the watchdog indefinitely.
+                    if(pts>0L) {
+                        if(ptsBase==Long.MIN_VALUE || pts<ptsLast-1_000_000L) {
+                            ptsBase=pts; ptsWall=now; ptsLast=Long.MIN_VALUE
+                        }
+                        if(pts!=ptsLast) { ptsAdvanceAt=now; ptsLast=pts }
+                        ptsDriftMs=(now-ptsWall)-(pts-ptsBase)/1000L
+                    }
+                    if(is70 && gotFrame && ((now-grabAt>=3000L) || (ptsAdvanceAt>0L && now-ptsAdvanceAt>2500L))) {
+                        log("RT157 stalled read=${now-grabAt}ms ptsIdle=${now-ptsAdvanceAt}ms -> reopen")
+                        clearPending(); break
+                    }
                     decodedCount.incrementAndGet()
                     grabSum.addAndGet(now-grabAt)
                     deliver(f)
@@ -499,7 +523,7 @@ class MirrorCam(
                 retry++
                 // 70mai: lan mo vua roi KHONG ra khung nao = phien co the chet han -> register lai lan sau (chap nhan
                 // 1 "ting" de hoi phuc). Co ra khung (chi giat/treo) -> GIU registered70 -> noi lai KHONG register (im).
-                if (is70 && !gotFrame) registered70 = false
+                if (is70) { failed70++; registered70 = false }
                 // Luong vua roi DA tung ra khung (chi giat/treo) -> noi lai NHANH cho muot, nhat la 70mai
                 // (da nho goodPath nen mo thang luong cu). Chua bao gio ra khung -> giai do dan tranh dap cam.
                 val quick = gotFrame
@@ -550,7 +574,7 @@ class MirrorCam(
             copyPlane(src, uOff, cStride, buf, uStart, cw, cw, ch)
             copyPlane(src, vOff, cStride, buf, vStart, cw, cw, ch)
         }
-        frames++; gotFrame = true
+        frames++; gotFrame = true; lastFrameAt=SystemClock.elapsedRealtime()
         if (is70 && goodPath < 0) { goodPath = curPath; goodUdp = curUdp; goodFail = 0; log("nhớ luồng chạy được: ${if (curUdp) "UDP" else "TCP"} ${paths70[curPath]}") }
         if (!gotFrameLogged) { gotFrameLogged = true; log("khung hình đầu tiên ${W}x$H"); onErr("") }
         val now = SystemClock.elapsedRealtime()

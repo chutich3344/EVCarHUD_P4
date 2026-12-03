@@ -683,7 +683,11 @@ class AdasService : Service() {
     }
 
     /** YUV -> anh mau 640x360 (lay 1/2 diem moi chieu), tinh luon do sang trung binh. */
+    private val previewPosted = java.util.concurrent.atomic.AtomicBoolean(false)
+    private var previewLogAt=0L
     private fun drawPreview(im: YuvFrame, cb: (Bitmap) -> Unit) {
+        if(previewPosted.get()) return
+        val previewStart=SystemClock.elapsedRealtime()
         val p = im.planes
         val yb = p[0].buffer; val ub = p[1].buffer; val vb = p[2].buffer
         val yRow = p[0].rowStride; val yPix = p[0].pixelStride
@@ -731,7 +735,15 @@ class AdasService : Service() {
         val out = if (wifi && prefs.camSharpen) { if (prefs.camSrc == "70mai") sharpenCore(px, if (hd) hdSharp!! else sharpPx, pw, ph) else sharpen(px) } else px
         val bm = if (hd) hdBmp!![prevI] else prevBmp[prevI]; prevI = 1 - prevI
         bm.setPixels(out, 0, pw, 0, 0, pw, ph)
-        main.post { cb(bm) }
+        previewPosted.set(true)
+        val postedAt=SystemClock.elapsedRealtime()
+        main.post {
+            try {
+                val now=SystemClock.elapsedRealtime()
+                if(now-postedAt<250L && lastFrameAt>0L && now-lastFrameAt<1000L && onPreview===cb) cb(bm)
+                if(now-previewLogAt>5000L) { previewLogAt=now; clog?.line("PREV157 convert=${postedAt-previewStart}ms mainWait=${now-postedAt}ms") }
+            } finally { previewPosted.set(false) }
+        }
     }
 
     /** Unsharp nhe tren preview PWxPH: moi diem = tam*(1+4a) - a*(tren+duoi+trai+phai), tung kenh.
@@ -1187,7 +1199,7 @@ class AdasService : Service() {
         if (now - tlLogAt > 1500) {
             tlLogAt = now
             fun p(x: Float) = (x * 100).roundToInt()
-            clog?.line("DENQ${if (r.night) " dem" else ""} ${r.ms}ms hien ${col ?: '-'}${if (tlTrack.go.isNotEmpty()) " di ${tlTrack.go}" else ""} chon ${tlTrack.want ?: '-'} quet ${r.col ?: '-'}${r.sec?.let { "/$it" } ?: ""} · " +
+            clog?.line("DENQ${if (r.night) " dem" else ""} ${r.ms}ms hien ${col ?: '-'}${if (tlTrack.go.isNotEmpty()) " di ${tlTrack.go}" else ""} chon ${tlTrack.want ?: '-'} accepted=${tlTrack.cur(now) ?: "-"} quet ${r.col ?: '-'}${r.sec?.let { "/$it" } ?: ""} · " +
                 r.lamps.joinToString(" · ") { l -> "${l.col}${p(l.conf)} @${p((l.x1 + l.x2) / 2)},${p((l.y1 + l.y2) / 2)} ${p(l.x2 - l.x1)}x${p(l.y2 - l.y1)}${l.sec?.let { " so $it" } ?: ""}${l.arrow?.let { " mui $it${l.arrowCol ?: '?'}" } ?: ""}" })
         }
         if (col != before) {
