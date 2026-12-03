@@ -13,7 +13,8 @@ import java.util.EnumSet
 
 /**
  * P2 (03/12): do hieu nang AI tren chinh may (Snapdragon): YOLO xe (xe-coco 640x224) va openpilot vision,
- * moi kieu chay: CPU 1/2/4 nhan, XNNPACK, NNAPI (NPU/GPU cua hang) fp16/fp32. Chi chay khi dung xe (nang may ~1 phut).
+ * moi kieu chay: CPU 1/2/4 nhan, XNNPACK, NNAPI (NPU/GPU cua hang) fp16/fp32. Chi chay khi dung xe (nang may ~1 phut):
+ * MainActivity tu choi khi > 3 km/h, tam dung openpilot + YOLO xe cua AdasService (benchHold) trong luc do, xe chay lai (> 5 km/h) thi huy.
  * Ket qua: trung vi ms / lan, hoac loi. Khong doi cau hinh app; nguoi dung doc ket qua de chot.
  */
 object Bench {
@@ -27,7 +28,11 @@ object Bench {
         Cfg("NNAPI fp32") { OrtSession.SessionOptions().apply { addNnapi(EnumSet.of(NNAPIFlags.CPU_DISABLED)) } },
     )
 
-    fun run(ctx: Context, progress: (String) -> Unit): String {
+    /** Huy giua chung (xe bat dau chay): nem loi nay, MainActivity bao "da dung". */
+    class Aborted : RuntimeException("dừng đo vì xe đang chạy")
+
+    /** abort(): goi giua moi cau hinh; true = xe chay lai -> dung ngay, tra may cho ADAS. */
+    fun run(ctx: Context, abort: () -> Boolean = { false }, progress: (String) -> Unit): String {
         val env = OrtEnvironment.getEnvironment()
         val soc = if (android.os.Build.VERSION.SDK_INT >= 31) android.os.Build.SOC_MODEL else android.os.Build.HARDWARE
         val sb = StringBuilder("Đo trên ${android.os.Build.MODEL} ($soc):\n")
@@ -37,6 +42,7 @@ object Bench {
             sb.append("\nYOLO xe 640x224 (VehDet):\n")
             val inp = FloatBuffer.allocate(3 * 224 * 640).also { for (i in 0 until it.capacity()) it.put(i, 114f) }
             for (c in CFGS) {
+                if (abort()) throw Aborted()
                 progress("YOLO · ${c.name}…")
                 sb.append("  ${c.name}: ").append(time(10) { s -> OnnxTensor.createTensor(env, inp.also { it.rewind() }, longArrayOf(1, 3, 224, 640)).use { t -> s.run(mapOf("images" to t)).close() } }
                     .let { f -> try { env.createSession(yolo, c.make()).use { s -> f(s) } } catch (e: Throwable) { "lỗi (${e.message?.take(40)})" } }).append('\n')
@@ -51,6 +57,7 @@ object Bench {
             val ib = ByteBuffer.allocateDirect(img.size).put(img); val bb = ByteBuffer.allocateDirect(big.size).put(big)
             val shape = longArrayOf(1, 12, 128, 256)
             for (c in CFGS.drop(1)) {
+                if (abort()) throw Aborted()
                 progress("Openpilot · ${c.name}…")
                 sb.append("  ${c.name}: ").append(time(5) { s ->
                     ib.rewind(); bb.rewind()

@@ -217,8 +217,25 @@ class AdasService : Service() {
     private var wideAt = 0L
     private var laneMk: IntArray? = null; private var laneMkAt = 0L
     // ---- CORE 2D (03/12): YOLO + openpilot hop nhat ----
-    private val fus = Fusion()
-    private val fcw = Fcw(false)
+    // CORE 2D: doi nguon / mat hinh lau -> thay moi Fusion + FCW (khong mang vet, cu ly, van toc tuong doi cua cam cu)
+    private val fusLock = Any()
+    @Volatile private var fus = Fusion()
+    @Volatile private var fcw = Fcw(false)
+    /** Moc reset (elapsedRealtime): ket qua YOLO / openpilot cua khung truoc moc nay (dang chay do dang) bi bo. */
+    @Volatile private var aiEpoch = 0L
+    /** Dang do hieu nang (Bench): tam dung openpilot + YOLO xe de khong tranh may voi ADAS. */
+    @Volatile var benchHold = false
+
+    private fun resetFusion(why: String) {
+        val now = SystemClock.elapsedRealtime()
+        synchronized(fusLock) { aiEpoch = now; fus = Fusion(); fcw = Fcw(false); lastFus = null }
+        vehAt = 0L
+        main.post { wide = null; wideAt = 0L }
+        clog?.line("CORE2D reset $why")
+    }
+
+    /** Toc do hien tai km/h (GPS neu moi, khong thi pose openpilot) - cho MainActivity kiem tra truoc khi do Bench. */
+    fun speedKmh(): Float = if (SystemClock.elapsedRealtime() - gpsAt < 3000 && gpsKmh >= 0) gpsKmh else maxOf(0f, poseKmh)
     @Volatile private var vehAt = 0L          // moc khung cua lan YOLO moi nhat
     private var vehN = 0; private var vehNAt = 0L; @Volatile private var vehHz = 0
     private var ageSum = 0L; private var ageN = 0; private var staleN = 0; private var ageMax = 0L
@@ -304,7 +321,10 @@ class AdasService : Service() {
             // CORE 2D: theo vet + chieu mat duong ngay tren luong YOLO (khong cho luong chinh)
             val o = lastOut; val g = geom
             val vms = (if (SystemClock.elapsedRealtime() - gpsAt < 3000 && gpsKmh >= 0) gpsKmh else maxOf(0f, poseKmh)) / 3.6f
-            synchronized(fus) {
+            // khung chup truoc lan reset (doi nguon / noi lai cam): bo, khong dua vao vet moi
+            if (fAt < aiEpoch) return@VehDet
+            synchronized(fusLock) {
+                if (fAt < aiEpoch) return@VehDet
                 fus.camH = prefs.camH; fus.hood = minOf(prefs.hood, 0.97f)
                 fus.onDets(ob.map { Fusion.Box(it.cls, it.conf, it.x1, it.y1, it.x2, it.y2) }, fAt, g, o, vms, o?.poseRz ?: 0f)
             }
@@ -380,6 +400,7 @@ class AdasService : Service() {
     private fun rebuildCamGuarded() {
         val wifiOld = cam is MirrorCam
         lastFrameAt=0L
+        resetFusion("doi/mo lai cam")
         cam?.release(); cam = null
         pendingCam?.let { main.removeCallbacks(it) }
         val go = Runnable { pendingCam = null; loadMsg = ""; makeCam(); rebuildGeom(); applyRate() }
@@ -619,7 +640,7 @@ class AdasService : Service() {
         val now = SystemClock.elapsedRealtime()
         // chi coi la "rot that su" khi gap >1.5s (giat nhe cam Wi-Fi binh thuong <1.5s van bao duoc);
         // cho on dinh ngan 0.8s -> khong tat canh bao va cham oan khi cam chi giat vat.
-        if (lastFrameAt != 0L && now - lastFrameAt > 1500) camSettleUntil = now + 800
+        if (lastFrameAt != 0L && now - lastFrameAt > 1500) { camSettleUntil = now + 800; resetFusion("mat hinh ${now - lastFrameAt} ms") }
         lastFrameAt = now
         val cb = onPreview
         if (uiVisible && cb != null && now - lastPrev >= (if (hot >= 1) 200 else 100)) { lastPrev = now; try { drawPreview(im, cb) } catch (e: Exception) { Log.w(TAG, "prev", e) } }
@@ -633,7 +654,7 @@ class AdasService : Service() {
         }
         // CORE 2D (03/12): YOLO toan khung TACH khoi man 3D - chay voi moi nguon cam (70mai, Sinjet, DT), ca khi tat man hinh
         // (canh bao HUD can no). Tan suat theo toc do / nhiet / den do; nong muc 2 thi dung.
-        if (hot < 2) vehDet?.let { vd ->
+        if (hot < 2 && !benchHold) vehDet?.let { vd ->
             val g = geom; val p = FloatArray(2)
             val top = if (g != null && g.project(1000f, 0f, 0f, p, 0)) ((p[1] - 0.06f * g.w) / g.h) else 0.3f
             vd.offer(im, cam?.flip == true, top, vehPeriod(now), g, if (scene3d) lastOut else null)
@@ -668,7 +689,7 @@ class AdasService : Service() {
             } catch (e: Exception) { im.close(); preBusy = false }
             return
         }
-        if (hz <= 0 || busy || model == null || now - lastAccept < per * 0.85 || (hz <= 4 && preAt > lastAccept && (preBusy || now - preAt < 185))) { im.close(); return }
+        if (benchHold || hz <= 0 || busy || model == null || now - lastAccept < per * 0.85 || (hz <= 4 && preAt > lastAccept && (preBusy || now - preAt < 185))) { im.close(); return }
         lastAccept = now
         busy = true
         val yRow: Int; val uvRow: Int; val uvPix: Int
@@ -949,14 +970,19 @@ class AdasService : Service() {
         if (side != '-') { ldwSide = side; ldwHoldUntil = wall + 1200 }
         val ldw = if (wall < ldwHoldUntil && prefs.ldwOn) ldwSide else '-'
         // ---- CORE 2D: xe truoc = hop nhat YOLO (vet ByteTrack) + openpilot; FCW chong bao gia khi tac duong ----
-        val fr = synchronized(fus) {
-            fus.camH = prefs.camH
-            fus.onOp(o, wall)
-            fus.decide(o, wall, vms, o.poseRz, wall - vehAt < 700)
-        }
+        // khung nay nhan truoc lan reset (doi nguon / noi lai cam trong luc dang suy luan): bo
+        if (wall < aiEpoch) { staleN++; return }
+        val fw = fcw
+        val fr = synchronized(fusLock) {
+            if (wall < aiEpoch) null else {
+                fus.camH = prefs.camH
+                fus.onOp(o, wall)
+                fus.decide(o, wall, vms, o.poseRz, wall - vehAt < 700)
+            }
+        } ?: run { staleN++; return }
         val leadM: Float? = fr.leadM
-        var level = fcw.level(leadM, Float.NaN, fr.leadV ?: Float.NaN, o.poseVx, v, prefs.fcwSens, visReliable, wall, wall < camSettleUntil, fr.cutIn != null)
-        val ttc: Float? = fcw.ttc
+        var level = fw.level(leadM, Float.NaN, fr.leadV ?: Float.NaN, o.poseVx, v, prefs.fcwSens, visReliable, wall, wall < camSettleUntil, fr.cutIn != null)
+        val ttc: Float? = fw.ttc
         // ket qua da qua han luc tinh xong (AI cham / cam dong): khong canh bao tren du lieu cu
         val doneAge = frameAge(ts, SystemClock.elapsedRealtime())
         if (doneAge > STALE_MS) { staleN++; level = 0 }
@@ -964,7 +990,9 @@ class AdasService : Service() {
         lastFus = fr
         val near = leadM != null && (level > 0 || (ttc != null && ttc < 4f))
         calibYaw(o, v)
-        main.post { onResult(o, g, v, ldw, off, leadM, ttc, level, near) }
+        // moc khung theo elapsedRealtime (cung mien voi lastFrameAt / VehDet) de onResult kiem tra lai tuoi LUC GUI
+        val frameAt = SystemClock.elapsedRealtime() - doneAge
+        main.post { onResult(o, g, v, ldw, off, leadM, ttc, level, near, frameAt) }
     }
 
     private var lastNear = false
@@ -1030,24 +1058,26 @@ class AdasService : Service() {
         val now = SystemClock.elapsedRealtime()
         val span = maxOf(1L, now - vehNAt)
         vehHz = (vehN * 1000 / span).toInt()
-        val st = synchronized(fus) { fus.stats() }
+        val st = synchronized(fusLock) { fus.stats() }
         return "PERF2D op ${if (targetHz == 0) 0 else measHz}/s ${lastMs}ms ${model?.backend ?: "-"} tuoi ${if (ageN > 0) ageSum / ageN else -1}/${ageMax}ms qua-han $staleN" +
             " | yolo ${vehHz}/s ${vehDet?.lastMs ?: -1}ms tuoi ${if (vehAt > 0) now - vehAt else -1}ms | $st" +
             " | canh bao vang $wN1 do $wN2 phanh $wN3 chen $cutN | cap +-30:$pair30 +-60:$pair60 hong $pairBad bo $pairSkip | nong $hot pin ${batt.roundToInt()}"
     }
     private fun resetPerf() { vehN = 0; vehNAt = SystemClock.elapsedRealtime(); ageSum = 0; ageN = 0; ageMax = 0; staleN = 0; pair30 = 0; pair60 = 0
-        wN1 = 0; wN2 = 0; wN3 = 0; cutN = 0; synchronized(fus) { fus.resetStats() } }
+        wN1 = 0; wN2 = 0; wN3 = 0; cutN = 0; synchronized(fusLock) { fus.resetStats() } }
 
-    private fun onResult(o: Op.Out, g: Op.Cam, v: Float, ldw: Char, off: Float?, leadM: Float?, ttc: Float?, level: Int, near: Boolean) {
+    private fun onResult(o: Op.Out, g: Op.Cam, v: Float, ldw: Char, off: Float?, leadM: Float?, ttc: Float?, level: Int, near: Boolean, frameAt: Long) {
         if(lastFrameAt==0L || SystemClock.elapsedRealtime()-lastFrameAt>2000L) return
-        // CORE 2D: mat hinh > 1 s -> khong giu canh bao / xe truoc tu ket qua cu
-        val camStale = SystemClock.elapsedRealtime() - lastFrameAt > 1000L
+        // CORE 2D: mat hinh > 1 s, hoac ket qua da qua han LUC GUI (luong chinh cham, cho trong hang doi) / thuoc lan truoc reset
+        // -> khong giu canh bao / xe truoc tu ket qua cu (ca man hinh lan goi A1 len HUD)
+        val nowR = SystemClock.elapsedRealtime()
+        val camStale = nowR - lastFrameAt > 1000L || nowR - frameAt > STALE_MS || frameAt < aiEpoch
         val leadM = if (camStale) null else leadM; val ttc = if (camStale) null else ttc; val level = if (camStale) 0 else level
         lastNear = near
         val offCm = off?.let { (it * 100).roundToInt() }
         val s = Snap(o, g, prefs.camH, v, ldw, offCm, leadM, ttc, level, if (targetHz == 0) 0 else measHz, lastMs, model?.backend ?: "-",
             batt, thermal, stateCode(), stateMsg(), hudMsg, hudOk, lat, lon, bearing, gpsAt > 0)
-        s.hood = prefs.hood; camTag(s); s.fz = lastFus
+        s.hood = prefs.hood; camTag(s); s.fz = lastFus?.takeIf { !camStale && nowR - it.at <= STALE_MS }
         s.stat = if (prefs.showDbg) statLine(o) else ""   // dong test chi hien khi bat "Hien so lieu" (Ky thuat)
         signSnap(s, v)
         if (prefs.showDbg) s.dbg = calibInfo()

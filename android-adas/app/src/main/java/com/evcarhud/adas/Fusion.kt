@@ -60,7 +60,11 @@ class Fusion {
         var leadCls = -1
         var cutIn: Trk? = null
         var cross = 0                  // so phuong tien cat ngang gan (< 40 m)
-        var detAge = -1L               // tuoi lan YOLO dung de quyet dinh (ms)
+        var detAge = -1L               // tuoi lan YOLO dung de quyet dinh (ms), tinh luc decide
+        var at = 0L                    // luc decide (elapsedRealtime, cung mien voi khung cam Wi-Fi / VehDet)
+        var detAt = 0L                 // moc khung cua lan YOLO moi nhat (elapsedRealtime); UI tinh tuoi LUC VE
+        /** Tuoi that luc dung (ve / gui HUD), khong dung detAge da dong bang luc decide. */
+        fun detAgeAt(now: Long) = if (detAt > 0) now - detAt else -1L
         // ve: cu ly toi da tin duoc cua 4 vach, 2 mep duong, duong di (0 = an)
         val laneMax = FloatArray(4); val edgeMax = FloatArray(2); var pathMax = 0f
         var junction = false
@@ -315,6 +319,7 @@ class Fusion {
         pending = null
         if (o == null) { r.laneMax.fill(0f); r.edgeMax.fill(0f); r.pathMax = 0f }
         r.detAge = if (lastDetAt > 0) tMs - lastDetAt else -1
+        r.at = tMs; r.detAt = lastDetAt
         val live = trks.filter { it.confirmed && it.wOk && tMs - it.seenAt < 600 }
         val hw = 0.95f
         var cross = 0

@@ -147,11 +147,17 @@ class Overlay(ctx: Context) : View(ctx) {
         else -> Color.argb(a, 60, 200, 90)
     }
 
+    /** clipOutRect quanh xe chi co hieu luc trong lan ve canh nay: tu save/restore, khong phu thuoc noi goi. */
     private fun drawScene(cv: Canvas, sn: Snap, o: Op.Out, c: Op.Cam) {
+        val sc = cv.save()
+        try { drawSceneIn(cv, sn, o, c) } finally { cv.restoreToCount(sc) }
+    }
+
+    private fun drawSceneIn(cv: Canvas, sn: Snap, o: Op.Out, c: Op.Cam) {
         val d = resources.displayMetrics.density
         // CORE 2D: khong ve vach / duong di XUYEN qua xe (hop YOLO dang theo vet) -> cat bo vung hop khoi lop ve
         val fz = sn.fz
-        if (fz != null && fz.detAge in 0..700) for (t in fz.tracks) {
+        if (fz != null && fusFresh(fz)) for (t in fz.tracks) {
             if (t.y2 - t.y1 < 0.02f) continue
             cv.clipOutRect(ox + t.x1 * imgW * s, oy + t.y1 * imgH * s, ox + t.x2 * imgW * s, oy + t.y2 * imgH * s)
         }
@@ -212,6 +218,12 @@ class Overlay(ctx: Context) : View(ctx) {
         }
     }
 
+    /** CORE 2D: vet xe chi ve khi lan YOLO va lan quyet dinh con moi TAI LUC VE (Snap co the dung yen khi AI/cam treo). */
+    private fun fusFresh(fz: Fusion.Res): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        return fz.detAgeAt(now) in 0..700 && now - fz.at <= 700
+    }
+
     /** CORE 2D: vet xe (ByteTrack) theo vai tro: xe truoc (mau muc canh bao), chen ngang (cam), cat ngang (xanh), con lai mo. */
     private fun drawTracks(cv: Canvas, sn: Snap, fz: Fusion.Res) {
         val d = resources.displayMetrics.density
@@ -242,7 +254,7 @@ class Overlay(ctx: Context) : View(ctx) {
 
     /** Fresh YOLO detections only. Associate a lead box to Openpilot geometry, never invent one. */
     private fun drawObjects(cv: Canvas, sn: Snap) {
-        sn.fz?.let { fz -> if (fz.detAge in 0..700) { drawTracks(cv, sn, fz); return } }
+        sn.fz?.let { fz -> if (fusFresh(fz)) { drawTracks(cv, sn, fz); return } }
         val boxes = sn.wide ?: return
         if (android.os.SystemClock.elapsedRealtime() - sn.wideSeq > 450L) return
         var lead: SignDet.Obj? = null

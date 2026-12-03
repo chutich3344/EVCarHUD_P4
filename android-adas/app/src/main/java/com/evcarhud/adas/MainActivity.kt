@@ -692,11 +692,23 @@ class MainActivity : Activity() {
 
     /** P2: do toc do tung bo xu ly tren may that (chay nen, hien ket qua). */
     private fun benchAi() {
+        // khong do khi dang chay: Bench chiem het CPU/NPU ~1 phut, khong duoc tranh may voi canh bao ADAS
+        val sp = svc?.speedKmh() ?: 0f
+        if (sp > 3f) {
+            AlertDialog.Builder(this).setTitle("Đo hiệu năng AI").setMessage("Chỉ đo khi xe đứng yên (đang ${sp.toInt()} km/h).")
+                .setPositiveButton("Đóng", null).show(); return
+        }
         val tv = android.widget.TextView(this).apply { setTextIsSelectable(true); textSize = 13f; setPadding(32, 16, 32, 16); text = "Đang đo…" }
         val dlg = AlertDialog.Builder(this).setTitle("Đo hiệu năng AI").setView(android.widget.ScrollView(this).apply { addView(tv) })
             .setPositiveButton("Đóng", null).show()
+        val s = svc
+        s?.benchHold = true   // tam dung openpilot + YOLO xe trong luc do (canh bao tat, xe dang dung)
         Thread {
-            val r = try { Bench.run(this) { p -> runOnUiThread { tv.text = "Đang đo: $p" } } } catch (e: Throwable) { "Lỗi: ${e.message}" }
+            val r = try {
+                Bench.run(this, { (svc?.speedKmh() ?: 0f) > 5f }) { p -> runOnUiThread { tv.text = "Đang đo: $p (ADAS tạm dừng)" } }
+            } catch (e: Bench.Aborted) { "Đã dừng đo: xe bắt đầu chạy, ADAS chạy lại." }
+            catch (e: Throwable) { "Lỗi: ${e.message}" }
+            finally { s?.benchHold = false }
             svc?.logLine("BENCH " + r.replace("\n", " / "))
             runOnUiThread { if (dlg.isShowing) tv.text = r }
         }.start()
