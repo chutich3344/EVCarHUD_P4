@@ -121,7 +121,7 @@ CONF=0.25
 def analyse(im):
     H,W=im.shape[:2]
     night=cv2.cvtColor(im[:H//2:8,::8],cv2.COLOR_BGR2HSV)[...,2].mean()<NIGHT_V
-    ry1=min(RY1,0.5) if night else RY1
+    ry1=RY1
     x0,x1,y0,y1=int(RX0*W),int(RX1*W),int(RY0*H),int(ry1*H)
     iw=(x1-x0)//32*32; ih=(y1-y0)//32*32
     crop=im[y0:y1,x0:x1]; k=yolox(crop,iw,ih); sx=(x1-x0)/iw; sy=(y1-y0)/ih
@@ -147,13 +147,14 @@ def analyse(im):
         if col:
             # chong den duong / den pha: den giao thong = cham sang nho trong vo hop toi
             litf=ms0[col].mean(); bright=(hb[...,2]>150).mean(); darkf=(hb[...,2]<90).mean()
-            if bright>0.45 or darkf<0.25 or litf>0.4 or hb[...,2].max()<VMAX: col=None   # den LED dang sang luon chay ~255
+            bloom=night and col in 'RG' and r[4]>=0.35 and litf>=0.3   # 3/12: dem den do/xanh nhoe tran ca hop (YOLO bat sat quang)
+            if (not bloom and (bright>0.45 or darkf<0.25 or litf>0.4)) or hb[...,2].max()<VMAX: col=None   # den LED dang sang luon chay ~255
         if not col: lamps.append(dict(box=bi,conf=float(r[4]),col=None,cd=None)); continue
         bw,bh=bi[2]-bi[0],bi[3]-bi[1]
-        own=countdown(im,bi,col,('I',)) if 0.9*bh<=bw<=1.7*bh else None
+        own=countdown(im,bi,col,('I',)) if (not night and 0.9*bh<=bw<=1.7*bh) else None   # 3/12: dem khong doc so
         if own and own[0]>=10 and own[0]<=99:   # hop nay chinh la bang dem giay
             cds.append(dict(box=bi,conf=float(r[4]),col=col,cd=own)); continue
-        lamps.append(dict(box=bi,conf=float(r[4]),col=col,cd=countdown(im,bi,col)))
+        lamps.append(dict(box=bi,conf=float(r[4]),col=col,cd=None if night else countdown(im,bi,col)))
     lamps=[l for l in lamps if not any(c['cd'] and inside(l['box'],c['cd'][2],0.4) for c in lamps+cds if c is not l)]
     # trang thai: den sang lon nhat (gan nhat) + so dem
     lit=[l for l in lamps if l['col']]

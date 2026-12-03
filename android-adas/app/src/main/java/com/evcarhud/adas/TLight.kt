@@ -15,6 +15,8 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.exp
 import kotlin.math.max
+import kotlin.math.sqrt
+import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -118,7 +120,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         var vs = 0L; var vn = 0
         for (yy in 0 until hh / 2 step 16) for (xx in 0 until w step 16) { vs += hsv(rgb(xx, yy)) and 255; vn++ }
         val night = vn > 0 && vs / vn < NIGHT_V
-        val cand = if (night) infer(s, inpN, (RX0 * w).toInt(), 0, (RX1 * w).toInt(), (0.5f * hh).toInt(), IW, IH_N)
+        val cand = if (night) infer(s, inpN, (RX0 * w).toInt(), 0, (RX1 * w).toInt(), (RY1_N * hh).toInt(), IW, IH_N)
                    else infer(s, inp, (RX0 * w).toInt(), 0, (RX1 * w).toInt(), (RY1 * hh).toInt(), IW, IH)
         // 24/11 ("bat tu xa cham"): den xa nho nam o dai chan troi giua khung -> quet them vung nay o do phan giai cao hon
         // (Test06: thay den xanh som hon ~3,5 s). Chi khi xe dang chay va chua thay den gan (den gan thi lan quet chinh du).
@@ -128,7 +130,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         val keep = ArrayList<FloatArray>()
         for (c in cand) if (keep.none { iou(it, c) > 0.4f }) keep += c
 
-        class L(val b: IntArray, val conf: Float, val col: Char?, val cd: Cd?, val ar: Pair<Char, Char?>? = null)
+        class L(val b: IntArray, val conf: Float, val col: Char?, val cd: Cd?, val ar: Pair<Char, Char?>? = null, val turn: Char? = null)
         val lamps = ArrayList<L>(); val cds = ArrayList<L>()
         for (k in keep.take(8)) {
             val b = intArrayOf(max(0, k[0].toInt()), max(0, k[1].toInt()), min(w, k[2].toInt()), min(hh, k[3].toInt()))
@@ -137,27 +139,36 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             // roi mat -> the den hien/tat lien tuc. Dem chi nhan hop den cao >= 3% khung (~22 px, den o gan giao lo).
             if (night && b[3] - b[1] < 0.03f * hh) continue
             if ((lamps + cds).any { inside(b, it.b, 0.6f) }) continue
-            var col = lampColor(b)
+            var col = lampColor(b, night, k[4])
             val bw = b[2] - b[0]; val bh = b[3] - b[1]
             if (col == null) { lamps += L(b, k[4], null, null); continue }
-            val own = if (bw >= 0.9f * bh && bw <= 1.7f * bh) countdown(b, col, true) else null
-            val ar = try { arrow(b) } catch (e: Throwable) { null }
+            // 3/12 (dem 19:30): so dem do nhoe ban dem doc ra rac (72, 11, 10, 1 khi that la 8..4) -> dem KHONG doc so (HUD hien vong day)
+            val own = if (!night && bw >= 0.9f * bh && bw <= 1.7f * bh) countdown(b, col, true) else null
+            // 3/12: arrow() chi dung cho mui ten len (den tich hop); trai/phai cua no hay nham bong do tron -> dung shape()
+            val ar = try { arrow(b) } catch (e: Throwable) { null }?.takeIf { it.first == 'U' }
             // 24/11: bang dem bi YOLO bat thanh "den" luc con 1 chu so (0..9) cung phai nhan ra (truoc chi nhan 10..99)
             if (ar == null && own != null && own.v in 10..99) { cds += L(b, k[4], col, own); continue }   // hop nay chinh la bang dem
-            val ob = if (ar == null && bw >= 0.9f * bh && bw <= 1.7f * bh) readBox(b, col) else null
+            val ob = if (!night && ar == null && bw >= 0.9f * bh && bw <= 1.7f * bh) readBox(b, col) else null
             if (ob != null && ob >= 10) { cds += L(b, k[4], col, Cd(ob, b)); continue }
             if (ar == null && own != null && own.v in 0..9) { cds += L(b, k[4], col, own); continue }
-            lamps += L(b, k[4], col, countdown(b, col, false), ar)
+            // 3/12 (gia nhieu cot 06:54): mui ten trai/phai nhan bang so khop hinh tren kenh mau (mui ten xanh nho 10-12 px)
+            val sh = try { shape(b, col) } catch (e: Throwable) { null }
+            val turn = if (sh != null && (sh.first == 'L' || sh.first == 'R') && sh.third >= 0.03f) sh.first else null
+            lamps += L(b, k[4], col, if (night) null else countdown(b, col, false), ar ?: turn?.let { it to col }, if (ar == null) turn else null)
         }
         val all = lamps + cds
         val lampsF = lamps.filter { l -> all.none { o -> o !== l && o.cd != null && inside(l.b, o.cd.box, 0.4f) } }
         val lit = lampsF.filter { it.col != null }
         var col: Char? = null; var sec: Int? = null
-        if (lit.isNotEmpty()) {
-            // den to + tin cay + gan giua ngang (den 2 mep vung quet thuong cua huong khac) duoc uu tien
-            val m = lit.maxByOrNull { val cxn = (it.b[0] + it.b[2]) / 2f / w; (it.b[2] - it.b[0]) * (it.b[3] - it.b[1]) * it.conf * (1f - 1.2f * abs(cxn - 0.5f)) }!!
+        // 3/12: den re trai/phai (mui ten) KHONG lam mau chinh: gia co do di thang + xanh mui ten trai -> chinh = DO, huong = L
+        val mainC = lit.filter { it.turn == null }
+        if (mainC.isNotEmpty()) {
+            // den rong + tin cay + gan giua ngang; dung be ngang^2 (dem den xanh nhoe cao gap doi lam lech dien tich)
+            val m = mainC.maxByOrNull { val cxn = (it.b[0] + it.b[2]) / 2f / w; (it.b[2] - it.b[0]).let { bw -> bw * bw } * it.conf * (1f - 1.2f * abs(cxn - 0.5f)) }!!
             col = m.col
-            sec = m.cd?.v ?: cds.firstOrNull { it.col == m.col }?.cd?.v ?: lit.firstOrNull { it.col == m.col && it.cd != null }?.cd?.v
+            val mx = (m.b[0] + m.b[2]) / 2
+            sec = m.cd?.v ?: cds.filter { it.col == m.col }.minByOrNull { abs((it.b[0] + it.b[2]) / 2 - mx) }?.cd?.v
+                ?: mainC.filter { it.col == m.col && it.cd != null }.minByOrNull { abs((it.b[0] + it.b[2]) / 2 - mx) }?.cd?.v
         }
         val fw = w.toFloat(); val fh = hh.toFloat()
         val res = (lit + cds).map { l ->
@@ -204,6 +215,80 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         return cand
     }
 
+    // ---------------- hinh bong sang: tron / mui ten ----------------
+    /** Mau 20x20 (chuan hoa): mui ten len/trai/phai (2 do rong dau, 2 than, 2 chieu cao dau, 2 do nhoe) + tron. Ban Python: tools/den/arrow2.py */
+    private val shT: List<Pair<Char, FloatArray>> by lazy {
+        val out = ArrayList<Pair<Char, FloatArray>>(); val S0 = 80
+        fun add(d: Char, img: FloatArray) {
+            for (bl in floatArrayOf(2f, 5f)) {
+                val g = blur(img, S0, S0, bl); val v = FloatArray(SH * SH)
+                val f = S0 / SH
+                for (j in 0 until SH) for (i in 0 until SH) { var a = 0f; for (y in 0 until f) for (x in 0 until f) a += g[(j * f + y) * S0 + i * f + x]; v[j * SH + i] = a / (f * f) }
+                norm(v)?.let { out += d to it }
+            }
+        }
+        for (hw in floatArrayOf(0.7f, 0.9f)) for (sw in floatArrayOf(0.22f, 0.34f)) for (hh0 in floatArrayOf(0.4f, 0.55f)) {
+            val up = FloatArray(S0 * S0); val c = S0 / 2f; val top = S0 * 0.1f; val H = S0 * 0.8f
+            for (y in 0 until S0) for (x in 0 until S0) {
+                val yy = y + 0.5f; val xx = x + 0.5f
+                val inHead = yy >= top && yy <= top + hh0 * H && abs(xx - c) <= (yy - top) / (hh0 * H) * hw * H / 2
+                val inShaft = yy >= top + hh0 * H && yy <= top + H && abs(xx - c) <= sw * H / 2
+                if (inHead || inShaft) up[y * S0 + x] = 1f
+            }
+            add('U', up)
+            val l = FloatArray(S0 * S0); val r = FloatArray(S0 * S0)
+            for (y in 0 until S0) for (x in 0 until S0) { l[y * S0 + x] = up[x * S0 + y]; r[y * S0 + (S0 - 1 - x)] = up[x * S0 + y] }
+            add('L', l); add('R', r)
+        }
+        for (rr in floatArrayOf(0.38f, 0.45f)) {
+            val o = FloatArray(S0 * S0)
+            for (y in 0 until S0) for (x in 0 until S0) if (hypot(x + 0.5f - S0 / 2f, y + 0.5f - S0 / 2f) <= rr * S0) o[y * S0 + x] = 1f
+            add('O', o)
+        }
+        out
+    }
+    private fun blur(a: FloatArray, w0: Int, h0: Int, sg: Float): FloatArray {
+        val r = (3 * sg).toInt(); val k = FloatArray(2 * r + 1) { exp(-((it - r) * (it - r)) / (2 * sg * sg)) }; val ks = k.sum()
+        val t = FloatArray(a.size); val o = FloatArray(a.size)
+        for (y in 0 until h0) for (x in 0 until w0) { var s = 0f; for (i in -r..r) s += a[y * w0 + (x + i).coerceIn(0, w0 - 1)] * k[i + r]; t[y * w0 + x] = s / ks }
+        for (y in 0 until h0) for (x in 0 until w0) { var s = 0f; for (i in -r..r) s += t[(y + i).coerceIn(0, h0 - 1) * w0 + x] * k[i + r]; o[y * w0 + x] = s / ks }
+        return o
+    }
+    private fun norm(v: FloatArray): FloatArray? {
+        val m = v.average().toFloat(); var ss = 0f; for (i in v.indices) { v[i] -= m; ss += v[i] * v[i] }
+        val sd = sqrt(ss / v.size); if (sd < 1e-6f) return null
+        for (i in v.indices) v[i] /= sd; return v
+    }
+    /** Hinh bong sang lon nhat trong hop den tren kenh mau: ('O'/'U'/'L'/'R', diem, chenh voi hinh thu 2). */
+    private fun shape(b: IntArray, col: Char): Triple<Char, Float, Float>? {
+        val bw = b[2] - b[0]; val bh = b[3] - b[1]
+        val k = max(1, (48f / max(4, min(bw, bh))).roundToInt())
+        val W = bw * k; val H = bh * k
+        if (W < 8 || H < 8 || W * H > 120_000) return null
+        val g = FloatArray(W * H); var mx = 0f
+        for (j in 0 until H) for (i in 0 until W) { val v = max(0f, chanOf(rgbF(b[0] + (i + 0.5f) / k - 0.5f, b[1] + (j + 0.5f) / k - 0.5f), col)); g[j * W + i] = v; if (v > mx) mx = v }
+        if (mx < 40f) return null
+        val m = BooleanArray(W * H) { g[it] >= 0.45f * mx }
+        val cc = comps(m, W, H); if (cc.isEmpty()) return null
+        val c = cc.maxByOrNull { it[4] }!!
+        val sz = (max(c[2], c[3]) * 1.25f).toInt() + 2; val cx = c[0] + c[2] / 2; val cy = c[1] + c[3] / 2
+        val v = FloatArray(SH * SH); val f = sz.toFloat() / SH
+        for (j in 0 until SH) for (i in 0 until SH) {
+            var a = 0f; var n = 0
+            for (y in (j * f).toInt() until max((j * f).toInt() + 1, ((j + 1) * f).toInt())) for (x in (i * f).toInt() until max((i * f).toInt() + 1, ((i + 1) * f).toInt())) {
+                val px = cx - sz / 2 + x; val py = cy - sz / 2 + y
+                a += if (px in 0 until W && py in 0 until H) g[py * W + px] else 0f; n++
+            }
+            v[j * SH + i] = a / max(1, n)
+        }
+        val vn = norm(v) ?: return null
+        val best = HashMap<Char, Float>()
+        for ((d, t) in shT) { var s = 0f; for (i in t.indices) s += t[i] * vn[i]; s /= t.size; if (s > (best[d] ?: -9f)) best[d] = s }
+        val o = best.entries.sortedByDescending { it.value }
+        if (o.size < 2) return null
+        return Triple(o[0].key, o[0].value, o[0].value - o[1].value)
+    }
+
     // ---------------- mau ----------------
     /** HSV kieu OpenCV: h 0..179, s 0..255, v 0..255. Tra ve h shl 16 | s shl 8 | v. */
     private fun hsv(c: Int): Int {
@@ -222,7 +307,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         return when { hh0 < 12 || hh0 > 165 -> 'R'; hh0 < 35 -> 'Y'; hh0 in 45..96 -> 'G'; else -> null }
     }
 
-    private fun lampColor(b: IntArray): Char? {
+    private fun lampColor(b: IntArray, night: Boolean = false, conf: Float = 0f): Char? {
         var r = 0; var y = 0; var g = 0; var bright = 0; var dark = 0; var n = 0; var vmax = 0
         for (yy in b[1] until b[3]) for (xx in b[0] until b[2]) {
             val hv = hsv(rgb(xx, yy)); n++
@@ -234,7 +319,10 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         if (best < 3 || n == 0) return null
         val col = if (best == r) 'R' else if (best == g) 'G' else 'Y'
         // den duong / den pha / troi sang: khong co vo toi hoac vung sang qua lon
-        if (bright > 0.45f * n || dark < 0.25f * n || best > 0.4f * n) return null
+        // 3/12 (video dem 19:30): den do/xanh dem nhoe tran ca hop (YOLO bat sat quang) -> luat chong den duong loai het, app
+        // khong thay den nao. Dem + do/xanh + YOLO >= 0,35 + mau phu >= 30% hop: nhan (den duong la trang/cam, khong lot).
+        val bloom = night && col != 'Y' && conf >= 0.35f && best >= 0.3f * n
+        if (!bloom && (bright > 0.45f * n || dark < 0.25f * n || best > 0.4f * n)) return null
         // 24/11 (mo vung quet xuong 62%): bien bao vien do, co do, cua so... bi bat thanh den. Den LED dang sang luon chay ~255;
         // vat sang do ngoai troi chi 200-238 (do tren 7 clip 70mai)
         if (vmax < VMAX) return null
@@ -587,7 +675,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             go = goSeen.filter { now - it.value[1] <= 2500 && it.value[2] >= 2 }.keys.sorted().joinToString("")
             if (r.col == null) { if (now - seenAt > holdMs) { mainBox = null; col = null; sec = -1; lamps = emptyList(); streak.clear() }; want = null; return }
             seenAt = now; lamps = r.lamps
-            val present = r.lamps.map { it.col }.toSet().ifEmpty { setOf(r.col) }
+            val present = r.lamps.filter { it.arrow == null || it.arrow == 'U' }.map { it.col }.toSet().ifEmpty { setOf(r.col) }
             for (c in present) { val st = streak[c]; if (st == null || now - st[1] > 2500) streak[c] = longArrayOf(now, now) else st[1] = now }
             // 23/11 test that: dung cho do, den minh chuyen xanh nhung khung van con 1 den do khac (huong khac / mui ten / bi cat
             // khoi man) to hon -> cu bao DO. Luat: khi trong khung co nhieu mau, MAU MOI XUAT HIEN (sau mau kia >= 1,5 s) thang;
@@ -609,7 +697,10 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
                 // den moi xuat hien: 1 lan quet chi nhan neu tin cay >= 0,5 (vung quet rong hon -> chan bao nham 1 khung)
                 val first = col == null && !r.night && (wl?.conf ?: 0f) >= 0.5f
                 // dem: den VANG (de nham den duong/bien hieu) can 3 lan quet khop
-                val need = if (r.night && w == 'Y') 3 else 2
+                // 3/12 (gia nhieu cot): doi sang den o VI TRI KHAC (vd mui ten re trai bat xanh trong khi den di thang con do nhung quet
+                // hut) can 4 lan; chinh hop den dang theo doi doi mau thi doi ngay ([same])
+                val other = wl != null && mainBox != null && boxIou(mainBox!!, wl) < 0.3f && now - seenPrev < holdMs
+                val need = if (r.night && w == 'Y') 3 else if (other) 4 else 2
                 if (candN >= need || first || (same && !(r.night && w == 'Y'))) { prevCol = col; col = w; changedAt = now; sec = -1; pendV = -1 } else { seenPrev = now; return }
             }
             if (wl != null) mainBox = floatArrayOf(wl.x1, wl.y1, wl.x2, wl.y2)
@@ -643,10 +734,12 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         private const val TAG = "TLight"
         private const val IW = 704
         private const val IH = 448
-        private const val IH_N = 352
+        private const val IH_N = 416
+        private const val RY1_N = 0.58f   // 3/12: dem 19:30 den nam o 42-52% cao, 0,5 cat mat
         private const val NIGHT_V = 80
         private const val VMAX = 242
         private const val MIN_DH = 9.5f
+        private const val SH = 20
         private const val CONF = 0.25f
         private const val RX0 = 0.22f
         private const val RX1 = 0.78f

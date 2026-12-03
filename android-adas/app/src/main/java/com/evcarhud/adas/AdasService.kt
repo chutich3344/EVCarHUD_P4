@@ -1303,16 +1303,21 @@ class AdasService : Service() {
         if (!hudOk) { tlSent = ""; return }
         val c = tlTrack.col
         val live = prefs.tlight && c != null && now - tlTrack.seenAt < tlTrack.holdMs
-        // den tron do/vang + mui ten xanh di thang: HUD bao xanh (khong so, so dem la cua den tron do)
-        val goU = (c == 'R' || c == 'Y') && 'U' in tlTrack.go
-        val msg = if (!live) "T1|-" else if (goU) "T1|G|-" else "T1|$c|${tlTrack.cur(now) ?: "-"}"
+        // 3/12: goi T2|mau|giay|huong (fw HUD nhanh 0lwyqf): mau = den di thang (chinh), giay = so dem cua den chinh,
+        // huong = mui ten XANH dang sang (L/U/R, '-' khong co). Vd do di thang + xanh re trai: T2|R|14|L. Xoa: T2|-.
+        val dirs = tlTrack.go.filter { it in "LUR" }
+        val msg = if (!live) "T2|-" else "T2|$c|${tlTrack.cur(now) ?: "-"}|${dirs.ifEmpty { "-" }}"
         if (!live) {
-            if (tlSent != "T1|-") tlOffLeft = 2
+            if (tlSent != "T2|-") tlOffLeft = 2
             if (tlOffLeft <= 0) { tlSent = msg; return }
             tlOffLeft--
         } else if (msg == tlSent && now - tlSentAt < 1000) return
         tlSent = msg; tlSentAt = now
-        h.sendTl(msg.toByteArray())
+        // fw cu (P4 < 1.0.61, CYD 2.8") chi hieu T1 -> gui T1 truoc roi T2 (fw moi lay T2 sau cung, giu duoc huong mui ten)
+        val goU = (c == 'R' || c == 'Y') && 'U' in dirs
+        val t1 = if (!live) "T1|-" else if (goU) "T1|G|-" else "T1|$c|${tlTrack.cur(now) ?: "-"}"
+        h.sendTl(t1.toByteArray())
+        h.sendTl2(msg.toByteArray())
     }
 
     private var thermalAt = 0L
