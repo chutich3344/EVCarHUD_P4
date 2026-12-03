@@ -327,8 +327,9 @@ class Overlay(ctx: Context) : View(ctx) {
                 fill.color=if(k==col)cc else Color.rgb(63,65,69)
                 cv.drawCircle(x+0.20f*h,y+(0.20f+i*0.30f)*h,0.105f*h,fill)
             }
-            val num=sn?.tlSec?.takeIf { col!=null }?.let { "%02d".format(it) } ?: "--"
-            label(num,x+0.81f*h,y+0.70f*h,0.56f*h,cc)
+            val num=sn?.tlSec?.takeIf { col!=null }?.let { "%02d".format(it) }
+            val status=when(col){'R'->"DỪNG";'Y'->"CHẬM";'G'->"ĐÈN XANH";else->""}
+            label(num ?: status,x+(if(arrows.isEmpty())1.12f else 0.81f)*h,y+0.70f*h,if(num!=null)0.56f*h else if(arrows.isEmpty())0.26f*h else 0.19f*h,cc)
             if(arrows.isNotEmpty()){
                 val ax=x+1.55f*h
                 val step=h/arrows.size
@@ -577,7 +578,7 @@ class Overlay(ctx: Context) : View(ctx) {
 
     private fun drawSigns(cv: Canvas, sn: Snap, u: Float) {
         // cot doc ben phai, to hon ban dau (11u ngang); thieu cho (ban do goc che) thi thu nho dan, toi thieu bo the camera roi the bien
-        val x1 = width - 2f * u; val top = 2.2f * u + 3.4f * u
+        val x1 = width - 2f * u; val top = if(split) 5.6f*u else 2.5f*u+minOf(9f*u,height*0.21f)
         val lim: Int? = null   // bien toc do da dua len goc trai (drawTop)
         val sg0 = sn.sign?.takeIf { !(it.cls == SignDet.SPEED && it.value == sn.limit) }
         val av = avoid()

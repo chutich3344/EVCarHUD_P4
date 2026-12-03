@@ -157,7 +157,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             // den to + tin cay + gan giua ngang (den 2 mep vung quet thuong cua huong khac) duoc uu tien
             val m = (lit.filter { it.ar == null }.ifEmpty { lit }).maxByOrNull { val cxn = (it.b[0] + it.b[2]) / 2f / w; (it.b[2] - it.b[0]) * (it.b[3] - it.b[1]) * it.conf * (1f - 1.2f * abs(cxn - 0.5f)) }!!
             col = m.col
-            sec = m.cd?.v ?: cds.firstOrNull { it.col == m.col }?.cd?.v ?: lit.firstOrNull { it.col == m.col && it.cd != null }?.cd?.v
+            sec = m.cd?.v // No borrowing countdown from another signal.
         }
         val fw = w.toFloat(); val fh = hh.toFloat()
         val res = lit.map { l ->
@@ -556,6 +556,9 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         private var cand: Char? = null; private var candN = 0
         private var sec = -1; private var secAt = 0L
         private var pendV = -1; private var pendAt = 0L
+        private var countReads = 0
+        private var countStart = 0L
+        private var countStartV = -1
         var seenAt = 0L; private set
         var lamps: List<Lamp> = emptyList(); private set
         /** Thoi diem doi mau gan nhat (de keu "den xanh roi" khi R -> G). */
@@ -593,15 +596,16 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             lamps = r.lamps
             val lock = mainBox
             val candidate = if (lock != null && now - seenAt <= holdMs) {
-                r.lamps.filter { it.arrow == null && it.conf >= 0.30f && boxIou(lock, it) >= 0.3f }
+                r.lamps.filter { (it.arrow == null || it.arrowCol == null) && it.conf >= 0.30f && boxIou(lock, it) >= 0.3f }
                     .maxByOrNull { boxIou(lock, it) * it.conf }
             } else {
                 if (lock != null) { clear(); lamps = r.lamps }
-                r.lamps.filter { it.arrow == null && it.col == r.col && it.conf >= 0.35f }
+                r.lamps.filter { (it.arrow == null || it.arrowCol == null) && it.col == r.col && it.conf >= 0.35f }
                     .maxByOrNull { (it.x2-it.x1)*(it.y2-it.y1)*it.conf }
             }
             if (candidate == null) {
                 cand = null; candN = 0; want = null
+                resetCount()
                 if (now - seenAt > holdMs) { col=null; mainBox=null; sec=-1; pendV=-1 }
                 return
             }
@@ -611,36 +615,43 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
                 if (cand == w && now - candAt < 2500) candN++ else { cand = w; candN = 1 }
                 candAt = now
                 val need = if (w == 'G' || (r.night && w == 'Y')) 3 else 2
-                if (candN < need) return
-                prevCol = col; col = w; changedAt = now; sec = -1; pendV = -1
+                if (candN < need) { resetCount(); return }
+                prevCol = col; col = w; changedAt = now; resetCount()
                 cand = null; candN = 0
             } else { cand = null; candN = 0 }
             seenAt = now
             mainBox = floatArrayOf(candidate.x1, candidate.y1, candidate.x2, candidate.y2)
             seenPrev = now
-            val v = candidate.sec ?: return
-            val pred = cur(now)
-            when {
-                // 1 chu so ma chua co du doan (hoac du doan con >= 12 s) de la doc thieu 1 chu so -> phai khop 2 lan moi nhan
-                v < 10 && (pred == null || pred >= 12) && !pendOk(v, now) -> { pendV = v; pendAt = now }
-                // 24/11: so dau tien (chua co du doan) cung phai 2 lan doc khop (den xa doc nham 48/72 truoc khi ra 31)
-                pred == null && !pendOk(v, now) -> { pendV = v; pendAt = now }
-                pred == null || abs(pred - v) <= 2 -> { sec = v; secAt = now; pendV = -1 }
-                pendOk(v, now) -> { sec = v; secAt = now; pendV = -1 }
-                else -> { pendV = v; pendAt = now }
+            // Color is independent of OCR. Require a sufficiently large, associated LED
+            // region and three consistent observations spanning a real decrement.
+            val v = candidate.sec
+            if(v==null || candidate.conf<0.50f || candidate.cy2-candidate.cy1<0.022f || candidate.cx2-candidate.cx1<0.012f) {
+                resetCount(); return
+            }
+            val pred=cur(now)
+            if(pred!=null && abs(pred-v)>1) resetCount()
+            val elapsed=(now-pendAt)/1000f
+            val delta=pendV-v
+            val coherent=pendV>=0 && elapsed<=1.8f && delta>=0 &&
+                abs(delta-elapsed)<=0.85f && !(elapsed>=0.9f && delta==0)
+            if(!coherent) {
+                resetCount(); countReads=1; countStart=now; countStartV=v
+            } else countReads++
+            pendV=v; pendAt=now
+            val total=(now-countStart)/1000f
+            if(countReads>=3 && total>=0.8f && countStartV-v>=1 && abs((countStartV-v)-total)<=1f) {
+                sec=v; secAt=now
+                // Sliding confirmation window; do not extrapolate beyond fresh OCR.
+                countStart=now; countStartV=v; countReads=1
             }
         }
-        /** So doc lan nay khop so cho lan truoc DA DEM LUI dung theo thoi gian troi qua (24/11: so ket "6" doc lap lai
-         *  cach 1,5 s tung lot qua vi sai so +-1; nay cach >= 0,9 s thi bat buoc phai giam). */
-        private fun pendOk(v: Int, now: Long): Boolean {
-            if (pendV < 0) return false
-            val el = (now - pendAt) / 1000f; val d = pendV - v
-            val lo = max(0, floor(el - 0.25f).toInt()); val hi = ceil(el + 0.25f).toInt()
-            return el <= 2.5f && d in lo..hi && !(el >= 0.9f && d < 1)   // 2 lan doc phai gan nhau (cach xa khop la trung hop)
+        private fun resetCount() { sec=-1; pendV=-1; countReads=0; countStart=0L; countStartV=-1 }
+        fun cur(now: Long): Int? {
+            if(sec<0 || now-secAt>1200L) return null
+            val v=sec-((now-secAt)/1000L).toInt()
+            return if(v>=0) v else null
         }
-        /** So giay hien tai (dem lui theo dong ho), null = khong co / da het. */
-        fun cur(now: Long): Int? { if (sec < 0) return null; val v = sec - ((now - secAt) / 1000).toInt(); return if (v >= 0) v else null }
-        fun clear() { mainBox = null; col = null; sec = -1; lamps = emptyList(); cand = null; candN = 0; streak.clear(); goSeen.clear(); go = "" }
+        fun clear() { mainBox = null; col = null; resetCount(); lamps = emptyList(); cand = null; candN = 0; streak.clear(); goSeen.clear(); go = "" }
     }
 
     companion object {
