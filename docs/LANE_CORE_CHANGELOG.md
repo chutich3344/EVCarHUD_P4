@@ -31,3 +31,6 @@ Commit `e443919868d4fab03bdb49ccac353cd6810e8dc3`. Checklist khởi động, pro
 - Traffic Light: màu độc lập OCR, không mượn số cụm khác, ba lần đọc hợp logic, đủ kích thước vùng LED, mất/nhảy số thì ẩn. Cho phép ứng viên mũi tên chưa xác định màu tham gia khóa đèn tròn. Giữ xác nhận xanh 3 lần.
 - UI fallback DỪNG/CHẬM/ĐÈN XANH; tránh CAM đè tốc độ. T1 giữ nguyên, chưa T2; 3D vẫn ẩn.
 - Chưa kiểm nghiệm thực địa; không dùng để quyết định lái xe.
+
+## CORE integration after V158
+Selective port from Claude ede5278: shape templates, bloom handling, night OCR disabled, width-weighted lamp selection, T1+T2 paired BLE transmission. Retain CORE spatial lock, conservative countdown, camera/preview/UI. T1 never converts red to green based on arrow. T2 directions observed, not ego-lane permission. Python scripts copied as upstream reference, not validated against CORE. No firmware edits or field verification.

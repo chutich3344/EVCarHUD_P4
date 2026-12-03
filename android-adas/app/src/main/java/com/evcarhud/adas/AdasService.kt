@@ -1317,20 +1317,23 @@ class AdasService : Service() {
     /** Den giao thong -> HUD ("T1|R|25", giay "-" = khong doc duoc, "T1|-" = het): 1 lan/giay khi con thay den, ngay khi doi mau / doi so.
      *  HUD tu bo sau 3 s khong co goi; het den thi bao "T1|-" 2 lan cho chac. */
     private fun pushTl(now: Long) {
-        val h = hud ?: return
-        if (!hudOk) { tlSent = ""; return }
-        val c = tlTrack.col
-        val live = prefs.tlight && c != null && lastFrameAt>0L && now-lastFrameAt<2000L && now - tlTrack.seenAt < tlTrack.holdMs
-        // den tron do/vang + mui ten xanh di thang: HUD bao xanh (khong so, so dem la cua den tron do)
-        val goU = false // CORE: do not convert an unrelated arrow to green HUD state
-        val msg = if (!live) "T1|-" else if (goU) "T1|G|-" else "T1|$c|${tlTrack.cur(now) ?: "-"}"
-        if (!live) {
-            if (tlSent != "T1|-") tlOffLeft = 2
-            if (tlOffLeft <= 0) { tlSent = msg; return }
+        val h=hud ?: return
+        if(!hudOk) { tlSent=""; return }
+        val fresh=prefs.tlight && lastFrameAt>0L && now-lastFrameAt<2000L
+        val c=tlTrack.col?.takeIf { fresh && now-tlTrack.seenAt<tlTrack.holdMs }
+        val dirs=if(fresh && now-tlResAt<1200L) tlTrack.go.filter { it in "LUR" } else ""
+        val sec=if(c!=null) tlTrack.cur(now)?.toString() ?: "-" else "-"
+        val live=c!=null || dirs.isNotEmpty()
+        val msg=if(live) "T2|${c ?: '-'}|$sec|${dirs.ifEmpty { "-" }}" else "T2|-"
+        if(!live) {
+            if(tlSent!="T2|-") tlOffLeft=2
+            if(tlOffLeft<=0) { tlSent=msg; return }
             tlOffLeft--
-        } else if (msg == tlSent && now - tlSentAt < 1000) return
-        tlSent = msg; tlSentAt = now
-        h.sendTl(msg.toByteArray())
+        } else if(msg==tlSent && now-tlSentAt<1000L) return
+        tlSent=msg; tlSentAt=now
+        val legacy=if(c==null) "T1|-" else "T1|$c|$sec"
+        h.sendTlPair(legacy.toByteArray(),msg.toByteArray())
+        clog?.line("TLTX $legacy $msg")
     }
 
     private var thermalAt = 0L

@@ -34,6 +34,7 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
     private var navPending: ByteArray? = null
     private var sigPending: ByteArray? = null
     private var tlPending: ByteArray? = null
+    private var tl2Pending: ByteArray? = null
     private var kPending: ByteArray? = null
     private var wid = 0
     private var stopped = true
@@ -58,7 +59,7 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         stopped = true
         main.removeCallbacksAndMessages(null)
         stopScan()
-        chr = null; busy = false; pending = null; navPending = null; sigPending = null; tlPending = null; kPending = null
+        chr = null; busy = false; pending = null; navPending = null; sigPending = null; tlPending = null; tl2Pending = null; kPending = null
         gatt?.let { try { it.disconnect(); it.close() } catch (_: Exception) {} }
         gatt = null
     }
@@ -76,6 +77,10 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
     }
 
     /** Goi den giao thong T1 (1 lan/giay khi thay den + ngay khi doi): ghi co phan hoi, khong bi goi A1 de mat. */
+    fun sendTlPair(t1: ByteArray, t2: ByteArray) {
+        tlPending=t1; tl2Pending=t2
+        if(!busy) flush()
+    }
     fun sendTl(data: ByteArray) {
         tlPending = data
         if (!busy) flush()
@@ -125,6 +130,7 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         navPending?.let { navPending = null; write(it, true); return }
         sigPending?.let { sigPending = null; write(it, true); return }
         tlPending?.let { tlPending = null; write(it, true); return }
+        tl2Pending?.let { tl2Pending = null; write(it, true); return }
         kPending?.let { kPending = null; write(it, true); return }
         val p = pending ?: return
         pending = null
@@ -182,7 +188,7 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
     }
 
     private fun drop(msg: String, ms: Long) {
-        chr = null; busy = false; fails++
+        chr = null; busy = false; tlPending=null; tl2Pending=null; fails++
         gatt?.let { try { it.close() } catch (_: Exception) {} }
         gatt = null
         onState(msg, false)
