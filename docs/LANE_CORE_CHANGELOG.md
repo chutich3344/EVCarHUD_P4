@@ -45,3 +45,6 @@ Geometry-first multi-ID association inspired by ByteTrack (not full ByteTrack/Ka
 
 ## V164 follow-up camera and traffic stabilization trial
 Verify encrypted persisted profile by readback; do not report success for superseded pending profile. Explicit same-source selection distinguishes recent frame from requested-open state, allows restart after 30s without fresh frames. 70mai only renew network request on lost and keep registration on healthy network with prior frames; trial shorter FFmpeg probe in low profile with compat fallback. Traffic track retention 3s, matched low confidence 0.25, red/yellow hold capped at 2.2s, green 0.7s; stricter L/R arrow shape. Neutral fullscreen traffic labels. No ROI-only tracking yet, no MediaCodec, no absolute delay measurement; no Openpilot or P4 changes. Requires real replay and device tests.
+
+## Dual Detection diagnostic trial
+Coarse RGB/HSV-color connected components propose a secondary YOLO crop when no strong detector candidate, every other eligible scan; blob alone cannot emit a lamp. Daylight filter exception requires strong YOLO confidence, dominant color, and luminance. DENQ logs raw/fused/blob/NMS/small/colorReject/OCR/lit counts. No camera or Openpilot changes. Not yet replayed or benchmarked on device; measure additional inference cost and false positives.
