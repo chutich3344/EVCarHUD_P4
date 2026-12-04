@@ -17,6 +17,7 @@ extern const lv_font_t ui_font_num40;    /* Inter Bold 40, chu so "," "%": khoan
 extern const lv_font_t ui_font_clk18;    /* Inter SemiBold 18, chu so ":": gio tren thanh tren */
 extern const lv_font_t ui_font_clock120; /* Inter Bold 120, chu so ":": dong ho so man cho */
 extern const lv_font_t ui_font_txt20;    /* Inter Bold 20, day du chu Viet: ten duong, ten canh bao */
+extern const lv_font_t ui_font_txt26;    /* Inter Bold 26, day du chu Viet: man cho kieu lich (thu, am lich, nhiet do) */
 /* Inter ExtraBold (800), chi chu so va "-": bo cuc chot 02/11 (toc do + bien gioi han chia doi) */
 extern const lv_font_t ui_font_d190, ui_font_d150, ui_font_d120, ui_font_d104, ui_font_d96;   /* so toc do */
 extern const lv_font_t ui_font_r76, ui_font_r50, ui_font_r44, ui_font_r36;       /* so trong bien gioi han */

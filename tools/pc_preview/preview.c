@@ -406,7 +406,7 @@ int main(int argc, char **argv)
             xadas_frame_t f;
             if (phone_adas_parse(pkt, strlen(pkt), &pa)) {
                 phone_adas_to_xadas(&pa, adas_feed_legal_m(pa.kmh), &f);
-                obstacle_ui_phone(&f, pa.ldw, pa.pl > 50 && pa.pr > 50, pa.level >= 3);
+                obstacle_ui_phone(&f, pa.ldw, pa.pl > 50 && pa.pr > 50, pa.level >= 3, false);
             }
             run(100);
             snprintf(p, sizeof p, "%s/r_%05d.bmp", dir, k++); save_bmp(p);
@@ -428,11 +428,11 @@ int main(int argc, char **argv)
             xadas_frame_t f;
             phone_adas_parse(pk[i], strlen(pk[i]), &pa);
             phone_adas_to_xadas(&pa, adas_feed_legal_m(pa.kmh), &f);
-            obstacle_ui_phone(&f, pa.ldw, pa.pl > 50 && pa.pr > 50, pa.level >= 3);
+            obstacle_ui_phone(&f, pa.ldw, pa.pl > 50 && pa.pr > 50, pa.level >= 3, false);
             run(i == 1 ? 60 : 300);
             snprintf(p, sizeof p, "%s/%s.bmp", dir, nm[i]); save_bmp(p);
         }
-        obstacle_ui_phone(NULL, '-', false, false);
+        obstacle_ui_phone(NULL, '-', false, false, false);
         run(300);
     }
     if (getenv("TLSTOP")) {                         /* 24/11: dung den do 60 s khong dan duong (truoc: 30 s la ve man cho, mat den) */
@@ -454,7 +454,7 @@ int main(int argc, char **argv)
             phone_adas_parse(a1, strlen(a1), &pa);
             phone_adas_to_xadas(&pa, adas_feed_legal_m(pa.kmh), &xf);
             for (int j = 0; j < 10; j++) {
-                obstacle_ui_phone(&xf, pa.ldw, pa.pl > 50 && pa.pr > 50, false);
+                obstacle_ui_phone(&xf, pa.ldw, pa.pl > 50 && pa.pr > 50, false, false);
                 if (!nosig) ui_set_speed(v);
                 else hlp_dash_lane(v);                  /* chi co app LANE: A1 lam nguon (phone_adas.c) */
                 run(100);
@@ -483,7 +483,7 @@ int main(int argc, char **argv)
             xadas_frame_t xf;
             phone_adas_parse(a1, strlen(a1), &pa);
             phone_adas_to_xadas(&pa, adas_feed_legal_m(pa.kmh), &xf);
-            obstacle_ui_phone(&xf, pa.ldw, pa.pl > 50 && pa.pr > 50, false);
+            obstacle_ui_phone(&xf, pa.ldw, pa.pl > 50 && pa.pr > 50, false, false);
             ui_set_speed(v);
             if (f % 10 == 0) {                      /* app gui 1 goi/giay */
                 int sec = 15 - (int)t;              /* do: 15 .. 3 .. 0 */
@@ -514,7 +514,7 @@ int main(int argc, char **argv)
                 xadas_frame_t f;
                 phone_adas_parse(sc[i].a1, strlen(sc[i].a1), &pa);
                 phone_adas_to_xadas(&pa, adas_feed_legal_m(pa.kmh), &f);
-                obstacle_ui_phone(&f, pa.ldw, pa.pl > 50 && pa.pr > 50, false);
+                obstacle_ui_phone(&f, pa.ldw, pa.pl > 50 && pa.pr > 50, false, false);
                 ui_set_speed(sc[i].v);
                 obstacle_ui_tlight(sc[i].c, sc[i].s);
                 run(500);
@@ -532,7 +532,7 @@ int main(int argc, char **argv)
         obstacle_ui_tlight(0, -1);
         obstacle_ui_tlight_style(1);
         ui_set_mode(UI_MODE_AUTO);
-        obstacle_ui_phone(NULL, '-', false, false);
+        obstacle_ui_phone(NULL, '-', false, false, false);
         run(300);
     }
     {                                               /* 18/11: app Lan dan theo tuyen (goi D1), co va khong co Waze */

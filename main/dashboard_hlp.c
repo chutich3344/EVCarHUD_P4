@@ -241,7 +241,7 @@ static void on_line(const char *line, size_t len, void *user)
 }
 
 /* so ngay tu 1/1/1970 -> ngay, thang (thuat toan civil_from_days cua H. Hinnant) */
-static void civil_from_days(int64_t z, int *day, int *month)
+static void civil_from_days(int64_t z, int *day, int *month, int *year)
 {
     z += 719468;
     int64_t era = (z >= 0 ? z : z - 146096) / 146097;
@@ -251,6 +251,7 @@ static void civil_from_days(int64_t z, int *day, int *month)
     int64_t mp = (5 * doy + 2) / 153;
     *day = (int)(doy - (153 * mp + 2) / 5 + 1);
     *month = (int)(mp < 10 ? mp + 3 : mp - 9);
+    *year = (int)(yoe + era * 400 + (*month <= 2));
 }
 
 /* 24/11: app LANE (4556d005, phone_adas.c) lam nguon chinh khi khong co Waze / GOFA: goi A1 (1-10 goi/giay) giu tin hieu
@@ -259,11 +260,19 @@ static void civil_from_days(int64_t z, int *day, int *month)
 static uint32_t lane_tick;
 static bool lane_seen;
 static bool lane_live(void) { return lane_seen && lv_tick_elaps(lane_tick) < LANE_STALE_MS; }
+static bool lane_shown;                              /* o nguon "LANE" dang sang */
 
-void hlp_dash_lane(int kmh)
+/* 03/12: moi goi cua app LANE (A1, K1, T1, S1, D1) deu tinh la app con song -> o "LANE" sang */
+void hlp_dash_lane_touch(void)
 {
     lane_seen = true;
     lane_tick = lv_tick_get();
+    if (!lane_shown) { lane_shown = true; ui_set_lane(true); }
+}
+
+void hlp_dash_lane(int kmh)
+{
+    hlp_dash_lane_touch();
     bool waze_fresh = have_state && lv_tick_elaps(last_state_tick) < 3000;   /* Waze dang gui toc do: de Waze lam */
     if (ext_on || waze_fresh) return;                                       /* GOFA dang noi: GOFA gui toc do */
     set_signal(true);                                                       /* "da ket noi" do ble_link bao khi noi */
@@ -274,6 +283,7 @@ static void watch_cb(lv_timer_t *t)
 {
     (void)t;
     if (signal_ok && !ext_on && !lane_live() && lv_tick_elaps(last_rx_tick) > STALE_MS) set_signal(false);
+    if (lane_shown && !lane_live()) { lane_shown = false; ui_set_lane(false); }
     update_gps();
 
     if (has_clock) {                                 /* dong ho: moc tu `hi`, tu dem tiep */
@@ -287,8 +297,9 @@ static void watch_cb(lv_timer_t *t)
             } else {
                 int wday = (int)((days + 4) % 7);          /* 1/1/1970 la thu nam; 0 = Chu nhat */
                 ui_set_time(minute / 60, minute % 60, wday);
-                int d, m;
-                civil_from_days(days, &d, &m);
+                int d, m, y;
+                civil_from_days(days, &d, &m, &y);
+                ui_set_year(y);                      /* 03/12: man cho kieu lich can nam (am lich, dem ngay toi Tet) */
                 ui_set_date(d, m);
             }
         }

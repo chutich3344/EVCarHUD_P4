@@ -8,6 +8,7 @@
 #include "detect.h"
 #include "ui_fonts.h"
 #include "adas_feed.h"
+#include "dashboard_signs.h"
 
 extern const lv_image_dsc_t obs_ico_car28, obs_ico_moto28, obs_ico_person28;
 extern const lv_image_dsc_t obs_ico_car64, obs_ico_moto64, obs_ico_person64;
@@ -47,11 +48,11 @@ static uint32_t s_xa_tick, s_xa_lost_tick;
 /* O xADAS bo cuc 2 cot (chot 16/11): nam duoi the bien, chi so met to (chip tren cung da doi mau nen bo chu "xADAS");
  * gan / qua gan them dong "TOI THIEU N m"; mat tin hieu: "--". */
 static lv_obj_t *s_xc, *s_xc_lab, *s_xc_num, *s_xc_unit;
-static char s_xc_sig[96];                    /* lan ve truoc: khong doi thi khong ve lai */
+static char s_xc_sig[160];                    /* lan ve truoc: khong doi thi khong ve lai */
 static bool s_xc_on;
 /* 17/11: app EVCarHUD Lan (dien thoai, mo hinh openpilot) di chung duong xADAS (phone_adas.c): chip "LAN" thay chu xADAS,
  * vach do chop o mep man khi lan lan, PHANH toan man khi app bao muc 3 (TTC < 1,5 s). */
-static bool s_ph, s_ph_next, s_ph_lanes, s_ph_crit_next;
+static bool s_ph, s_ph_next, s_ph_lanes, s_ph_crit_next, s_ph_keep;
 static char s_ph_ldw = '-';
 static uint32_t s_ph_ldw_tick;
 static lv_obj_t *s_ldw_l, *s_ldw_r;
@@ -218,7 +219,7 @@ static bool xa_card_paint(void)
     bool night = ui_is_night();
     bool cam = s_level > s_xa_level && s_level < OBS_CRITICAL;   /* camera thay vat can gan hon: hien so cua camera */
     int kind;                                                    /* 0 an toan, 1 gan, 2 qua gan, 3 khong co so */
-    char num[12], lab[40];
+    char num[12], lab[64];
     const char *unit = "m";
     lab[0] = 0;
     if (s_cam) {                                                 /* 16/11: camera USB thay xADAS, cung khung */
@@ -252,17 +253,22 @@ static bool xa_card_paint(void)
         snprintf(num, sizeof num, "%u", (unsigned)(s_xf.dist % 10000));
         unit = s_xf.imperial ? "ft" : "m";
         if (kind && s_xf.min != XA_NONE16) snprintf(lab, sizeof lab, "TỐI THIỂU %u %s", (unsigned)s_xf.min, unit);
+        if (kind == 1 && s_ph && s_ph_keep) {                   /* 04/12 A1 ly do 1: chi nhac giu khoang cach theo luat, o cam */
+            kind = 4;
+            if (s_xf.min != XA_NONE16) snprintf(lab, sizeof lab, "GIỮ KHOẢNG CÁCH\nTỐI THIỂU %u %s", (unsigned)s_xf.min, unit);
+            else snprintf(lab, sizeof lab, "GIỮ KHOẢNG CÁCH");
+        }
     }
     bool dim = kind == 2 && s_dim;
-    char sig[96];
+    char sig[160];
     snprintf(sig, sizeof sig, "%d,%d,%d,%d|%d%d%d|%s|%s|%s", (int)a.x1, (int)a.y1, (int)a.x2, (int)a.y2, kind, night, dim, num, unit, lab);
     s_xc_on = true;
     if (!strcmp(sig, s_xc_sig) && (!lv_obj_has_flag(s_xc, LV_OBJ_FLAG_HIDDEN) || tl_shown())) return true;
     snprintf(s_xc_sig, sizeof s_xc_sig, "%s", sig);
 
-    static const uint32_t bgN[4] = {0x252A40, 0x3A300A, 0x4A0F16, 0x252A40}, bgD[4] = {0xF4F5F8, 0xFFF4C2, 0xFFE0E4, 0xF4F5F8};
-    static const uint32_t bdN[4] = {0x343A58, 0xFFD400, 0xFF4D4F, 0x4A5068}, bdD[4] = {0xDADDE5, 0xB45309, 0xBE123C, 0xC4C8D2};
-    static const uint32_t nmN[4] = {0x34D399, 0xFFD400, 0xFF6B6B, 0x6B7280}, nmD[4] = {0x047857, 0xB45309, 0xBE123C, 0x9CA3AF};
+    static const uint32_t bgN[5] = {0x1C1D24, 0x3A300A, 0x4A0F16, 0x1C1D24, 0x3A1F08}, bgD[5] = {0xF4F5F8, 0xFFF4C2, 0xFFE0E4, 0xF4F5F8, 0xFFE6CC};
+    static const uint32_t bdN[5] = {0x343A58, 0xFFD400, 0xFF4D4F, 0x4A5068, 0xFF9F0A}, bdD[5] = {0xDADDE5, 0xB45309, 0xBE123C, 0xC4C8D2, 0xC2410C};
+    static const uint32_t nmN[5] = {0x34D399, 0xFFD400, 0xFF6B6B, 0x6B7280, 0xFF9F0A}, nmD[5] = {0x047857, 0xB45309, 0xBE123C, 0x9CA3AF, 0xC2410C};
     int w = a.x2 - a.x1 + 1, h = a.y2 - a.y1 + 1;
     lv_obj_set_pos(s_xc, a.x1, a.y1);
     lv_obj_set_size(s_xc, w, h);
@@ -284,10 +290,11 @@ static bool xa_card_paint(void)
     int sc = px * 256 / 96;
     int room = w - 20 - uw - gap;
     if (tw * sc / 256 > room) sc = room * 256 / (tw ? tw : 1);
-    int labH0 = lab[0] ? (int)lf->line_height + 2 : 0, hroom = h - 18 - labH0;   /* the thap: chu so khong tran khoi o */
+    int nl = strchr(lab, '\n') ? 2 : 1;
+    int labH0 = lab[0] ? nl * (int)lf->line_height + 2 : 0, hroom = h - 18 - labH0;   /* the thap: chu so khong tran khoi o */
     if ((96 * 727 / 1000) * sc / 256 > hroom) sc = hroom * 256 / (96 * 727 / 1000);
     int capS = (96 * 727 / 1000) * sc / 256, numW = tw * sc / 256;
-    int labH = lab[0] ? (int)lf->line_height + 2 : 0;
+    int labH = labH0;
     int top = h / 2 - (labH + capS) / 2;
     int gx0 = w / 2 - (numW + gap + uw) / 2;
 
@@ -400,9 +407,11 @@ static void xa_chip(void)
     char b[24];
     int c = 0;
     if (!s_xa_on) b[0] = 0;
-    else if (s_ph) {                                         /* app dien thoai: chip LAN xanh / xam / do */
-        snprintf(b, sizeof b, "LÀN");
-        c = !s_xa_live ? UI_XA_GREY : s_ph_ldw != '-' ? UI_XA_RED : s_ph_lanes ? UI_XA_GREEN : UI_XA_GREY;
+    else if (s_ph) {                                         /* app dien thoai: chip LANE */
+        /* 03/12: app con gui la chip sang (xanh duong: chua thay vach, vd dang dung; xanh la: thay 2 vach; do: lan lan).
+         * Truoc day chua thay vach thi xam -> anh tuong app khong noi. Chi xam khi mat goi > 3 s. */
+        snprintf(b, sizeof b, "LANE");
+        c = !s_xa_live ? UI_XA_GREY : s_ph_ldw != '-' ? UI_XA_RED : s_ph_lanes ? UI_XA_GREEN : UI_XA_CYAN;
         ui_xadas_chip(b, c);
         return;
     }
@@ -690,9 +699,10 @@ void obstacle_ui_xadas(const xadas_frame_t *f)
     paint();
 }
 
-void obstacle_ui_phone(const xadas_frame_t *f, char ldw, bool lanes, bool crit)
+void obstacle_ui_phone(const xadas_frame_t *f, char ldw, bool lanes, bool crit, bool keep)
 {
     if (!s_strip || s_cam) return;
+    s_ph_keep = f && keep;
     if (ldw == 'L' || ldw == 'R') {
         if (s_ph_ldw != ldw || lv_tick_elaps(s_ph_ldw_tick) >= LDW_HOLD_MS) board_beep(1);   /* moi lan lan: tit 1 tieng */
         s_ph_ldw = ldw;
@@ -716,6 +726,11 @@ static int s_tl_sec = -1;
 static uint32_t s_tl_tick;
 static int s_tl_style = 1;
 static lv_obj_t *s_tl_house, *s_tl_lamp[3], *s_tl_lab, *s_tl_num, *s_tl_unit;
+/* 03/12 Traffic Light V2 (goi T2): mui ten xanh trai / thang / phai, hien doc lap voi den chinh, khong suy ra duoc di */
+enum { TL_ARR_L = 1, TL_ARR_U = 2, TL_ARR_R = 4 };
+static int s_tl_arr;
+static lv_obj_t *s_tl_arrow[3], *s_tl_abox[3], *s_tl_dot, *s_tl_ring, *s_tl_sub;
+static int s_tl_max = 1;                     /* so giay lon nhat trong pha den hien tai (vong dem nguoc) */
 static char s_tl_sig[96];
 
 static void tl_create(void)
@@ -742,10 +757,44 @@ static void tl_create(void)
     lv_obj_set_style_text_letter_space(s_tl_num, -2, 0);
     s_tl_unit = label(s_tl, &ui_font_unit22);
     lv_label_set_text(s_tl_unit, "s");
+    s_tl_dot = box(s_tl);                                         /* xe dung: 1 cham tron mau den (thay hop 3 bong) */
+    lv_obj_set_style_radius(s_tl_dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(s_tl_dot, LV_OPA_COVER, 0);
+    lv_obj_add_flag(s_tl_dot, LV_OBJ_FLAG_HIDDEN);
+    s_tl_ring = lv_arc_create(s_tl);                              /* 03/12 PA1: vong dem nguoc khi xe dung */
+    lv_obj_remove_style(s_tl_ring, NULL, LV_PART_KNOB);
+    lv_obj_remove_flag(s_tl_ring, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_pad_all(s_tl_ring, 0, 0);
+    lv_obj_set_style_bg_opa(s_tl_ring, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_arc_rounded(s_tl_ring, true, LV_PART_INDICATOR);
+    lv_arc_set_rotation(s_tl_ring, 270);
+    lv_arc_set_bg_angles(s_tl_ring, 0, 360);
+    lv_arc_set_range(s_tl_ring, 0, 1000);
+    lv_obj_add_flag(s_tl_ring, LV_OBJ_FLAG_HIDDEN);
+    s_tl_sub = label(s_tl, &ui_font_txt16);
+    lv_label_set_text(s_tl_sub, "giây");
+    lv_obj_add_flag(s_tl_sub, LV_OBJ_FLAG_HIDDEN);
+    static const lv_image_dsc_t *const ai[3] = {&arrow_left, &arrow_straight, &arrow_right};
+    for (int i = 0; i < 3; i++) {                                 /* o xanh bo goc + mui ten toi, giong bong mui ten that */
+        s_tl_abox[i] = box(s_tl);
+        lv_obj_set_style_radius(s_tl_abox[i], 8, 0);
+        lv_obj_set_style_bg_opa(s_tl_abox[i], LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(s_tl_abox[i], lv_color_hex(0x22D36B), 0);
+        lv_obj_set_style_shadow_color(s_tl_abox[i], lv_color_hex(0x22D36B), 0);
+        lv_obj_set_style_shadow_width(s_tl_abox[i], 10, 0);
+        lv_obj_set_style_shadow_opa(s_tl_abox[i], 140, 0);
+        s_tl_arrow[i] = lv_image_create(s_tl_abox[i]);
+        lv_image_set_src(s_tl_arrow[i], ai[i]);
+        lv_image_set_pivot(s_tl_arrow[i], 0, 0);
+        lv_image_set_antialias(s_tl_arrow[i], true);
+        lv_obj_set_style_image_recolor(s_tl_arrow[i], lv_color_hex(0x05240F), 0);
+        lv_obj_set_style_image_recolor_opa(s_tl_arrow[i], LV_OPA_COVER, 0);
+        lv_obj_add_flag(s_tl_abox[i], LV_OBJ_FLAG_HIDDEN);
+    }
     lv_obj_add_flag(s_tl, LV_OBJ_FLAG_HIDDEN);
 }
 
-static bool tl_live(void) { return s_tl_col && lv_tick_elaps(s_tl_tick) < TL_STALE_MS; }
+static bool tl_live(void) { return (s_tl_col || s_tl_arr) && lv_tick_elaps(s_tl_tick) < TL_STALE_MS; }
 
 /* Dat chu so font so (fs: co font 96 / 190) vao (x, y dinh chu, cao chu cap) co gian theo scale sc/256. */
 static void tl_place_num(const lv_font_t *nf, int fs, int x_left, int y_cap_top, int sc, int tw)
@@ -764,28 +813,34 @@ static bool tl_paint(void)
     if (!s_tl) return false;
     lv_area_t a;
     bool live = tl_live();
-    if (!live && s_tl_col) { s_tl_col = 0; s_tl_sec = -1; }
+    if (!live && (s_tl_col || s_tl_arr)) { s_tl_col = 0; s_tl_sec = -1; s_tl_arr = 0; }
     ui_hold_drive(live);                                         /* do den lau: khong ve man cho */
     bool warn = eff_level() >= OBS_CAUTION;                      /* xe truoc gan / qua gan: o canh bao giu cho */
-    if (!live || warn || !ui_xa_slot(&a)) {
+    bool stopped = ui_get_speed() >= 0 && ui_get_speed() < 3;    /* dung den sau xe khac thi xe truoc luon "gan": van hien den */
+    if (!live || (warn && !stopped) || !ui_xa_slot(&a)) {
         if (!lv_obj_has_flag(s_tl, LV_OBJ_FLAG_HIDDEN)) { vis(s_tl, false); s_tl_sig[0] = 0; s_tl_cell = false; vis(s_xc, s_xc_on); }
         return false;
     }
     bool night = ui_is_night();
-    bool big = s_tl_style == 2 && ui_get_speed() >= 0 && ui_get_speed() < 3;
+    /* 03/12: xe dung (< 3 km/h) -> den + so giay + mui ten phong to gan kin man (duoi thanh tren), an toc do va bien */
+    bool full = stopped;
+    bool big = full || (s_tl_style == 2 && ui_get_speed() >= 0 && ui_get_speed() < 3);
     int cellH = a.y2 - a.y1 + 1;
-    if (big) {                                                   /* cot trai: duoi hang km/h + dong ho, toi day o duoi bien */
+    if (full) {
+        a.x1 = 0; a.x2 = 479; a.y1 = 31; a.y2 = 319;              /* phu kin phan duoi thanh tren */
+    } else if (big) {                                            /* cot trai: duoi hang km/h + dong ho, toi day o duoi bien */
         a.x2 = a.x1 - 10;
         a.x1 = 6;
         a.y1 = a.y1 - cellH - 10 + 24;
     }
-    int ci = s_tl_col == 'R' ? 0 : s_tl_col == 'Y' ? 1 : 2;
-    int sec = s_tl_sec;
+    int ci = s_tl_col == 'R' ? 0 : s_tl_col == 'Y' ? 1 : 2;     /* chi co mui ten (khong thay den chinh): kieu xanh, 3 bong tat */
+    bool nolamp = !s_tl_col;
+    int sec = nolamp ? -1 : s_tl_sec;
     bool soon = (ci == 0 && sec >= 0 && sec <= 3);               /* do sap het: nhac chuan bi */
     bool blink = ci == 2 && sec >= 0 && sec <= 3 && (lv_tick_get() / 250) % 2;   /* xanh sap het: so chop 2 Hz */
     char sig[96];
-    snprintf(sig, sizeof sig, "%d,%d,%d,%d|%d%d%d|%c%d|%d", (int)a.x1, (int)a.y1, (int)a.x2, (int)a.y2, night, big, blink,
-             s_tl_col, sec, s_tl_style);
+    snprintf(sig, sizeof sig, "%d,%d,%d,%d|%d%d%d%d|%c%d|%d|%d", (int)a.x1, (int)a.y1, (int)a.x2, (int)a.y2, night, big, full, blink,
+             s_tl_col ? s_tl_col : '-', sec, s_tl_style, s_tl_arr);
     if (!strcmp(sig, s_tl_sig)) return true;
     snprintf(s_tl_sig, sizeof s_tl_sig, "%s", sig);
 
@@ -797,8 +852,8 @@ static bool tl_paint(void)
     lv_color_t fg = lv_color_hex((night ? fgN : fgD)[ci]);
     lv_obj_set_pos(s_tl, a.x1, a.y1);
     lv_obj_set_size(s_tl, w, h);
-    if (big) {                                                   /* de len nen trang: khong vien, cung mau nen */
-        lv_obj_set_style_bg_color(s_tl, lv_color_hex(night ? 0x1E2235 : 0xECEDF1), 0);
+    if (big && !full) {                                          /* de len nen trang: khong vien, cung mau nen */
+        lv_obj_set_style_bg_color(s_tl, lv_color_hex(night ? 0x000000 : 0xECEDF1), 0);
         lv_obj_set_style_border_width(s_tl, 0, 0);
         lv_obj_set_style_shadow_width(s_tl, 0, 0);
     } else {
@@ -809,13 +864,106 @@ static bool tl_paint(void)
         lv_obj_set_style_shadow_color(s_tl, night ? lv_color_black() : lv_color_hex(0x96A0B8), 0);
         lv_obj_set_style_shadow_opa(s_tl, night ? 128 : 140, 0);
     }
+    lv_obj_set_style_radius(s_tl, full ? 0 : 14, 0);
+    if (full) {                                                  /* kin man: nen pha mau den, khong vien / bong */
+        lv_obj_set_style_border_width(s_tl, 0, 0);
+        lv_obj_set_style_shadow_width(s_tl, 0, 0);
+    }
+
+    /* 03/12 xe dung, PA1 "vong dem nguoc": nen trung tinh (den / xam nhat, KHONG pha mau den), vong mau den ngan dan theo so giay,
+     * so giay giua vong; ben phai cot mui ten xanh (khong mui ten: ten den). Khong tron nen mau voi den. */
+    vis(s_tl_dot, false);
+    vis(s_tl_house, !full);
+    vis(s_tl_ring, full);
+    vis(s_tl_sub, full && sec >= 0 && !blink);
+    if (full) {
+        lv_obj_set_style_bg_color(s_tl, lv_color_hex(night ? 0x000000 : 0xECEDF1), 0);
+        uint32_t dim = night ? 0x22232B : 0xD6D8DE;
+        int ro = h / 2 - 22, rw = 18, cx = 150, cy = h / 2;      /* ban kinh ngoai vong */
+        lv_obj_set_size(s_tl_ring, 2 * ro, 2 * ro);
+        lv_obj_set_pos(s_tl_ring, cx - ro, cy - ro);
+        lv_obj_set_style_arc_width(s_tl_ring, rw, LV_PART_MAIN);
+        lv_obj_set_style_arc_width(s_tl_ring, rw, LV_PART_INDICATOR);
+        lv_obj_set_style_arc_color(s_tl_ring, lv_color_hex(dim), LV_PART_MAIN);
+        lv_obj_set_style_arc_color(s_tl_ring, lv_color_hex(nolamp ? dim : lit[ci]), LV_PART_INDICATOR);
+        int fr = sec < 0 ? 1000 : (sec >= s_tl_max ? 1000 : sec * 1000 / (s_tl_max > 0 ? s_tl_max : 1));
+        if (sec >= 0 && fr < 30) fr = 30;
+        lv_arc_set_value(s_tl_ring, nolamp ? 0 : fr);
+        int na = !!(s_tl_arr & TL_ARR_L) + !!(s_tl_arr & TL_ARR_U) + !!(s_tl_arr & TL_ARR_R);
+        int rx0 = cx + ro + 8, rw0 = w - rx0 - 10;
+        if (na) {                                                /* cot mui ten: o xanh toi + mui ten xanh */
+            int gap = 10, as = (h - 40 - (na - 1) * gap) / na;
+            if (as > 86) as = 86;
+            if (as > rw0 - 20) as = rw0 - 20;
+            int ay = (h - (na * as + (na - 1) * gap)) / 2, k = 0;
+            for (int i = 0; i < 3; i++) {
+                bool on = s_tl_arr & (1 << i);
+                vis(s_tl_abox[i], on);
+                if (!on) continue;
+                lv_obj_set_size(s_tl_abox[i], as, as);
+                lv_obj_set_pos(s_tl_abox[i], rx0 + (rw0 - as) / 2, ay + k * (as + gap));
+                lv_obj_set_style_radius(s_tl_abox[i], 20, 0);
+                lv_obj_set_style_bg_color(s_tl_abox[i], lv_color_hex(night ? 0x0E2A18 : 0xD5F5E2), 0);
+                lv_obj_set_style_shadow_width(s_tl_abox[i], 0, 0);
+                lv_obj_set_style_image_recolor(s_tl_arrow[i], lv_color_hex(night ? 0x22D36B : 0x15803D), 0);
+                lv_image_set_scale(s_tl_arrow[i], (uint32_t)((as - 16) * 256 / 64));
+                lv_obj_set_pos(s_tl_arrow[i], 8, 8);
+                k++;
+            }
+        } else {
+            for (int i = 0; i < 3; i++) vis(s_tl_abox[i], false);
+        }
+        static const char *const nm2[3] = {"ĐÈN ĐỎ", "ĐÈN VÀNG", "ĐÈN XANH"};
+        vis(s_tl_lab, !na && !nolamp);
+        lv_obj_set_style_text_font(s_tl_lab, &ui_font_txt26, 0);
+        set_txt(s_tl_lab, soon ? "CHUẨN BỊ" : nm2[ci]);
+        lv_obj_set_style_text_color(s_tl_lab, fg, 0);
+        lv_obj_set_style_text_align(s_tl_lab, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_width(s_tl_lab, rw0);
+        lv_obj_set_pos(s_tl_lab, rx0, cy - (int)ui_font_txt26.line_height / 2);
+        vis(s_tl_num, sec >= 0 && !blink);
+        vis(s_tl_unit, false);
+        if (sec >= 0) {                                          /* so giay giua vong + chu "giay" ben duoi */
+            char num[12];
+            snprintf(num, sizeof num, "%d", sec > 999 ? 999 : sec);
+            const lv_font_t *nf = &ui_font_d190;
+            int fs = 190, capF = fs * 727 / 1000;
+            int tw = lv_text_get_width(num, strlen(num), nf, -2);
+            int inner = 2 * (ro - rw) - 36;
+            int sc = 256;
+            if (capF * sc / 256 > inner * 52 / 100) sc = inner * 52 / 100 * 256 / capF;
+            if (tw * sc / 256 > inner) sc = inner * 256 / (tw ? tw : 1);
+            int capS = capF * sc / 256, numW = tw * sc / 256;
+            int top = cy - capS / 2 - 8;
+            lv_obj_set_style_text_font(s_tl_num, nf, 0);
+            set_txt(s_tl_num, num);
+            lv_obj_set_style_text_color(s_tl_num, fg, 0);
+            tl_place_num(nf, fs, cx - numW / 2, top, sc, tw);
+            lv_obj_set_style_text_color(s_tl_sub, lv_color_hex(night ? 0x8A8FA3 : 0x6B7085), 0);
+            lv_obj_set_style_text_align(s_tl_sub, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_set_width(s_tl_sub, 120);
+            lv_obj_set_pos(s_tl_sub, cx - 60, top + capS + 10);
+        }
+        vis(s_tl, true);
+        s_tl_cell = false;
+        vis(s_xc, false);
+        lv_obj_move_foreground(s_tl);
+        if (!lv_obj_has_flag(s_crit, LV_OBJ_FLAG_HIDDEN)) lv_obj_move_foreground(s_crit);
+        return true;
+    }
+    for (int i = 0; i < 3; i++) {                                /* o mui ten kieu thuong: nen xanh, mui ten toi */
+        lv_obj_set_style_bg_color(s_tl_abox[i], lv_color_hex(0x22D36B), 0);
+        lv_obj_set_style_shadow_width(s_tl_abox[i], 10, 0);
+        lv_obj_set_style_image_recolor(s_tl_arrow[i], lv_color_hex(0x05240F), 0);
+    }
+    vis(s_tl_lab, true);
 
     /* hop den doc 3 bong ben trai */
     int gap = big ? 8 : 4, pad = big ? 7 : 5;
     int dl = (h - 2 * (big ? 14 : 10) - 2 * pad - 2 * gap) / 3;
-    if (dl > (big ? 46 : 28)) dl = big ? 46 : 28;
+    if (dl > (full ? 68 : big ? 46 : 28)) dl = full ? 68 : big ? 46 : 28;
     int hw = dl + 2 * pad, hh = 3 * dl + 2 * gap + 2 * pad;
-    int hx = big ? 8 : 10;
+    int hx = full ? 24 : big ? 8 : 10;
     lv_obj_set_size(s_tl_house, hw, hh);
     lv_obj_set_pos(s_tl_house, hx, (h - hh) / 2 - 2);
     lv_obj_set_style_radius(s_tl_house, hw / 2 < 14 ? hw / 2 : 14, 0);
@@ -823,17 +971,41 @@ static bool tl_paint(void)
         lv_obj_t *l = s_tl_lamp[i];
         lv_obj_set_size(l, dl, dl);
         lv_obj_set_pos(l, pad - 1, pad - 1 + i * (dl + gap));
-        lv_obj_set_style_bg_color(l, lv_color_hex(i == ci ? lit[i] : off[i]), 0);
+        bool on = i == ci && !nolamp;
+        lv_obj_set_style_bg_color(l, lv_color_hex(on ? lit[i] : off[i]), 0);
         lv_obj_set_style_shadow_color(l, lv_color_hex(lit[i]), 0);
-        lv_obj_set_style_shadow_width(l, i == ci ? dl / 2 + 4 : 0, 0);
-        lv_obj_set_style_shadow_opa(l, i == ci ? 200 : 0, 0);
+        lv_obj_set_style_shadow_width(l, on ? dl / 2 + 4 : 0, 0);
+        lv_obj_set_style_shadow_opa(l, on ? 200 : 0, 0);
+    }
+
+    /* cot mui ten xanh (T2) sat mep phai: tu tren xuong trai, thang, phai (chi cac huong dang sang) */
+    int na = !!(s_tl_arr & TL_ARR_L) + !!(s_tl_arr & TL_ARR_U) + !!(s_tl_arr & TL_ARR_R);
+    int as = 0;
+    if (na) {
+        as = (h - 14 - (na - 1) * 5) / na;
+        if (as > (full ? 82 : big ? 56 : 40)) as = full ? 82 : big ? 56 : 40;
+        int ay = (h - (na * as + (na - 1) * 5)) / 2, k = 0;
+        for (int i = 0; i < 3; i++) {
+            bool on = s_tl_arr & (1 << i);
+            vis(s_tl_abox[i], on);
+            if (!on) continue;
+            lv_obj_set_size(s_tl_abox[i], as, as);
+            lv_obj_set_pos(s_tl_abox[i], w - (full ? 26 : 9) - as, ay + k * (as + 5));
+            lv_obj_set_style_radius(s_tl_abox[i], full ? 14 : 8, 0);
+            int is = as - 6;
+            lv_image_set_scale(s_tl_arrow[i], (uint32_t)(is * 256 / 64));
+            lv_obj_set_pos(s_tl_arrow[i], 3, 3);
+            k++;
+        }
+    } else {
+        for (int i = 0; i < 3; i++) vis(s_tl_abox[i], false);
     }
 
     /* phan chu + so ben phai hop den */
     static const char *const nm[3] = {"ĐÈN ĐỎ", "ĐÈN VÀNG", "ĐÈN XANH"};
-    const char *lab = soon ? "CHUẨN BỊ" : nm[ci];
-    int rx = hx + hw + (big ? 14 : 8), rw = w - rx - (big ? 8 : 8);
-    const lv_font_t *lf = big ? &ui_font_txt20 : (sec >= 0 ? &ui_font_txt14 : &ui_font_txt16);
+    const char *lab = nolamp ? "MŨI TÊN" : soon ? "CHUẨN BỊ" : nm[ci];
+    int rx = hx + hw + (big ? 14 : 8), rw = w - rx - (big ? 8 : 8) - (na ? as + (full ? 20 : 6) : 0);
+    const lv_font_t *lf = full ? &ui_font_txt26 : big ? &ui_font_txt20 : (sec >= 0 ? &ui_font_txt14 : &ui_font_txt16);
     lv_obj_set_style_text_font(s_tl_lab, lf, 0);
     set_txt(s_tl_lab, lab);
     lv_obj_set_style_text_color(s_tl_lab, sec >= 0 ? (night ? lv_color_white() : lv_color_hex(0x14112B)) : fg, 0);
@@ -842,7 +1014,7 @@ static bool tl_paint(void)
     vis(s_tl_num, sec >= 0 && !blink);
     vis(s_tl_unit, sec >= 0 && !blink);
     if (sec < 0) {                                               /* khong co so: nhan to giua */
-        if (!big) lv_obj_set_style_text_font(s_tl_lab, &ui_font_txt20, 0);
+        if (!big) lv_obj_set_style_text_font(s_tl_lab, nolamp ? &ui_font_txt16 : &ui_font_txt20, 0);
         lv_obj_set_pos(s_tl_lab, rx, h / 2 - (int)lv_obj_get_style_text_font(s_tl_lab, 0)->line_height / 2);
     } else {
         char num[12];
@@ -870,20 +1042,42 @@ static bool tl_paint(void)
     }
     vis(s_tl, true);
     s_tl_cell = !big;
-    vis(s_xc, big && s_xc_on);
+    vis(s_xc, big && !full && s_xc_on);
     lv_obj_move_foreground(s_tl);
     if (!lv_obj_has_flag(s_crit, LV_OBJ_FLAG_HIDDEN)) lv_obj_move_foreground(s_crit);
     return true;
 }
 
-void obstacle_ui_tlight(char col, int sec)
+static uint32_t s_t2_tick;
+static bool s_t2_seen;
+
+static void tl_set(char col, int sec, const char *arrows)
 {
     tl_create();
     if (col != 'R' && col != 'Y' && col != 'G') col = 0;
+    int m = 0;
+    for (const char *p = arrows; p && *p; p++)
+        m |= *p == 'L' ? TL_ARR_L : *p == 'U' ? TL_ARR_U : *p == 'R' ? TL_ARR_R : 0;
+    if (col != s_tl_col || (col && sec > s_tl_max)) s_tl_max = col && sec > 0 ? sec : 1;   /* pha moi: lay so dau lam goc vong */
     s_tl_col = col;
     s_tl_sec = col ? sec : -1;
+    s_tl_arr = m;
     s_tl_tick = lv_tick_get();
     tl_paint();
+}
+
+/* 03/12: app LANE gui T1 roi T2 moi luot (de HUD cu van chay) -> da co T2 trong 3 s thi bo qua T1, tranh T1 de mat mui ten / doi mau */
+void obstacle_ui_tlight2(char col, int sec, const char *arrows)
+{
+    s_t2_seen = true;
+    s_t2_tick = lv_tick_get();
+    tl_set(col, sec, arrows);
+}
+
+void obstacle_ui_tlight(char col, int sec)
+{
+    if (s_t2_seen && lv_tick_elaps(s_t2_tick) < TL_STALE_MS) return;
+    tl_set(col, sec, NULL);
 }
 
 void obstacle_ui_tlight_style(int style) { s_tl_style = style == 2 ? 2 : 1; s_tl_sig[0] = 0; }
