@@ -48,3 +48,6 @@ Verify encrypted persisted profile by readback; do not report success for supers
 
 ## Dual Detection diagnostic trial
 Coarse RGB/HSV-color connected components propose a secondary YOLO crop when no strong detector candidate, every other eligible scan; blob alone cannot emit a lamp. Daylight filter exception requires strong YOLO confidence, dominant color, and luminance. DENQ logs raw/fused/blob/NMS/small/colorReject/OCR/lit counts. No camera or Openpilot changes. Not yet replayed or benchmarked on device; measure additional inference cost and false positives.
+
+## 70MAI LOW LATENCY ENGINE (Claude, nhánh claude/70mai-low-latency, chưa tích hợp)
+Engine riêng `Mai70Cam` cho 70mai: FFmpeg chỉ demux RTSP UDP /livestream/12 → MediaCodec phần cứng low-latency → ImageReader khung mới nhất; FFmpeg cũ (MirrorCam) làm dự phòng tự động. Một phiên NetworkCallback, chỉ mở lại khi mất gói/khung thật, log MAI70 (mở luồng, khung đầu, giải mã, onFrame, nối lại, PTS drift). Nhớ cam đã từng lên hình → không bắt chọn lại. Sinjet, TLight, AI, Overlay, Openpilot, T1/T2 không đổi. Phân tích APK hãng + rủi ro + tích hợp: docs/70MAI_LOW_LATENCY.md. Chưa test xe.
