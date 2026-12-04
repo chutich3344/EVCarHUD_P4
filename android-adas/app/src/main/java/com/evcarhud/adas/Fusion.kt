@@ -514,6 +514,7 @@ class Fcw(private val legacy: Boolean) {
     private var vrelF = Float.NaN; private var vrelT = 0L
     private var leadXfast = Float.NaN; private var leadXslow = Float.NaN
     private var l3Since = 0L; private var l3Hold = 0L; private var l2n = 0
+    private var legalSince = 0L; private var legalLast = 0L
     var ttc: Float? = null; private set
 
     /**
@@ -538,6 +539,7 @@ class Fcw(private val legacy: Boolean) {
             val t3 = when (sens) { 0 -> 1.8f; 2 -> 1.2f; else -> 1.5f }
             if (v > 15 && tt != null && tt < t2 && vrel < -2f) level = 2
             if (v > 15 && tt != null && tt < t3 && vrel < -3f && leadM < 2f * Op.safeDist(v)) level = 3
+            val legalOnly = level == 1          // chi thieu khoang cach toi thieu (Op.safeDist: TT38/1 giay), chua co nguy co TTC
             if (!legacy) {
                 // tac duong / bo cham (< 25 km/h): khoang cach ngan la binh thuong -> khong vang lien tuc;
                 // chi bao khi that su sat (< 4 m) hoac dang lao toi nhanh
@@ -547,6 +549,13 @@ class Fcw(private val legacy: Boolean) {
                 // 04/12 (video 06:44 sang): xe truoc CHI tu YOLO (openpilot khong xac nhan) -> cu ly lay tu chan hop, sai lon khi
                 // doc/giao lo/pitch lech (xe may 20 m doc thanh 8 m -> PHANH gia). Chi canh bao vang, khong do/PHANH.
                 if (yOnly && level >= 2) level = 1
+                // 04/12 (Kevin chon A): nhac giu khoang cach theo luat tach khoi canh bao va cham -> chi vang khi thieu lien tuc 3 s
+                //   (mat xe truoc < 1 s khong tinh lai). Vang do TTC / chen ngang / ha muc tu do van hien ngay. Muc 1 khong keu (Beeper).
+                if (legalOnly && level == 1 && !cutIn) {
+                    if (legalSince == 0L || wall - legalLast > 1000) legalSince = wall
+                    legalLast = wall
+                    if (wall - legalSince < 3000) level = 0
+                }
             }
             if (level >= 2 && !visReliable) level = minOf(level, 1)
             if (level >= 3 && closingMeas < 0.5f) level = 2
@@ -555,7 +564,7 @@ class Fcw(private val legacy: Boolean) {
         if (level >= 3 && wall - l3Since < 400) level = 2
         if (level >= 3) l3Hold = wall + 2000 else if (wall < l3Hold && leadM != null) level = 3
         if (level == 2) { l2n++; if (l2n < 2) level = 1 } else if (level < 2) l2n = 0
-        if (settle) { level = 0; tt = null; vrelF = Float.NaN; l3Since = 0L; l3Hold = 0L; l2n = 0 }
+        if (settle) { level = 0; tt = null; vrelF = Float.NaN; l3Since = 0L; l3Hold = 0L; l2n = 0; legalSince = 0L }
         ttc = tt
         return level
     }

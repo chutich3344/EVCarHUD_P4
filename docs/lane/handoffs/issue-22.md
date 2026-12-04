@@ -59,3 +59,9 @@ Sửa: `Fcw.level(..., yOnly)` — xe trước chỉ từ YOLO (openpilot không
 Tổng nhảy xe trước 218 → 88. Cột "cũ" 06:43 thấp vì V156 chỉ dùng openpilot (bỏ sót xe máy). Đo bằng harness offline trên video (cùng mô hình/khung hình), chưa phải thử thực địa.
 Rủi ro: chuyển sang cự ly YOLO trên cùng xe chậm ~1,2 s (vẫn đổi ngay nếu là vết khác chen vào); giữ 1 s khi openpilot mất xe xa có thể hiện cự ly cũ thêm 0,4 s.
 Rollback: revert commit này (chỉ Fusion.kt + tài liệu).
+
+## Cập nhật 04/12 (3) — nhắc giữ khoảng cách theo luật (Kevin chọn phương án A)
+- Mức 1 (vàng) vốn là "gần hơn khoảng cách tối thiểu" `Op.safeDist` (TT38/2024: 55/70/100 m trên 60 km/h; dưới 60 km/h 1 giây, tối thiểu 8 m), không kêu; HUD P4 đã có sẵn bảng TT38 và nhãn "TỐI THIỂU N m" khi nhận mức 1 trong gói A1 → không cần sửa firmware/giao thức.
+- `Fcw.level()` (chế độ mới): vàng chỉ vì thiếu khoảng cách phải kéo dài liên tục 3 s (mất xe < 1 s không tính lại); vàng do TTC, chen ngang, hạ mức từ đỏ vẫn hiện ngay. Đỏ/PHANH không đổi.
+- 9 video: vàng 154→16 (v0 5→0, v3 23→2, n0 23→3, d1 13→0), đỏ/PHANH giữ nguyên (PHANH thật 03/12 06:56:22 còn). Video `gia-lap-khoang-cach-luat-A.mp4`: 06:47 46–51 km/h xe trước 9–13 m → vàng sau 3 s.
+- Chưa có: hệ số mưa/sương mù (chưa có tín hiệu gạt mưa); 55–59 km/h firmware P4 tự hiện "TỐI THIỂU 35 m" trong khi app dùng 1 giây (~16 m) — lệch nhãn nhỏ, sửa ở luồng firmware nếu cần.
