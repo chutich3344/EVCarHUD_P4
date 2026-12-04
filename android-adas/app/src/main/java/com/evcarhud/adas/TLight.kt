@@ -150,7 +150,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             if (ob != null && ob >= 10) { cds += L(b, k[4], col, Cd(ob, b)); continue }
             if (ar == null && own != null && own.v in 0..9) { cds += L(b, k[4], col, own); continue }
             val sh = try { shape(b,col) } catch (_: Throwable) { null }
-            val turn = sh?.takeIf { (it.first=='L' || it.first=='R') && it.second>=0.55f && it.third>=0.03f }?.first
+            val turn = sh?.takeIf { (it.first=='L' || it.first=='R') && it.second>=0.65f && it.third>=0.08f }?.first
             lamps += L(b, k[4], col, if(night) null else countdown(b,col,false), ar ?: turn?.let { it to col })
         }
         val all = lamps + cds
@@ -695,7 +695,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             return if(i>=0.25f) i+0.5f else if(dx<=0.32f && dy<=0.32f) 0.3f else 0f
         }
         private fun associate(ls: List<Lamp>, now: Long): Map<Lamp,Node> {
-            nodes.removeAll { now-it.at>1500L }
+            nodes.removeAll { now-it.at>3000L }
             val out=HashMap<Lamp,Node>(); val used=HashSet<Int>()
             for(l in ls.sortedByDescending { it.conf }) {
                 val n=nodes.filter { it.id !in used && it.arrow==l.arrow && assoc(it.box,l)>0f }
@@ -731,7 +731,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
                 mainId=null; mainBox=null; col=null; cand=null; candN=0; pendingId=null; resetCount()
             }
             val candidate = if(mainId!=null) {
-                r.lamps.filter { it.arrow==null && ids[it]?.id==mainId && it.conf>=0.30f }
+                r.lamps.filter { it.arrow==null && ids[it]?.id==mainId && it.conf>=0.25f }
                     .maxByOrNull { it.conf }
             } else {
                 r.lamps.filter { it.arrow==null && it.col==r.col && it.conf>=0.35f && ids[it]!=null }
@@ -741,11 +741,11 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             if(candidate==null) {
                 cand=null; candN=0; pendingId=null; want=null; resetCount()
                 // Never keep a stale green through an occlusion.
-                if(now-seenAt>minOf(holdMs, if(col=='G') 600L else 1200L)) col=null
+                if(now-seenAt>minOf(holdMs, if(col=='G') 700L else 2200L)) col=null
                 return
             }
             val id=ids[candidate]?.id ?: return
-            if(pendingId!=id || now-lastObservation>1200L) { cand=null; candN=0 }
+            if(pendingId!=id || now-lastObservation>1800L) { cand=null; candN=0 }
             pendingId=id; lastObservation=now
             val w = candidate.col
             want = w

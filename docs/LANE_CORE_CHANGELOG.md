@@ -42,3 +42,6 @@ Selective port from Claude ede5278: shape templates, bloom handling, night OCR d
 
 ## Hybrid Tracking trial after V163
 Geometry-first multi-ID association inspired by ByteTrack (not full ByteTrack/Kalman). Lower detector threshold for association, new IDs require >=0.35; main signal confirmation remains 2/3 independent scans on same ID. Clear contradictory color while confirming; short missing detection hold. RGB halo supplement for high confidence night detections. Track counts/IDs in DENQ. No ROI-only tracking or new model, no replay parity or field validation; Wi-Fi, decoder, T1/T2 unchanged.
+
+## V164 follow-up camera and traffic stabilization trial
+Verify encrypted persisted profile by readback; do not report success for superseded pending profile. Explicit same-source selection distinguishes recent frame from requested-open state, allows restart after 30s without fresh frames. 70mai only renew network request on lost and keep registration on healthy network with prior frames; trial shorter FFmpeg probe in low profile with compat fallback. Traffic track retention 3s, matched low confidence 0.25, red/yellow hold capped at 2.2s, green 0.7s; stricter L/R arrow shape. Neutral fullscreen traffic labels. No ROI-only tracking yet, no MediaCodec, no absolute delay measurement; no Openpilot or P4 changes. Requires real replay and device tests.

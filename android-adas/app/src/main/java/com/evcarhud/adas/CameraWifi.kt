@@ -24,6 +24,9 @@ object CameraWifi {
     @Synchronized fun select(kind:String,ssid:String,password:String) { pending[kind]=Profile(ssid,password) }
     @Synchronized fun get(ctx:Context,kind:String):Profile? {
         pending[kind]?.let { return it }
+        return stored(ctx,kind)
+    }
+    private fun stored(ctx:Context,kind:String):Profile? {
         return try {
             val s=prefs(ctx).getString(kind+"_ssid",null) ?: return null
             val b=Base64.decode(prefs(ctx).getString(kind+"_secret",null) ?: return null,Base64.NO_WRAP)
@@ -33,13 +36,15 @@ object CameraWifi {
         } catch(_:Exception){null}
     }
     @Synchronized fun verified(ctx:Context,kind:String,profile:Profile):Boolean {
-        if(pending[kind]!=profile) return true
+        if(pending[kind]!=null && pending[kind]!=profile) return false
+        if(pending[kind]==null && stored(ctx,kind)==profile) return true
         return try {
             val c=Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE,key())
             val b=c.iv+c.doFinal(profile.password.toByteArray(Charsets.UTF_8))
             val ok=prefs(ctx).edit().putString(kind+"_ssid",profile.ssid).putString(kind+"_secret",Base64.encodeToString(b,Base64.NO_WRAP)).commit()
-            if(ok) pending.remove(kind)
-            ok
+            val verified=ok && stored(ctx,kind)==profile
+            if(verified) pending.remove(kind)
+            verified
         } catch(_:Exception){false}
     }
     @Synchronized fun forget(ctx:Context,kind:String){pending.remove(kind);prefs(ctx).edit().remove(kind+"_ssid").remove(kind+"_secret").apply()}

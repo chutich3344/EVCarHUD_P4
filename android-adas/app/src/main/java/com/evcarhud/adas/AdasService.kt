@@ -362,7 +362,13 @@ class AdasService : Service() {
 
     private var pendingCam: Runnable? = null
     fun ensureSavedCam() {
-        if(pendingCam!=null || cam?.isOpen==true) { clog?.line("CAM161 reuse ${prefs.camSrc}"); return }
+        if(pendingCam!=null) return
+        val now=SystemClock.elapsedRealtime()
+        if(cam?.isOpen==true) {
+            if(lastFrameAt>0L && now-lastFrameAt<2000L) { clog?.line("CAM165 live reuse ${prefs.camSrc}"); return }
+            if(now-camOpenAt<30000L) { clog?.line("CAM165 connecting ${prefs.camSrc}"); return }
+            if(prefs.camSrc!="phone") { restartCam(); return }
+        }
         if(cam==null) { makeCam(); rebuildGeom() }
         applyRate()
     }

@@ -328,7 +328,7 @@ class Overlay(ctx: Context) : View(ctx) {
                 cv.drawCircle(x+0.20f*h,y+(0.20f+i*0.30f)*h,0.105f*h,fill)
             }
             val num=sn?.tlSec?.takeIf { col!=null }?.let { "%02d".format(it) }
-            val status=when(col){'R'->"DỪNG";'Y'->"CHẬM";'G'->"ĐÈN XANH";else->""}
+            val status=when(col){'R'->"ĐÈN ĐỎ";'Y'->"ĐÈN VÀNG";'G'->"ĐÈN XANH";else->""}
             label(num ?: status,x+(if(arrows.isEmpty())1.12f else 0.81f)*h,y+0.70f*h,if(num!=null)0.56f*h else if(arrows.isEmpty())0.26f*h else 0.19f*h,cc)
             if(arrows.isNotEmpty()){
                 val ax=x+1.55f*h

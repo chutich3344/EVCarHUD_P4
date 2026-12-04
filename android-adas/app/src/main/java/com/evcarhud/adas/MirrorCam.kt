@@ -206,7 +206,7 @@ class MirrorCam(
                 override fun onLost(n: Network) {
                     if (netCb !== this) return
                     synchronized(netLock) {
-                        if (camNet == n) { camNet = null; registered70 = false; log("Camera network lost") }
+                        if (camNet == n) { camNet = null; registered70 = false; log("Camera network lost"); if(is70) { netCb=null; try { cm.unregisterNetworkCallback(this) } catch (_: Exception) {} } }
                         netLock.notifyAll()
                     }
                 }
@@ -435,8 +435,8 @@ class MirrorCam(
                     setOption("fflags", "nobuffer")       // khong don khung -> khong tre dan (realtime)
                     setOption("flags", "low_delay")
                     // Load NHANH (ca 2 cam): khong cho phan tich lau truoc khi ra khung dau (mac dinh ~5s -> ~10s load).
-                    setOption("probesize", "500000")      // ~500KB (mac dinh 5MB)
-                    setOption("analyzeduration", "500000") // toi da 0.5s (mac dinh ~5s)
+                    setOption("probesize", if(low70) "131072" else "500000")      // ~500KB (mac dinh 5MB)
+                    setOption("analyzeduration", if(low70) "150000" else "500000") // toi da 0.5s (mac dinh ~5s)
                     // Cau hinh streaming ON DINH cho CA 2 cam (nhu ban cam guong chay muot truoc day). KHONG
                     // ep giam tre ganh (max_delay=0/reorder=0/rtbufsize nho): no lam luong UDP RUNG/RƠT ca 2 cam.
                     // Cam guong tre ~2s thi chap nhan (user: "tre thi khac phuc sau", uu tien on dinh).
@@ -523,7 +523,7 @@ class MirrorCam(
                 retry++
                 // 70mai: lan mo vua roi KHONG ra khung nao = phien co the chet han -> register lai lan sau (chap nhan
                 // 1 "ting" de hoi phuc). Co ra khung (chi giat/treo) -> GIU registered70 -> noi lai KHONG register (im).
-                if (is70) { failed70++; registered70 = false }
+                if (is70) { failed70++; if(!gotFrame || camNet!=net) registered70 = false }
                 // Luong vua roi DA tung ra khung (chi giat/treo) -> noi lai NHANH cho muot, nhat la 70mai
                 // (da nho goodPath nen mo thang luong cu). Chua bao gio ra khung -> giai do dan tranh dap cam.
                 val quick = gotFrame
