@@ -24,7 +24,8 @@ int obstacle_ui_level(void);                        /* muc dang hien (OBS_*) */
 #include "xadas.h"
 void obstacle_ui_xadas(const xadas_frame_t *f);
 /* App EVCarHUD Lan (phone_adas.c): khung da doi sang xADAS + lan lan ('-','L','R') + thay 2 vach + PHANH (muc 3). */
-void obstacle_ui_phone(const xadas_frame_t *f, char ldw, bool lanes, bool crit);
+/* keep (04/12, A1 ly do 1): chi thieu khoang cach theo luat -> o mau cam "GIU KHOANG CACH / TOI THIEU N m", khong tit */
+void obstacle_ui_phone(const xadas_frame_t *f, char ldw, bool lanes, bool crit, bool keep);
 /* Camera USB cam/rut (usb_cam.c): dang cam thi camera uu tien, xADAS bi bo qua (an chip + o xADAS, khong tit theo xADAS) */
 void obstacle_ui_cam(bool on);
 /* 23/11: den giao thong tu app LANE (goi "T1|mau|giay", phone_adas.c). col 'R' / 'Y' / 'G', 0 = het; sec < 0 = khong doc duoc so.

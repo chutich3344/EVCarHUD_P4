@@ -48,11 +48,11 @@ static uint32_t s_xa_tick, s_xa_lost_tick;
 /* O xADAS bo cuc 2 cot (chot 16/11): nam duoi the bien, chi so met to (chip tren cung da doi mau nen bo chu "xADAS");
  * gan / qua gan them dong "TOI THIEU N m"; mat tin hieu: "--". */
 static lv_obj_t *s_xc, *s_xc_lab, *s_xc_num, *s_xc_unit;
-static char s_xc_sig[96];                    /* lan ve truoc: khong doi thi khong ve lai */
+static char s_xc_sig[160];                    /* lan ve truoc: khong doi thi khong ve lai */
 static bool s_xc_on;
 /* 17/11: app EVCarHUD Lan (dien thoai, mo hinh openpilot) di chung duong xADAS (phone_adas.c): chip "LAN" thay chu xADAS,
  * vach do chop o mep man khi lan lan, PHANH toan man khi app bao muc 3 (TTC < 1,5 s). */
-static bool s_ph, s_ph_next, s_ph_lanes, s_ph_crit_next;
+static bool s_ph, s_ph_next, s_ph_lanes, s_ph_crit_next, s_ph_keep;
 static char s_ph_ldw = '-';
 static uint32_t s_ph_ldw_tick;
 static lv_obj_t *s_ldw_l, *s_ldw_r;
@@ -219,7 +219,7 @@ static bool xa_card_paint(void)
     bool night = ui_is_night();
     bool cam = s_level > s_xa_level && s_level < OBS_CRITICAL;   /* camera thay vat can gan hon: hien so cua camera */
     int kind;                                                    /* 0 an toan, 1 gan, 2 qua gan, 3 khong co so */
-    char num[12], lab[40];
+    char num[12], lab[64];
     const char *unit = "m";
     lab[0] = 0;
     if (s_cam) {                                                 /* 16/11: camera USB thay xADAS, cung khung */
@@ -253,17 +253,22 @@ static bool xa_card_paint(void)
         snprintf(num, sizeof num, "%u", (unsigned)(s_xf.dist % 10000));
         unit = s_xf.imperial ? "ft" : "m";
         if (kind && s_xf.min != XA_NONE16) snprintf(lab, sizeof lab, "TỐI THIỂU %u %s", (unsigned)s_xf.min, unit);
+        if (kind == 1 && s_ph && s_ph_keep) {                   /* 04/12 A1 ly do 1: chi nhac giu khoang cach theo luat, o cam */
+            kind = 4;
+            if (s_xf.min != XA_NONE16) snprintf(lab, sizeof lab, "GIỮ KHOẢNG CÁCH\nTỐI THIỂU %u %s", (unsigned)s_xf.min, unit);
+            else snprintf(lab, sizeof lab, "GIỮ KHOẢNG CÁCH");
+        }
     }
     bool dim = kind == 2 && s_dim;
-    char sig[96];
+    char sig[160];
     snprintf(sig, sizeof sig, "%d,%d,%d,%d|%d%d%d|%s|%s|%s", (int)a.x1, (int)a.y1, (int)a.x2, (int)a.y2, kind, night, dim, num, unit, lab);
     s_xc_on = true;
     if (!strcmp(sig, s_xc_sig) && (!lv_obj_has_flag(s_xc, LV_OBJ_FLAG_HIDDEN) || tl_shown())) return true;
     snprintf(s_xc_sig, sizeof s_xc_sig, "%s", sig);
 
-    static const uint32_t bgN[4] = {0x1C1D24, 0x3A300A, 0x4A0F16, 0x1C1D24}, bgD[4] = {0xF4F5F8, 0xFFF4C2, 0xFFE0E4, 0xF4F5F8};
-    static const uint32_t bdN[4] = {0x343A58, 0xFFD400, 0xFF4D4F, 0x4A5068}, bdD[4] = {0xDADDE5, 0xB45309, 0xBE123C, 0xC4C8D2};
-    static const uint32_t nmN[4] = {0x34D399, 0xFFD400, 0xFF6B6B, 0x6B7280}, nmD[4] = {0x047857, 0xB45309, 0xBE123C, 0x9CA3AF};
+    static const uint32_t bgN[5] = {0x1C1D24, 0x3A300A, 0x4A0F16, 0x1C1D24, 0x3A1F08}, bgD[5] = {0xF4F5F8, 0xFFF4C2, 0xFFE0E4, 0xF4F5F8, 0xFFE6CC};
+    static const uint32_t bdN[5] = {0x343A58, 0xFFD400, 0xFF4D4F, 0x4A5068, 0xFF9F0A}, bdD[5] = {0xDADDE5, 0xB45309, 0xBE123C, 0xC4C8D2, 0xC2410C};
+    static const uint32_t nmN[5] = {0x34D399, 0xFFD400, 0xFF6B6B, 0x6B7280, 0xFF9F0A}, nmD[5] = {0x047857, 0xB45309, 0xBE123C, 0x9CA3AF, 0xC2410C};
     int w = a.x2 - a.x1 + 1, h = a.y2 - a.y1 + 1;
     lv_obj_set_pos(s_xc, a.x1, a.y1);
     lv_obj_set_size(s_xc, w, h);
@@ -285,10 +290,11 @@ static bool xa_card_paint(void)
     int sc = px * 256 / 96;
     int room = w - 20 - uw - gap;
     if (tw * sc / 256 > room) sc = room * 256 / (tw ? tw : 1);
-    int labH0 = lab[0] ? (int)lf->line_height + 2 : 0, hroom = h - 18 - labH0;   /* the thap: chu so khong tran khoi o */
+    int nl = strchr(lab, '\n') ? 2 : 1;
+    int labH0 = lab[0] ? nl * (int)lf->line_height + 2 : 0, hroom = h - 18 - labH0;   /* the thap: chu so khong tran khoi o */
     if ((96 * 727 / 1000) * sc / 256 > hroom) sc = hroom * 256 / (96 * 727 / 1000);
     int capS = (96 * 727 / 1000) * sc / 256, numW = tw * sc / 256;
-    int labH = lab[0] ? (int)lf->line_height + 2 : 0;
+    int labH = labH0;
     int top = h / 2 - (labH + capS) / 2;
     int gx0 = w / 2 - (numW + gap + uw) / 2;
 
@@ -693,9 +699,10 @@ void obstacle_ui_xadas(const xadas_frame_t *f)
     paint();
 }
 
-void obstacle_ui_phone(const xadas_frame_t *f, char ldw, bool lanes, bool crit)
+void obstacle_ui_phone(const xadas_frame_t *f, char ldw, bool lanes, bool crit, bool keep)
 {
     if (!s_strip || s_cam) return;
+    s_ph_keep = f && keep;
     if (ldw == 'L' || ldw == 'R') {
         if (s_ph_ldw != ldw || lv_tick_elaps(s_ph_ldw_tick) >= LDW_HOLD_MS) board_beep(1);   /* moi lan lan: tit 1 tieng */
         s_ph_ldw = ldw;

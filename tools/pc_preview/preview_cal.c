@@ -82,7 +82,7 @@ static void lane_pkt(const char *s)
     xadas_frame_t f;
     phone_adas_to_xadas(&p, adas_feed_legal_m(p.kmh), &f);
     hlp_dash_lane(p.kmh);
-    obstacle_ui_phone(&f, p.ldw, p.pl > 50 && p.pr > 50, p.level >= 3);
+    obstacle_ui_phone(&f, p.ldw, p.pl > 50 && p.pr > 50, p.level >= 3, p.why == 1 && p.level < 2);
 }
 static void cal_frame(const char *dir, const char *name)
 {
@@ -178,6 +178,19 @@ int main(int argc, char **argv)
         if (t2[i].s >= 0) obstacle_ui_tlight2(t2[i].c, t2[i].c == 'G' ? 30 : 60, t2[i].a);
         for (int k = 0; k < 8; k++) { lane_pkt("A1|-|0|90|88|0|0|0|0|0|0"); obstacle_ui_tlight2(t2[i].c, t2[i].s, t2[i].a); run(100); }
         cal_frame(dir, t2[i].n);
+    }
+    /* 04/12 A1 13 truong: toi thieu theo luat + ly do (1 = o cam, 2 = canh bao) */
+    if (getenv("A1LAW")) {
+        obstacle_ui_tlight2(0, -1, NULL);
+        run(3500);
+        static const struct { const char *p, *n; } a1[] = {
+            {"A1|-|0|92|90|10|-3|0|1|51|0|14|1", "a1_51_10m_nhac"}, {"A1|-|0|92|90|10|-3|0|2|51|0|14|2", "a1_51_10m_nguy_co"},
+            {"A1|-|0|92|90|10|-3|0|1|51|0", "a1_51_10m_goi_cu"}, {"A1|-|0|92|90|40|-3|0|1|57|0|16|1", "a1_57_40m_nhac"}};
+        for (unsigned i = 0; i < sizeof a1 / sizeof a1[0]; i++) {
+            for (int k = 0; k < 10; k++) { lane_pkt(a1[i].p); run(100); }
+            cal_frame(dir, a1[i].n);
+        }
+        return 0;
     }
     if (getenv("TLVID")) {                                      /* video: do 20 s (trai xanh toi 9 s) -> xanh 15 s; app gui T1 roi T2 moi giay */
         static char nm[32];
