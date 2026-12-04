@@ -63,6 +63,8 @@ jobs:
           # nhanh man 3D (gkxbgj) dat ten rieng lan-3d-... de khong lan voi ban chinh
           if [ "$GITHUB_REF_NAME" = "claude/project-thread-gkxbgj" ]; then SHORT="3d-$SHORT"; fi
           if [ "$GITHUB_REF_NAME" = "chatgpt/lane-core" ]; then SHORT="core-$SHORT"; fi
+          # 70mai low latency (nhanh thu nghiem rieng, khong de app-lan-core-thu)
+          if [ "$GITHUB_REF_NAME" = "claude/70mai-low-latency" ]; then SHORT="mai70-$SHORT"; fi
           cp app/build/outputs/apk/release/app-release.apk "../lan-$SHORT.apk"
           echo "SHORT=$SHORT" >> "$GITHUB_ENV"
           echo "SHA=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
@@ -81,6 +83,7 @@ jobs:
           if [ "$GITHUB_REF_NAME" = "claude/project-thread-ugakxl" ]; then TAG=app-lan-thu
           elif [ "$GITHUB_REF_NAME" = "claude/project-thread-gkxbgj" ]; then TAG=app-lan-3d-thu
           elif [ "$GITHUB_REF_NAME" = "chatgpt/lane-core" ]; then TAG=app-lan-core-thu
+          elif [ "$GITHUB_REF_NAME" = "claude/70mai-low-latency" ]; then TAG=app-lan-mai70-thu
           else TAG=app-lan-pip-thu; fi
           gh release delete $TAG --yes --cleanup-tag || true
           gh release create $TAG "lan-$SHORT.apk" --target "$GITHUB_SHA" \

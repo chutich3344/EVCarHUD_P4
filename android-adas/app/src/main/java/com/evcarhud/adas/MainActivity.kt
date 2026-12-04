@@ -101,7 +101,7 @@ class MainActivity : Activity() {
         }
         askPerms()
         handleNav(intent)
-        if (b == null && prefs.camSrc != "phone" && CameraWifi.get(this,prefs.camSrc)==null && CameraWifi.hidden(this,prefs.camSrc)) root.post { if (!isFinishing) showStartupCheck() }
+        if (b == null && prefs.camSrc != "phone" && CameraWifi.get(this,prefs.camSrc)==null && CameraWifi.hidden(this,prefs.camSrc) && !CameraWifi.everOk(this,prefs.camSrc)) root.post { if (!isFinishing) showStartupCheck() }
     }
 
     override fun onNewIntent(i: Intent) {
@@ -371,7 +371,7 @@ class MainActivity : Activity() {
         update.run()
     }
     private fun selectSavedCamera(kind: String) {
-        if(kind!="phone" && CameraWifi.hidden(this,kind) && CameraWifi.get(this,kind)==null) {
+        if(kind!="phone" && CameraWifi.hidden(this,kind) && CameraWifi.get(this,kind)==null && !CameraWifi.everOk(this,kind)) {
             chooseCameraWifi(kind); return
         }
         val changed=prefs.camSrc!=kind
@@ -523,6 +523,7 @@ class MainActivity : Activity() {
                 if (prefs.camSrc != "phone") A("Chọn Wi-Fi camera", CameraWifi.get(this,prefs.camSrc)?.ssid ?: "Chưa lưu camera", null) { chooseCameraWifi(prefs.camSrc) } else null,
                 if (prefs.camSrc != "phone") A("Nhập lại mật khẩu", "Nếu mật khẩu mặc định không kết nối được", null) { val k=prefs.camSrc; val ssid=CameraWifi.get(this,k)?.ssid; if(ssid!=null) cameraPassword(k,ssid) else chooseCameraWifi(k) } else null,
                 if (prefs.camSrc != "phone") T("Wi-Fi ẩn (thử nghiệm)", "Tách mạng camera khỏi Wi-Fi Internet nếu máy hỗ trợ", { CameraWifi.hidden(this,prefs.camSrc) }, { b -> CameraWifi.setHidden(this,prefs.camSrc,b); svc?.restartCam() }, false) else null,
+                if (prefs.camSrc == "70mai") A("Bộ giải mã 70mai", "Thử lại giải mã phần cứng (MediaCodec) nếu máy đã chuyển sang FFmpeg dự phòng", null) { Mai70Cam.resetEngine(this); svc?.restartCam(); toast("Đang mở lại 70mai với MediaCodec") } else null,
                 if (prefs.camSrc != "phone") A("Quên camera", "Xóa SSID và mật khẩu đã lưu", null) { CameraWifi.forget(this,prefs.camSrc); prefs.camSrc="phone"; svc?.switchCam(); refreshSettings() } else null,
                 // Cac muc sau chi cho cam Wi-Fi (cam guong / 70mai)
                 if (prefs.camSrc != "phone") H("Camera Wi-Fi — hiệu năng & hình ảnh") else null,
