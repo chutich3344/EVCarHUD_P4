@@ -255,7 +255,7 @@ static bool xa_card_paint(void)
         if (kind && s_xf.min != XA_NONE16) snprintf(lab, sizeof lab, "TỐI THIỂU %u %s", (unsigned)s_xf.min, unit);
         if (kind == 1 && s_ph && s_ph_keep) {                   /* 04/12 A1 ly do 1: chi nhac giu khoang cach theo luat, o cam */
             kind = 4;
-            if (s_xf.min != XA_NONE16) snprintf(lab, sizeof lab, "GIỮ KHOẢNG CÁCH\nTỐI THIỂU %u %s", (unsigned)s_xf.min, unit);
+            if (s_xf.min != XA_NONE16) snprintf(lab, sizeof lab, "CÁCH TỐI THIỂU %u%s", (unsigned)s_xf.min, unit);
             else snprintf(lab, sizeof lab, "GIỮ KHOẢNG CÁCH");
         }
     }
@@ -291,7 +291,8 @@ static bool xa_card_paint(void)
     int room = w - 20 - uw - gap;
     if (tw * sc / 256 > room) sc = room * 256 / (tw ? tw : 1);
     int nl = strchr(lab, '\n') ? 2 : 1;
-    int labH0 = lab[0] ? nl * (int)lf->line_height + 2 : 0, hroom = h - 18 - labH0;   /* the thap: chu so khong tran khoi o */
+    if (kind == 4 && !compact) lf = &ui_font_txt14;              /* 04/12: nhan cam ngan, chu nho hon, cach so xa hon */
+    int labH0 = lab[0] ? nl * (int)lf->line_height + (kind == 4 ? 10 : 2) : 0, hroom = h - 18 - labH0;   /* the thap: chu so khong tran khoi o */
     if ((96 * 727 / 1000) * sc / 256 > hroom) sc = hroom * 256 / (96 * 727 / 1000);
     int capS = (96 * 727 / 1000) * sc / 256, numW = tw * sc / 256;
     int labH = labH0;
