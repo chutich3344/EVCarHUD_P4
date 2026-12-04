@@ -516,6 +516,8 @@ class Fcw(private val legacy: Boolean) {
     private var l3Since = 0L; private var l3Hold = 0L; private var l2n = 0
     private var legalSince = 0L; private var legalLast = 0L
     var ttc: Float? = null; private set
+    /** ly do muc canh bao vua tinh (cho goi A1 truong 13): 0 khong, 1 chi thieu khoang cach theo luat, 2 nguy co (TTC/chen ngang/YOLO) */
+    var why = 0; private set
 
     /**
      * leadM: cu ly xe truoc (m) hoac null; leadV: toc do xe truoc tuyet doi (openpilot) hoac NaN;
@@ -523,7 +525,7 @@ class Fcw(private val legacy: Boolean) {
      */
     fun level(leadM: Float?, leadV: Float, relV: Float, poseVx: Float, v: Float, sens: Int, visReliable: Boolean, wall: Long,
               settle: Boolean, cutIn: Boolean = false, yOnly: Boolean = false): Int {
-        var level = 0; var tt: Float? = null
+        var level = 0; var tt: Float? = null; var lo = false
         val vms = v / 3.6f
         if (leadM != null && leadM > 0) {
             if (wall - vrelT > 1500 || leadXfast.isNaN()) { leadXfast = leadM; leadXslow = leadM }
@@ -539,7 +541,7 @@ class Fcw(private val legacy: Boolean) {
             val t3 = when (sens) { 0 -> 1.8f; 2 -> 1.2f; else -> 1.5f }
             if (v > 15 && tt != null && tt < t2 && vrel < -2f) level = 2
             if (v > 15 && tt != null && tt < t3 && vrel < -3f && leadM < 2f * Op.safeDist(v)) level = 3
-            val legalOnly = level == 1          // chi thieu khoang cach toi thieu (Op.safeDist: TT38/1 giay), chua co nguy co TTC
+            val legalOnly = level == 1; lo = legalOnly && !cutIn   // chi thieu khoang cach toi thieu (Op.safeDist: TT38/1 giay), chua co nguy co TTC
             if (!legacy) {
                 // tac duong / bo cham (< 25 km/h): khoang cach ngan la binh thuong -> khong vang lien tuc;
                 // chi bao khi that su sat (< 4 m) hoac dang lao toi nhanh
@@ -566,6 +568,7 @@ class Fcw(private val legacy: Boolean) {
         if (level == 2) { l2n++; if (l2n < 2) level = 1 } else if (level < 2) l2n = 0
         if (settle) { level = 0; tt = null; vrelF = Float.NaN; l3Since = 0L; l3Hold = 0L; l2n = 0; legalSince = 0L }
         ttc = tt
+        why = if (level == 0) 0 else if (level == 1 && lo && (legacy || wall - legalSince >= 3000)) 1 else 2
         return level
     }
 }
