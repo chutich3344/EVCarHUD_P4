@@ -47,8 +47,11 @@ object CameraWifi {
             verified
         } catch(_:Exception){false}
     }
-    @Synchronized fun forget(ctx:Context,kind:String){pending.remove(kind);prefs(ctx).edit().remove(kind+"_ssid").remove(kind+"_secret").apply()}
+    @Synchronized fun forget(ctx:Context,kind:String){pending.remove(kind);prefs(ctx).edit().remove(kind+"_ssid").remove(kind+"_secret").remove(kind+"_ok").apply()}
     fun hidden(ctx:Context,kind:String)=prefs(ctx).getBoolean(kind+"_hidden",true)
     fun setHidden(ctx:Context,kind:String,b:Boolean){prefs(ctx).edit().putBoolean(kind+"_hidden",b).apply()}
     @Volatile var failure:String?=null
+    /** 70mai low latency (04/12): camera da tung len hinh (Wi-Fi an hoac Wi-Fi thuong) -> lan mo app sau tu noi, khong hien hop chon lai. Khong luu mat khau o day. */
+    fun markOk(ctx:Context,kind:String){ if(!everOk(ctx,kind)) prefs(ctx).edit().putBoolean(kind+"_ok",true).apply() }
+    fun everOk(ctx:Context,kind:String)=prefs(ctx).getBoolean(kind+"_ok",false)
 }

@@ -101,7 +101,7 @@ class MainActivity : Activity() {
         }
         askPerms()
         handleNav(intent)
-        if (b == null && prefs.camSrc != "phone" && CameraWifi.get(this,prefs.camSrc)==null && CameraWifi.hidden(this,prefs.camSrc)) root.post { if (!isFinishing) showStartupCheck() }
+        if (b == null && prefs.camSrc != "phone" && CameraWifi.get(this,prefs.camSrc)==null && CameraWifi.hidden(this,prefs.camSrc) && !CameraWifi.everOk(this,prefs.camSrc)) root.post { if (!isFinishing) showStartupCheck() }
     }
 
     override fun onNewIntent(i: Intent) {
@@ -298,7 +298,9 @@ class MainActivity : Activity() {
             if (started && failed != null && failed == prefs.camSrc) {
                 CameraWifi.failure = null
                 val ssid = CameraWifi.get(this@MainActivity,failed)?.ssid
-                if (ssid != null && startupDialog?.isShowing != true) AlertDialog.Builder(this@MainActivity).setTitle("Không kết nối được Wi-Fi camera")
+                if (failed=="70mai") {
+                    toast("70mai chưa kết nối · đang tự thử lại. Cài đặt Camera để đổi Wi-Fi hoặc mật khẩu.")
+                } else if (ssid != null && startupDialog?.isShowing != true) AlertDialog.Builder(this@MainActivity).setTitle("Không kết nối được Wi-Fi camera")
                     .setMessage("Có thể sai mật khẩu, camera ngoài vùng phủ hoặc Android chưa cho phép kết nối riêng.")
                     .setPositiveButton("Nhập mật khẩu") { _,_ -> cameraPassword(failed,ssid) }
                     .setNeutralButton("Wi-Fi thường") { _,_ -> CameraWifi.setHidden(this@MainActivity,failed,false); svc?.restartCam(); toast("Kết nối Wi-Fi camera trong cài đặt Android") }
@@ -371,7 +373,7 @@ class MainActivity : Activity() {
         update.run()
     }
     private fun selectSavedCamera(kind: String) {
-        if(kind!="phone" && CameraWifi.hidden(this,kind) && CameraWifi.get(this,kind)==null) {
+        if(kind!="phone" && CameraWifi.hidden(this,kind) && CameraWifi.get(this,kind)==null && !CameraWifi.everOk(this,kind)) {
             chooseCameraWifi(kind); return
         }
         val changed=prefs.camSrc!=kind
@@ -393,6 +395,10 @@ class MainActivity : Activity() {
             if(!wait.isShowing || isFinishing || isDestroyed) return@postDelayed
             wait.dismiss()
             val found = try { wifi.scanResults.sortedByDescending { it.level }.filter { it.SSID.isNotBlank() }.distinctBy { it.SSID } } catch (_: Exception) { emptyList() }
+            val matching=found.filter { it.SSID.startsWith("70mai",ignoreCase=true) }
+            if(kind=="70mai" && CameraWifi.get(this,kind)==null && matching.size==1) {
+                connectCameraWifi(kind,matching[0].SSID,"12345678"); return@postDelayed
+            }
             val names = found.map { it.SSID }
             val labels = found.map { "${it.SSID}   ${it.level} dBm" }
             val all = labels + "Nhập tên Wi-Fi thủ công" + "Dò lại"
@@ -523,6 +529,7 @@ class MainActivity : Activity() {
                 if (prefs.camSrc != "phone") A("Chọn Wi-Fi camera", CameraWifi.get(this,prefs.camSrc)?.ssid ?: "Chưa lưu camera", null) { chooseCameraWifi(prefs.camSrc) } else null,
                 if (prefs.camSrc != "phone") A("Nhập lại mật khẩu", "Nếu mật khẩu mặc định không kết nối được", null) { val k=prefs.camSrc; val ssid=CameraWifi.get(this,k)?.ssid; if(ssid!=null) cameraPassword(k,ssid) else chooseCameraWifi(k) } else null,
                 if (prefs.camSrc != "phone") T("Wi-Fi ẩn (thử nghiệm)", "Tách mạng camera khỏi Wi-Fi Internet nếu máy hỗ trợ", { CameraWifi.hidden(this,prefs.camSrc) }, { b -> CameraWifi.setHidden(this,prefs.camSrc,b); svc?.restartCam() }, false) else null,
+                if (prefs.camSrc == "70mai") A("Bộ giải mã 70mai", "Thử lại giải mã phần cứng (MediaCodec) nếu máy đã chuyển sang FFmpeg dự phòng", null) { Mai70Cam.resetEngine(this); svc?.restartCam(); toast("Đang mở lại 70mai với MediaCodec") } else null,
                 if (prefs.camSrc != "phone") A("Quên camera", "Xóa SSID và mật khẩu đã lưu", null) { CameraWifi.forget(this,prefs.camSrc); prefs.camSrc="phone"; svc?.switchCam(); refreshSettings() } else null,
                 // Cac muc sau chi cho cam Wi-Fi (cam guong / 70mai)
                 if (prefs.camSrc != "phone") H("Camera Wi-Fi — hiệu năng & hình ảnh") else null,

@@ -362,11 +362,11 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         }
         // Hybrid: recover saturated colored halo around a white LED core.
         // Only for a strong detector box, require bright core and dominant chroma.
-        if (night && conf >= 0.45f && vmax >= 225 && bright >= n * 0.08f) {
+        if (conf >= 0.40f && vmax >= (if(night) 210 else 190) && bright >= n * 0.05f) {
             var rr=0; var gg=0; var yy0=0
             for (py in b[1] until b[3]) for (px in b[0] until b[2]) {
                 val c=rgb(px,py); val cr=(c shr 16) and 255; val cg=(c shr 8) and 255; val cb=c and 255
-                if (maxOf(cr,cg,cb)<120) continue
+                if (maxOf(cr,cg,cb)<150) continue
                 when {
                     cr-cg>=30 && cr-cb>=35 -> rr++
                     cg-cr>=25 && cg-cb>=15 -> gg++
@@ -386,16 +386,16 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         // den duong / den pha / troi sang: khong co vo toi hoac vung sang qua lon
         // 3/12 (video dem 19:30): den do/xanh dem nhoe tran ca hop (YOLO bat sat quang) -> luat chong den duong loai het, app
         // khong thay den nao. Dem + do/xanh + YOLO >= 0,35 + mau phu >= 30% hop: nhan (den duong la trang/cam, khong lot).
-        val bloom = night && col != 'Y' && conf >= 0.45f && best >= 0.20f * n && best >= 2 * (r+y+g-best)
+        val bloom = night && conf >= 0.45f && best >= 0.15f * n && best >= 3 * (r+y+g-best)
         // Daylight/backlight: retain strong detector boxes with a dominant
         // colored region even when the housing is not dark. Keep normal
         // confirmation thresholds; never promote a blob by itself.
-        val daylight = !night && conf>=0.50f && vmax>=215 &&
-            best>=maxOf(5,(n*0.10f).toInt()) && best>=2*(r+y+g-best)
+        val daylight = !night && conf>=0.40f && vmax>=200 &&
+            best>=maxOf(5,(n*0.12f).toInt()) && best>=3*(r+y+g-best)
         if (!bloom && !daylight && (bright > 0.45f * n || dark < 0.25f * n || best > 0.4f * n)) return null
         // 24/11 (mo vung quet xuong 62%): bien bao vien do, co do, cua so... bi bat thanh den. Den LED dang sang luon chay ~255;
         // vat sang do ngoai troi chi 200-238 (do tren 7 clip 70mai)
-        if (vmax < VMAX && !(bloom && vmax >= 225) && !daylight) return null
+        if (vmax < VMAX && !(bloom && vmax >= 210) && !daylight) return null
         return col
     }
 
