@@ -291,8 +291,9 @@ static bool xa_card_paint(void)
     int room = w - 20 - uw - gap;
     if (tw * sc / 256 > room) sc = room * 256 / (tw ? tw : 1);
     int nl = strchr(lab, '\n') ? 2 : 1;
-    if (kind == 4 && !compact) lf = &ui_font_txt14;              /* 04/12: nhan cam ngan, chu nho hon, cach so xa hon */
-    int labH0 = lab[0] ? nl * (int)lf->line_height + (kind == 4 ? 10 : 2) : 0, hroom = h - 18 - labH0;   /* the thap: chu so khong tran khoi o */
+    bool warn = kind == 1 || kind == 2 || kind == 4;               /* 04/12: o canh bao (vang / do / cam): nhan nho hon, cach so xa hon */
+    if (warn && !compact) lf = &ui_font_txt14;
+    int labH0 = lab[0] ? nl * (int)lf->line_height + (warn && !compact ? 10 : 2) : 0, hroom = h - 18 - labH0;   /* the thap: chu so khong tran khoi o */
     if ((96 * 727 / 1000) * sc / 256 > hroom) sc = hroom * 256 / (96 * 727 / 1000);
     int capS = (96 * 727 / 1000) * sc / 256, numW = tw * sc / 256;
     int labH = labH0;
