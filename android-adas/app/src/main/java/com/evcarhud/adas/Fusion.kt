@@ -38,6 +38,9 @@ class Fusion {
         var inPath = false; var gap = 99f; var side = 0
         var opX = Float.NaN            // cu ly openpilot khi vet nay la xe truoc openpilot
         var cutN = 0                   // so lan lien tiep dat dieu kien chen ngang
+        var sideAt = 0L                // lan cuoi bi xep cat ngang / nguoc chieu (04/12: khong cho lam xe truoc ngay sau do)
+        var oAt = -99999L              // lan cuoi vet nay la xe truoc do bang openpilot (O/F)
+        var kOp = 1f; var kAt = -99999L // 04/12: ti le cu ly openpilot / YOLO cua RIENG vet nay (giao lo d1: cung 1 xe lat O 18 m <-> Y 10 m)
         val confirmed get() = hits >= 2
         val isVeh get() = cls != 0
         fun cx() = (x1 + x2) / 2
@@ -337,13 +340,17 @@ class Fusion {
             // (03/12 06:54: xe do / xe sau dai phan cach o xa bi bao "cat ngang" do nhieu chieu mat ca goc rong)
             val lat = (t.yl + t.yr) / 2 - c
             if (t.wN >= 5 && abs(t.vY) > 3f && abs(t.vY) > 1.2f * abs(vAbsX) && t.X < 30f && abs(lat) < 7f && imgV > 0.08f &&
-                sign(t.dx1 + t.dx2) == sign(t.vY)) { t.role = ROLE_CROSS; cross++ }
-            else if (t.wN >= 3 && vAbsX < -3f && t.isVeh) t.role = ROLE_ONCOMING
+                sign(t.dx1 + t.dx2) == sign(t.vY)) { t.role = ROLE_CROSS; cross++; t.sideAt = tMs }
+            else if (t.wN >= 3 && vAbsX < -3f && t.isVeh) { t.role = ROLE_ONCOMING; t.sideAt = tMs }
         }
         r.cross = cross
         // ---- xe truoc ----
         val opOk = o != null && o.leadProb > 0.5f && o.leadX > 0f
-        val cands = live.filter { it.inPath && (it.role == ROLE_NONE || it.X < 12f) && (it.isVeh || it.X < 25f) && it.X >= 3f && it.hits >= 3 }
+        val still = vEgo < 1.0f
+        // 04/12: xe vua bi xep cat ngang / nguoc chieu (< 1,5 s) khong duoc thanh xe truoc tru khi rat sat (< 6 m)
+        //   (06:44:48 giao lo: xe cat ngang 10 m thanh xe truoc -> PHANH gia). Dung yen: bo vat xa > 30 m (khong lien quan).
+        val cands = live.filter { it.inPath && (it.role == ROLE_NONE || it.X < 12f) && (it.isVeh || it.X < 25f) && it.X >= 3f && it.hits >= 3 &&
+            (tMs - it.sideAt > 1500 || it.X < 6f) && !(still && it.X > 30f) }
         var best = cands.minByOrNull { it.X }
         // khop openpilot: vet gan cu ly + ngang openpilot nhat
         var opT: Trk? = null
@@ -353,6 +360,8 @@ class Fusion {
                 .minByOrNull { abs(it.bumper() - ox) / max(4f, 0.25f * ox) + abs((it.yl + it.yr) / 2 - oy) / 1.8f }
             for (t in live) t.opX = Float.NaN
             opT?.opX = ox
+            opT?.let { t -> val b = t.bumper(); if (b > 2f) { val k = (ox / b).coerceIn(0.6f, 2.2f)
+                t.kOp = if (tMs - t.kAt > 3000) k else t.kOp + 0.3f * (k - t.kOp); t.kAt = tMs } }
             if (opT != null) updPitch(opT.bumper(), ox)
         }
         // tre chon muc tieu: doi xe truoc khi ung vien moi on dinh 2 lan, hoac gan hon han (chen ngang sat)
@@ -360,7 +369,7 @@ class Fusion {
         if (cur != null && cur.inPath && best != null && best.id != cur.id) {
             if (best.X < cur.X * 0.6f || best.X < cur.X - 8f) {
                 if (candId == best.id) candN++ else { candId = best.id; candN = 1 }
-                if (candN < 2 && best.X > 6f) best = cur
+                if (candN < (if (still) 3 else 2) && best.X > 6f) best = cur
             } else best = cur
         }
         if (cur != null && !cur.inPath && best == null && tMs - cur.seenAt < 400 && cutOutHold(cur, tMs)) best = cur
@@ -374,26 +383,37 @@ class Fusion {
         var dist: Float? = null; var src = '-'
         if (opT != null) { matchId = opT.id; matchAt = tMs }
         if (best != null) {
+            // YOLO da hieu chinh theo ti le openpilot cua chinh vet nay (con moi < 8 s), khong thi YOLO tho
+            val bK = if (tMs - best.kAt < 8000) best.bumper() * best.kOp else best.bumper()
             val sticky = best.id == matchId && tMs - matchAt < 1500   // vet nay vua khop openpilot: giu thuoc do openpilot, khong lat F/Y
             if (opOk && (opT?.id == best.id || sticky)) { dist = o!!.leadX; src = 'F' }
-            else if (opOk && (best.bumper() > o!!.leadX - max(5f, 0.25f * o.leadX) ||
+            else if (opOk && (bK > o!!.leadX - max(5f, 0.25f * o.leadX) ||
                     // cung hang ngang voi xe truoc openpilot (cung 1 xe, chi lech thuoc do cu ly) -> tin openpilot
                     (abs((best.yl + best.yr) / 2 - o.leadY) < 1.0f && best.bumper() > 0.5f * o.leadX))) { dist = o.leadX; src = 'O' }
             else {
                 // YOLO gan hon openpilot (xe may chen sat, openpilot sot): phai thay 2 lan lien tiep moi lay
                 if (yCandId == best.id) yCandN++ else { yCandId = best.id; yCandN = 1 }
-                if (yCandN >= 2 || !opOk) { dist = max(1f, best.bumper()); src = 'Y' }
+                // cung vet vua do bang openpilot (< 2 s) ma YOLO bong ngan lai ~1/2 (giao lo d1 13,6 -> 7,7 m): YOLO hop sai -> can 1 s on dinh
+                val need = if (tMs - best.oAt < 2000) 6 else if (still) 3 else 2
+                if (yCandN >= need || !opOk) { dist = max(1f, bK); src = 'Y' }
                 else if (opOk) { dist = o!!.leadX; src = 'O' }
             }
         } else if (opOk) { dist = o!!.leadX; src = 'O' }
         if (src != 'Y' && best?.id != yCandId) yCandN = 0
+        if (best != null && (src == 'O' || src == 'F')) best.oAt = tMs
+        var held = false                 // nhip nay chi GIU cu ly cu (khong co do that moi)
         // openpilot nhay cu ly (38 -> 58 m trong 0,2 s) ma YOLO khong xac nhan: chi nhan khi lap lai 2 lan (0,4 s)
         if (dist != null && !leadF.isNaN() && src == 'O' && tMs - leadFAt < 600 && abs(dist - leadF) > max(6f, 0.35f * leadF)) {
             if (jumpN == 0 || abs(dist - jumpTo) > max(4f, 0.2f * dist)) { jumpN = 1; jumpTo = dist } else jumpN++
-            if (jumpN < 2) { dist = leadF; src = leadSrcF }
+            if (jumpN < 2) { dist = leadF; src = leadSrcF; held = true }
+        } else if (dist != null && still && !leadF.isNaN() && tMs - leadFAt < 600 && abs(dist - leadF) > max(2f, 0.25f * leadF)) {
+            // 04/12 06:55 (cho den, xe may len xuong): dung yen -> moi buoc nhay cu ly > 2 m phai lap lai 3 lan (0,6 s)
+            if (jumpN == 0 || abs(dist - jumpTo) > max(1.5f, 0.15f * dist)) { jumpN = 1; jumpTo = dist } else jumpN++
+            if (jumpN < 3) { dist = leadF; src = leadSrcF; held = true }
         } else jumpN = 0
-        // openpilot mat xe truoc thoang qua (xac suat tut duoi 0,5 1 nhip): giu cu ly 0,6 s
-        if (dist == null && !leadF.isNaN() && tMs - leadSeenAt < 600) { dist = leadF + leadVf * ((tMs - leadFAt) / 1000f); src = leadSrcF }
+        // openpilot mat xe truoc thoang qua (xac suat tut duoi 0,5 1 nhip): giu cu ly 0,6 s; xe xa > 20 m giu 1 s (dem n0: chop 0,6 s)
+        val holdMs = if (leadF > 20f) 1000L else 600L
+        if (dist == null && !leadF.isNaN() && tMs - leadSeenAt < holdMs) { dist = leadF + leadVf * ((tMs - leadFAt) / 1000f); src = leadSrcF; held = true }
         // loc cu ly: dung yen -> loc manh + vung chet 0,4 m (so khoang cach khong nhay khi cho den)
         val fid = if (src == 'Y') leadId else -9      // openpilot / khop: cung 1 thuoc do cu ly -> khong reset bo loc
         if (dist != null) {
@@ -402,14 +422,15 @@ class Fusion {
             } else {
                 val dt = ((tMs - leadFAt) / 1000f).coerceIn(0.05f, 1f)
                 val p = leadF + leadVf * dt; val e = dist - p
-                val still = vEgo < 1.0f
                 val a = if (still) 0.2f else 0.5f; val b = if (still) 0.03f else 0.12f
                 if (!(still && abs(dist - leadF) < 0.4f)) { leadF = p + a * e; leadVf = (leadVf + b * e / dt).coerceIn(-30f, 30f) }
             }
             leadFAt = tMs; leadFId = fid; leadSrcF = src
-            if (src == 'O' && opOk || src == 'F' || src == 'Y') leadSeenAt = tMs
+            // 04/12 (06:58 d3): chi lam moi leadSeenAt khi CO do that; truoc day giu cu ly (src cu = 'Y') cung lam moi -> giu mai 88 m
+            if (!held && (src == 'O' && opOk || src == 'F' || src == 'Y')) leadSeenAt = tMs
             if ((src == 'O' || src == 'F') && opOk) leadVf = 0.7f * leadVf + 0.3f * (o!!.leadV - vEgo)
-            r.leadM = leadF; r.leadV = leadVf; r.leadSrc = src; r.leadId = leadId
+            // xe truoc cung chieu khong the lai gan nhanh hon toc do xe minh + 2 m/s: chan van toc ao tu vet moi / nhay hop
+            r.leadM = leadF; r.leadV = max(leadVf, -(vEgo + 2f)); r.leadSrc = src; r.leadId = leadId
             r.leadCls = best?.cls ?: -1
         } else leadF = Float.NaN
         // ---- chen ngang: vet ngoai hanh lang, dang tien vao (van toc ngang huong vao tam) ----

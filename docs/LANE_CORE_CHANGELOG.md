@@ -44,3 +44,4 @@ Chỉ thay đổi phần AI Vision (YOLO xe + Openpilot + hợp nhất). Không 
 - `Bench.kt` (mới) + `MainActivity.kt`: Kỹ thuật › "Báo cáo nhận diện 2D", "Đo hiệu năng AI (CPU/GPU/NPU)".
 - `tools/core2d/`: benchmark 5 video Record 02–03/12 (V156 → CORE 2D: nhảy xe trước 65→27, vàng giả <25 km/h 51→10, rung cự ly đứng yên 0,35→0,17 m).
 - Chưa kiểm nghiệm thực địa. Bàn giao chi tiết: `docs/CORE2D_BAN_GIAO.md`.
+- 04/12 (sửa theo 4 video Record 04/12, chỉ `Fusion.kt`): xe cắt ngang/ngược chiều < 1,5 s không làm xe trước, chặn vận tốc tiếp cận ảo (hết PHANH giả giao lộ 06:44:48); xe trước chỉ YOLO tối đa vàng; cùng vết vừa đo bằng openpilot cần ~1,2 s mới chuyển sang cự ly YOLO + hiệu chỉnh tỉ lệ theo vết; dừng: chống rung/nhảy, sửa lỗi giữ mãi cự ly; openpilot chớp mất xe xa giữ 1 s. 9 video: nhảy xe trước 218→88, rung đứng yên 06:55 1,8→0,1 m. Chi tiết `docs/lane/handoffs/issue-22.md`.

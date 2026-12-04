@@ -36,4 +36,26 @@ Owner test thực địa (#23). Claude tiếp #22: đèn giao thông trên clip 
 | sáng 06:46 | 59→31 | 0,32→0,17 | 7→2 | 4→0 | 0→0 |
 | sáng 06:55 | 36→33 | 1,80→1,02 | 23→6 | 23→6 | 0→0 |
 Sửa: `Fcw.level(..., yOnly)` — xe trước chỉ từ YOLO (openpilot không xác nhận) không được lên đỏ/PHANH, tối đa vàng. Lý do: giao lộ 06:44:48, YOLO đọc xe máy ~20 m thành 7–8 m (cự ly từ chân hộp sai khi đường dốc/giao lộ/pitch lệch) → PHANH giả. Chạy lại 5 video 02–03/12: không đổi, PHANH thật 06:56:22 (nguồn F) vẫn còn.
-Còn mở: cự ly YOLO-only vẫn sai ở giao lộ (chỉ hạ mức cảnh báo); clip 06:55 rung đứng yên 1,0 m; 06:43 nhảy xe trước tăng do bắt thêm xe máy openpilot bỏ sót. Hướng tiếp: tự hiệu chỉnh pitch (dPitch ước lượng +0,05 rad trên clip sáng).
+~~Còn mở … tự hiệu chỉnh pitch~~ — đính chính: đo lại pitch chỉ lệch ~0,015 rad, không phải nguyên nhân. Lỗi thật là cự ly theo chân hộp YOLO lệch so với openpilot trên CÙNG một xe (tỉ lệ openpilot/YOLO trung vị 1,19, p75 1,57 ở 06:43), làm xe trước lật O 15 m ↔ Y 8 m.
+
+## Cập nhật 04/12 (2) — sửa theo video (Fusion.kt `decide()`, `Trk`)
+1. Xe vừa bị xếp cắt ngang/ngược chiều (`Trk.sideAt`, < 1,5 s) không được làm xe trước trừ khi < 6 m; vận tốc tiếp cận xe trước chặn ở `-(vEgo + 2 m/s)` → hết PHANH giả 06:44:48.
+2. Cùng 1 vết vừa đo bằng openpilot (`Trk.oAt`, < 2 s): muốn chuyển sang cự ly YOLO phải ổn định 6 nhịp (~1,2 s). Mỗi vết nhớ tỉ lệ `kOp = openpilot/YOLO` (EMA, kẹp 0,6–2,2, hiệu lực 8 s) để hiệu chỉnh cự ly YOLO khi openpilot mất.
+3. Dừng (< 1 m/s): đổi xe trước cần 3 lần, YOLO-only cần 3 lần, bỏ vật > 30 m; bước nhảy cự ly > 2 m phải lặp 3 lần. Sửa lỗi giữ mãi cự ly (`leadSeenAt` bị làm mới cả khi đang giữ → 88 m đứng yên > 2 s): thêm cờ `held`.
+4. openpilot chớp mất xe trước xa > 20 m: giữ cự ly 1 s (gần vẫn 0,6 s).
+
+| Video | Nhảy xe trước cũ→mới | Rung đứng yên (m) | Vàng | Vàng <25 km/h | PHANH |
+|---|---|---|---|---|---|
+| 02/12 19:28 | 31→3 | 0,20→0,03 | 5→5 | 1→0 | 0→0 |
+| 02/12 19:40 | 12→1 | 0,22→0,04 | 11→0 | 11→0 | 0→0 |
+| 03/12 06:54 | 9→1 | 1,02→0,12 | 11→2 | 10→1 | 0→1 (thật, 06:56:22) |
+| 03/12 07:00 | 9→4 | 0,14→0,01 | 23→8 | 15→3 | 0→0 |
+| 03/12 07:03 | 4→3 | 0,15→0,01 | 18→5 | 14→3 | 0→0 |
+| 04/12 21:46 | 54→16 | 0,20→0,04 | 23→7 | 21→6 | 0→0 |
+| 04/12 06:43 | 4→8 | — | 13→2 | 11→1 | 0→0 |
+| 04/12 06:46 | 59→26 | 0,32→0,07 | 7→2 | 4→0 | 0→0 |
+| 04/12 06:55 | 36→26 | 1,80→0,10 | 23→3 | 23→3 | 0→0 |
+
+Tổng nhảy xe trước 218 → 88. Cột "cũ" 06:43 thấp vì V156 chỉ dùng openpilot (bỏ sót xe máy). Đo bằng harness offline trên video (cùng mô hình/khung hình), chưa phải thử thực địa.
+Rủi ro: chuyển sang cự ly YOLO trên cùng xe chậm ~1,2 s (vẫn đổi ngay nếu là vết khác chen vào); giữ 1 s khi openpilot mất xe xa có thể hiện cự ly cũ thêm 0,4 s.
+Rollback: revert commit này (chỉ Fusion.kt + tài liệu).
