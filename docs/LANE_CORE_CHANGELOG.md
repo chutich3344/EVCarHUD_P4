@@ -54,3 +54,6 @@ Engine riêng `Mai70Cam` cho 70mai: FFmpeg chỉ demux RTSP UDP /livestream/12 �
 
 ## CORE integration V168 trial
 Import V167 engine from PR25, retain CORE workflow/release. 70mai timeout notification instead of password modal; initial scan auto-select only one 70mai-prefixed AP, default password on first setup, manual settings remain. Renew hidden network request on loss, log profile verification. Traffic color trial expands chroma recovery to daylight, allows lower luminance only with detector confidence and dominant color; no standalone color output, no change to confirmation. Not replay validated; no measured absolute latency. Android system approval may remain. Sinjet and Openpilot unchanged.
+
+## Recovery after V177 crash
+Restore V166 AdasService (MirrorCam/FFmpeg for 70mai), remove MediaCodec settings entry and automatic AP selection; require actual profile rather than everOk bypass. Keep nonblocking 70mai failure notification, existing saved-profile readback and V177 TLight changes. Mai70Cam source retained but not instantiated. No crash trace yet; isolation build, not confirmed root cause. Openpilot/Sinjet unchanged.

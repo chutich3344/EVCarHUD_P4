@@ -354,9 +354,7 @@ class AdasService : Service() {
         // bo bao loi cua nguon cu (vd. cam guong da tat sau khi doi ve camera dien thoai)
         val err: (String) -> Unit = { e -> main.post { if (me == null || cam === me) { loadMsg = e; publishIdle() } } }
         try {
-            // 70MAI LOW LATENCY: engine rieng (MediaCodec + FFmpeg du phong); Sinjet giu MirrorCam nhu cu
-            me = if (prefs.camSrc == "70mai") Mai70Cam(this, ::onFrame, err, { main.post { rebuildGeom() } }, { clog?.line("cam wifi: $it") }, prefs.camHd)
-            else if (prefs.camSrc != "phone") MirrorCam(this, ::onFrame, err, { main.post { rebuildGeom() } }, { clog?.line("cam wifi: $it") }, prefs.camSrc, prefs.camHd)
+            me = if (prefs.camSrc != "phone") MirrorCam(this, ::onFrame, err, { main.post { rebuildGeom() } }, { clog?.line("cam wifi: $it") }, prefs.camSrc, prefs.camHd)
             else CamSource(this, ::onFrame, err)
             cam = me
         } catch (e: Exception) { loadMsg = "Không có camera: ${e.message}" }
@@ -378,7 +376,7 @@ class AdasService : Service() {
     /** Tat DUT cam cu roi moi mo cam moi. Neu cam cu la cam Wi-Fi (MirrorCam) thi cho 2s cho luong+mang cu
      *  dut han (bao "Dang ngat ket noi cu, cho 2s") -> cam moi noi SACH, khong bi 2 cam giành mang. */
     private fun rebuildCamGuarded() {
-        val wifiOld = cam is MirrorCam || cam is Mai70Cam
+        val wifiOld = cam is MirrorCam
         lastFrameAt=0L
         tlTrack.clear(); tlResAt=0L
         cam?.release(); cam = null
@@ -467,7 +465,7 @@ class AdasService : Service() {
         val c = cam ?: return "Chưa có camera"
         val hf = if (c.fisheye) Math.toDegrees(c.size.width / c.focalPx) else Math.toDegrees(2 * atan(c.size.width / 2 / c.focalPx))
         fun d(r: Double) = "%.1f°".format(Math.toDegrees(r))
-        return "Camera ${c.size.width}x${c.size.height}, góc ngang ${"%.0f".format(hf)}° (${c.focalSrc}${((c as? MirrorCam)?.status ?: (c as? Mai70Cam)?.status)?.let { " · $it" } ?: ""})\nCúi ${d(calPitch)} · lệch ${d(calYaw)} · nghiêng ${d(calRoll)}" +
+        return "Camera ${c.size.width}x${c.size.height}, góc ngang ${"%.0f".format(hf)}° (${c.focalSrc}${(c as? MirrorCam)?.let { " · " + it.status } ?: ""})\nCúi ${d(calPitch)} · lệch ${d(calYaw)} · nghiêng ${d(calRoll)}" +
             (if (prefs.autoCalib) (if (prefs.calibrated) " · tự hiệu chỉnh xong" else " · đang tự hiệu chỉnh") else " · chỉnh tay") +
             "\n" + aiInfo() + "\n${if (targetHz == 0) 0 else measHz} lần/giây · ${gpsKmh.roundToInt()} km/h · mép taplo ${(prefs.hood * 100).roundToInt()}% · pin ${batt.roundToInt()}°"
     }
