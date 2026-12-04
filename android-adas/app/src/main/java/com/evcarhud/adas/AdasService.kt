@@ -981,7 +981,7 @@ class AdasService : Service() {
             }
         } ?: run { staleN++; return }
         val leadM: Float? = fr.leadM
-        var level = fw.level(leadM, Float.NaN, fr.leadV ?: Float.NaN, o.poseVx, v, prefs.fcwSens, visReliable, wall, wall < camSettleUntil, fr.cutIn != null)
+        var level = fw.level(leadM, Float.NaN, fr.leadV ?: Float.NaN, o.poseVx, v, prefs.fcwSens, visReliable, wall, wall < camSettleUntil, fr.cutIn != null, fr.leadSrc == 'Y')
         val ttc: Float? = fw.ttc
         // ket qua da qua han luc tinh xong (AI cham / cam dong): khong canh bao tren du lieu cu
         val doneAge = frameAge(ts, SystemClock.elapsedRealtime())

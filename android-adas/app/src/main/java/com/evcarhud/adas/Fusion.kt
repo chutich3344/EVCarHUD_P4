@@ -500,7 +500,7 @@ class Fcw(private val legacy: Boolean) {
      * relV: van toc tuong doi da loc (CORE) hoac NaN; poseVx m/s; v km/h; sens 0 som 1 vua 2 muon.
      */
     fun level(leadM: Float?, leadV: Float, relV: Float, poseVx: Float, v: Float, sens: Int, visReliable: Boolean, wall: Long,
-              settle: Boolean, cutIn: Boolean = false): Int {
+              settle: Boolean, cutIn: Boolean = false, yOnly: Boolean = false): Int {
         var level = 0; var tt: Float? = null
         val vms = v / 3.6f
         if (leadM != null && leadM > 0) {
@@ -523,6 +523,9 @@ class Fcw(private val legacy: Boolean) {
                 if (v < 25 && level == 1 && leadM > 4f && !(tt != null && tt < 3f)) level = 0
                 if (v < 25 && level >= 2 && !(leadM < 8f && tt != null && tt < 1.6f)) level = minOf(level, 1)
                 if (cutIn && level < 1 && v > 10 && leadM < Op.safeDist(v)) level = 1
+                // 04/12 (video 06:44 sang): xe truoc CHI tu YOLO (openpilot khong xac nhan) -> cu ly lay tu chan hop, sai lon khi
+                // doc/giao lo/pitch lech (xe may 20 m doc thanh 8 m -> PHANH gia). Chi canh bao vang, khong do/PHANH.
+                if (yOnly && level >= 2) level = 1
             }
             if (level >= 2 && !visReliable) level = minOf(level, 1)
             if (level >= 3 && closingMeas < 0.5f) level = 2

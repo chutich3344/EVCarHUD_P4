@@ -27,3 +27,13 @@ Chi tiết file/hàm: [docs/CORE2D_BAN_GIAO.md](../../CORE2D_BAN_GIAO.md), chang
 
 ## Bước tiếp
 Owner test thực địa (#23). Claude tiếp #22: đèn giao thông trên clip Record + log 03/12.
+
+## Cập nhật 04/12 — chạy thêm 4 video Record 04/12 (3 sáng 06:43/06:46/06:55, 1 tối 21:46)
+| Video | Nhảy xe trước cũ→mới | Rung cự ly đứng yên (m) | Vàng cũ→mới | Vàng <25 km/h | PHANH |
+|---|---|---|---|---|---|
+| tối 21:46 | 54→19 | 0,20→0,04 | 23→7 | 21→6 | 0→0 |
+| sáng 06:43 | 4→12 | — | 13→4 | 11→2 | 0→0 (trước sửa: 0→1 giả) |
+| sáng 06:46 | 59→31 | 0,32→0,17 | 7→2 | 4→0 | 0→0 |
+| sáng 06:55 | 36→33 | 1,80→1,02 | 23→6 | 23→6 | 0→0 |
+Sửa: `Fcw.level(..., yOnly)` — xe trước chỉ từ YOLO (openpilot không xác nhận) không được lên đỏ/PHANH, tối đa vàng. Lý do: giao lộ 06:44:48, YOLO đọc xe máy ~20 m thành 7–8 m (cự ly từ chân hộp sai khi đường dốc/giao lộ/pitch lệch) → PHANH giả. Chạy lại 5 video 02–03/12: không đổi, PHANH thật 06:56:22 (nguồn F) vẫn còn.
+Còn mở: cự ly YOLO-only vẫn sai ở giao lộ (chỉ hạ mức cảnh báo); clip 06:55 rung đứng yên 1,0 m; 06:43 nhảy xe trước tăng do bắt thêm xe máy openpilot bỏ sót. Hướng tiếp: tự hiệu chỉnh pitch (dPitch ước lượng +0,05 rad trên clip sáng).
