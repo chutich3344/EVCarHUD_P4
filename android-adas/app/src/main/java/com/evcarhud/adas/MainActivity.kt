@@ -165,6 +165,8 @@ class MainActivity : Activity() {
         overlay.onTap = null; scene?.setOnTouchListener(null)
         // thoat che do chia doi: tra camera ve toan man, ban do ve cua so goc
         overlay.layoutParams = FrameLayout.LayoutParams(-1, -1).also { overlay.x = 0f; overlay.y = 0f }
+        hud.layoutParams = FrameLayout.LayoutParams(-1, -1); hud.x = 0f; hud.y = 0f
+        map.square = false; map.bannerPx = 0f
         val topMin = { 2.2f * u + 4.6f * u + 1.2f * u + 6f * u }   // duoi hang thong so + so toc do
         temp.layoutParams = FrameLayout.LayoutParams((27 * u).toInt(), (6.2f * u).toInt())
         map.layoutParams = FrameLayout.LayoutParams((26 * u).toInt(), (19.5f * u).toInt())
@@ -176,7 +178,11 @@ class MainActivity : Activity() {
 
     /** Chia doi man: trai = camera + lop ve ADAS, phai = ban do (khong keo duoc, o nhiet an). */
     private fun applySplit(w: Int) {
-        val half = w / 2
+        // 05/12 bo cuc da chot (gia-lap-vinfast-chia-6-4-v2): trai 60% camera + thanh so lieu, phai 40% ban do LANE, mep bang re ngang mep thanh tren
+        val half = (w * 0.6f).toInt()
+        val hh = root.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+        hud.layoutParams = FrameLayout.LayoutParams(half, hh); hud.x = 0f; hud.y = 0f
+        map.square = true; map.bannerPx = hud.topH(half, hh)
         overlay.setOnTouchListener(null)            // dam bao overlay nhan cham nut chip o nua trai
         overlay.onTap = null; scene?.setOnTouchListener(null)
         overlay.layoutParams = FrameLayout.LayoutParams(half, -1).also { overlay.x = 0f; overlay.y = 0f }
@@ -239,6 +245,7 @@ class MainActivity : Activity() {
             overlay.pip = false; btnGear.visibility = View.GONE
             overlay.onTap = null
             overlay.layoutParams = FrameLayout.LayoutParams(-1, -1); overlay.x = 0f; overlay.y = 0f
+            hud.layoutParams = FrameLayout.LayoutParams(-1, -1); hud.x = 0f; hud.y = 0f
             // 23/11 toi: khung 3D nho xuong goc DUOI-phai (tren-phai che chip HUD/LANE, nut cai dat va cot bien)
             showScene(px, root.height - ph - 1.6f * u, pw, ph)
             var dx = 0f; var dy = 0f

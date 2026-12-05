@@ -143,7 +143,7 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
         val ov = Overlay(ctx).also { it.overHood = prefs.overHood; it.signScale = SIGN_SCALE[prefs.signSize.coerceIn(0, 3)]; it.bars = false }
         val hb = HudBar(ctx).also { it.onSplit = { CarLayout.toggle(prefs) }; it.onGear = { toast("Chỉnh cài đặt trên điện thoại") } }
         val cp = FrameLayout(ctx).apply { addView(ov, FrameLayout.LayoutParams(-1, -1)); addView(hb, FrameLayout.LayoutParams(-1, -1)) }
-        val mp = TileMap(ctx).apply { source = prefs.mapSrc; autoDayNight = prefs.mapAuto }
+        val mp = TileMap(ctx).apply { source = prefs.mapSrc; autoDayNight = prefs.mapAuto; square = true }
         val ht = TextView(ctx).apply {
             setTextColor(0xffffffff.toInt()); textSize = 22f; setPadding(40, 40, 40, 40)
             text = "Mở app LANE trên điện thoại để bật camera / AI"

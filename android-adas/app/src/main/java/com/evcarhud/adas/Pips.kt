@@ -81,6 +81,8 @@ class TileMap(ctx: Context) : View(ctx) {
         set(v) { if (field != v) { field = v; invalidate() } }
     /** 05/12 Android Auto: chieu cao bang re (px) cho ngang mep thanh so lieu ben camera. 0 = mac dinh 24% chieu cao. */
     var bannerPx = 0f
+    /** 05/12 bo cuc 6/4 da chot: o ban do vuong goc, khong vien trang (ghep sat o camera). */
+    var square = false
         set(v) { field = v; invalidate() }
     private var err = ""
     /** Muc o ban do dang tai (nguyen) + muc zoom hien thi (le, chuyen muot). */
@@ -174,7 +176,7 @@ class TileMap(ctx: Context) : View(ctx) {
 
     override fun onDraw(cv: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
-        val rad = h * 0.08f
+        val rad = if (square) 0f else h * 0.08f
         clip.reset(); clip.addRoundRect(RectF(0f, 0f, w, h), rad, rad, Path.Direction.CW)
         cv.save(); cv.clipPath(clip)
         cv.drawColor(Color.rgb(21, 26, 34))
@@ -218,22 +220,24 @@ class TileMap(ctx: Context) : View(ctx) {
             p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.WHITE; cv.drawPath(arrow, p)
             cv.restore()
         } else {
-            p.style = Paint.Style.FILL; p.color = Color.argb(200, 255, 255, 255); p.textSize = h * 0.08f; p.textAlign = Paint.Align.CENTER
+            p.style = Paint.Style.FILL; p.color = Color.argb(200, 255, 255, 255); p.textSize = minOf(h * 0.08f, w * 0.06f); p.textAlign = Paint.Align.CENTER
             cv.drawText("Đang chờ GPS…", w / 2, h / 2, p)
         }
         if (Nav.active) { drawBanner(cv, w, h); cv.restore(); drawFrame(cv, w, h, rad); return }
         if (WazeNav.active) { drawWazeBanner(cv, w, h); cv.restore(); drawFrame(cv, w, h, rad); return }
         // thanh tieu de
         p.style = Paint.Style.FILL; p.color = Color.argb(225, 8, 10, 14)
-        cv.drawRect(0f, 0f, w, h * 0.15f, p)
-        p.color = Color.WHITE; p.textSize = h * 0.075f; p.textAlign = Paint.Align.LEFT
+        val th = if (bannerPx > 0f) bannerPx else h * 0.15f
+        cv.drawRect(0f, 0f, w, th, p)
+        p.color = Color.WHITE; p.textSize = minOf(th * 0.30f, w * 0.055f); p.textAlign = Paint.Align.LEFT
         val credit = if (source == "osm") "© OpenStreetMap" else "© Google"
-        cv.drawText(if (err.isNotEmpty()) "Lỗi tải bản đồ: $err" else "GPS điện thoại · $credit", h * 0.05f, h * 0.1f, p)
+        cv.drawText(if (err.isNotEmpty()) "Lỗi tải bản đồ: $err" else "GPS điện thoại · $credit", minOf(h * 0.05f, w * 0.05f), th * 0.62f, p)
         cv.restore()
         drawFrame(cv, w, h, rad)
     }
 
     private fun drawFrame(cv: Canvas, w: Float, h: Float, rad: Float) {
+        if (square) return
         p.style = Paint.Style.STROKE; p.strokeWidth = 4f; p.color = Color.argb(230, 255, 255, 255)
         cv.drawRoundRect(RectF(2f, 2f, w - 2, h - 2), rad, rad, p)
     }

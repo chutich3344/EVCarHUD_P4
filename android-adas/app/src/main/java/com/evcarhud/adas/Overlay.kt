@@ -94,7 +94,7 @@ class Overlay(ctx: Context) : View(ctx) {
 
     private fun layoutScale() {
         // 23/11: chia doi man -> camera VUA KHUNG (khong cat, khong meo), nam giua nua trai; toan man van phu kin
-        s = if (split && !calib) minOf(width / imgW.toFloat(), height / imgH.toFloat()) else max(width / imgW.toFloat(), height / imgH.toFloat())
+        s = if (split && !calib && bars) minOf(width / imgW.toFloat(), height / imgH.toFloat()) else max(width / imgW.toFloat(), height / imgH.toFloat())
         ox = (width - imgW * s) / 2
         oy = (height - imgH * s) / 2
     }
