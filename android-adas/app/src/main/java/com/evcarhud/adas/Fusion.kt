@@ -100,6 +100,7 @@ class Fusion {
     private var leadF = Float.NaN; private var leadVf = 0f; private var leadFAt = 0L; private var leadFId = -2
     private var cutId = -1; private var cutUntil = 0L
     private var matchId = -1; private var matchAt = 0L; private var yCandId = -1; private var yCandN = 0
+    private var yCandAt = 0L; private var candAt = 0L   // seenAt da dem (review Codex 05/12: chi dem lan YOLO MOI, op 10 Hz dung lai cung 1 quan sat)
     private var jumpN = 0; private var jumpTo = 0f; private var leadSeenAt = 0L; private var leadSrcF = '-'
 
     /** Cap nhat theo vet voi 1 lan YOLO. tMs: moc chup khung. vEgo m/s, yawRate rad/s (pose openpilot). */
@@ -371,7 +372,7 @@ class Fusion {
         // review Codex 05/12: chi giu xe cu khi no van la ung vien hop le (vua thanh cat ngang/nguoc chieu -> bo ngay)
         if (cur != null && candOk(cur) && best != null && best.id != cur.id) {
             if (best.X < cur.X * 0.6f || best.X < cur.X - 8f) {
-                if (candId == best.id) candN++ else { candId = best.id; candN = 1 }
+                if (candId == best.id) { if (best.seenAt != candAt) candN++ } else { candId = best.id; candN = 1 }; candAt = best.seenAt
                 if (candN < (if (still) 3 else 2) && best.X > 6f) best = cur
             } else best = cur
         }
@@ -396,7 +397,7 @@ class Fusion {
             else {
                 // YOLO gan hon openpilot (xe may chen sat, openpilot sot): phai thay 2 lan lien tiep moi lay
                 yProp = true
-                if (yCandId == best.id) yCandN++ else { yCandId = best.id; yCandN = 1 }
+                if (yCandId == best.id) { if (best.seenAt != yCandAt) yCandN++ } else { yCandId = best.id; yCandN = 1 }; yCandAt = best.seenAt
                 // cung vet vua do bang openpilot (< 2 s) ma YOLO bong ngan lai ~1/2 (giao lo d1 13,6 -> 7,7 m): YOLO hop sai -> can 1 s on dinh
                 val need = if (tMs - best.oAt < 2000) 6 else if (still) 3 else 2
                 if (yCandN >= need || !opOk) { dist = max(1f, bK); src = 'Y' }
