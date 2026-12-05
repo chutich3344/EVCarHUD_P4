@@ -95,3 +95,26 @@ jobs:
           test -n "$APK"
           TAG="app-lan-unified-0.1.${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "EVCarHUD LANE Unified 0.1.${GITHUB_RUN_NUMBER}" --notes "Integration build from $GITHUB_SHA. CI passed; road validation pending." --prerelease
+
+  # 05/12 (chu du an duyet): ban thu chay tay (workflow_dispatch) tren nhanh tac vu -> pre-release rieng de tai .apk thang tren dien thoai.
+  # Moi lan 1 tag moi (khong de/xoa ban cu), KHONG phai ban unified/stable.
+  publish-test:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref_name != 'lane/integration'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: lan-*
+          merge-multiple: true
+      - name: Publish branch test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK=$(find . -maxdepth 1 -name 'lan-*.apk' -print -quit)
+          test -n "$APK"
+          TAG="app-lan-thu-$(basename "$APK" .apk | sed 's/^lan-//')-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "LANE thử ($GITHUB_REF_NAME) $(basename "$APK")" --notes "Bản thử chạy tay từ nhánh $GITHUB_REF_NAME ($GITHUB_SHA). Chưa tích hợp lane/integration, chưa test thực địa." --prerelease
