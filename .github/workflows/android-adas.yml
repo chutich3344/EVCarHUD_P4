@@ -70,6 +70,23 @@ jobs:
           echo "SHORT=$SHORT" >> "$GITHUB_ENV"
           echo "SHA=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
 
+      - name: Verify APK signatures and integrity
+        working-directory: .
+        run: |
+          set -euo pipefail
+          APK="lan-$SHORT.apk"
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK not found}}"
+          APKSIGNER=$(find "$SDK/build-tools" -name apksigner -type f | sort -V | tail -1)
+          test -x "$APKSIGNER"
+          unzip -tq "$APK"
+          # Default verification starts at manifest minSdk 26 and may skip V1.
+          # Explicitly exercise both signature schemes, including V1.
+          "$APKSIGNER" verify --min-sdk-version 23 --verbose --print-certs "$APK" | tee /tmp/lan-signatures.txt
+          grep -q 'Verified using v1 scheme (JAR signing): true' /tmp/lan-signatures.txt
+          grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' /tmp/lan-signatures.txt
+          sha256sum "$APK" > "$APK.sha256"
+          sha256sum -c "$APK.sha256"
+
       - uses: actions/upload-artifact@v4
         with:
           name: lan-${{ env.SHORT }}

@@ -151,7 +151,7 @@ class MirrorCam(
     private val cm get() = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     @Volatile private var camNet: Network? = null
     @Volatile private var bound = false
-    private var netCb: ConnectivityManager.NetworkCallback? = null
+    @Volatile private var netCb: ConnectivityManager.NetworkCallback? = null
 
     private val netLock = Object()
     private val profile = CameraWifi.get(ctx, kind)
@@ -206,14 +206,14 @@ class MirrorCam(
                 override fun onLost(n: Network) {
                     if (netCb !== this) return
                     synchronized(netLock) {
-                        if (camNet == n) { camNet = null; registered70 = false; log("Camera network lost") }
+                        if (camNet == n) { camNet = null; registered70 = false; log("Camera network lost"); if(is70) { netCb=null; try { cm.unregisterNetworkCallback(this) } catch (_: Exception) {} } }
                         netLock.notifyAll()
                     }
                 }
                 override fun onUnavailable() {
                     synchronized(netLock) {
                         if(netCb !== this) return
-                        netCb = null; camNet = null; denied = hiddenMode; retryNetAt=SystemClock.elapsedRealtime()+30000L
+                        netCb = null; camNet = null; denied = hiddenMode; retryNetAt=SystemClock.elapsedRealtime()+(if(is70) 10000L else 30000L)
                         if(hiddenMode && !failureReported) { failureReported=true; CameraWifi.failure = kind }
                         netLock.notifyAll()
                     }
@@ -227,14 +227,14 @@ class MirrorCam(
                 if(!hiddenMode) cm.allNetworks.firstOrNull { correctNet(it) &&
                     cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true }?.let { acceptNet(it) }
             } catch (_: Exception) {
-                netCb = null; denied = hiddenMode; retryNetAt=SystemClock.elapsedRealtime()+30000L
+                netCb = null; denied = hiddenMode; retryNetAt=SystemClock.elapsedRealtime()+(if(is70) 10000L else 30000L)
                 if(hiddenMode && !failureReported) { failureReported=true; CameraWifi.failure = kind }
                 log("Camera Wi-Fi request failed"); return null
             }
         }
         synchronized(netLock) {
             val end = SystemClock.elapsedRealtime() + timeoutMs
-            while (want && !denied && camNet == null && SystemClock.elapsedRealtime() < end) {
+            while (want && !denied && camNet == null && netCb!=null && SystemClock.elapsedRealtime() < end) {
                 try { netLock.wait(end - SystemClock.elapsedRealtime()) } catch (_: InterruptedException) { break }
             }
         }
@@ -523,7 +523,7 @@ class MirrorCam(
                 retry++
                 // 70mai: lan mo vua roi KHONG ra khung nao = phien co the chet han -> register lai lan sau (chap nhan
                 // 1 "ting" de hoi phuc). Co ra khung (chi giat/treo) -> GIU registered70 -> noi lai KHONG register (im).
-                if (is70) { failed70++; registered70 = false }
+                if (is70) { failed70++; if(!gotFrame || camNet!=net) registered70 = false }
                 // Luong vua roi DA tung ra khung (chi giat/treo) -> noi lai NHANH cho muot, nhat la 70mai
                 // (da nho goodPath nen mo thang luong cu). Chua bao gio ra khung -> giai do dan tranh dap cam.
                 val quick = gotFrame

@@ -70,7 +70,7 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
         root = FrameLayout(this).apply { setBackgroundColor(0xff0b0e13.toInt()) }
-        overlay = Overlay(this).also { it.overHood = prefs.overHood; it.signScale = SIGN_SCALE[prefs.signSize.coerceIn(0, 3)] }
+        overlay = Overlay(this).also { it.overHood = prefs.overHood; it.signScale = SIGN_SCALE[prefs.signSize.coerceIn(0, 3)]; it.showBatteryTemp=prefs.showTemp }
         temp = TempPip(this)
         map = TileMap(this).apply { source = prefs.mapSrc; autoDayNight = prefs.mapAuto }
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
@@ -123,7 +123,7 @@ class MainActivity : Activity() {
         }
         askPerms()
         handleNav(intent)
-        if (b == null) root.post { if (!isFinishing) showStartupCheck() }
+        if (b == null && prefs.camSrc != "phone" && CameraWifi.get(this,prefs.camSrc)==null && CameraWifi.hidden(this,prefs.camSrc)) root.post { if (!isFinishing) showStartupCheck() }
     }
 
     override fun onNewIntent(i: Intent) {
@@ -161,6 +161,7 @@ class MainActivity : Activity() {
         overlay.pip = false; btnGear.visibility = View.GONE   // applyScene bat lai khi 3D toan man
         if (prefs.scene3d == 1 && !overlay.calib) { applyScene(w); return }
         if (prefs.splitScreen) { applySplit(w); return }
+        map.flatSplit = false
         val u = w / 100f
         overlay.onTap = null; scene?.setOnTouchListener(null)
         // thoat che do chia doi: tra camera ve toan man, ban do ve cua so goc
@@ -285,7 +286,7 @@ class MainActivity : Activity() {
         if (prefs.scene3d == 1 && overlay.calib) { hideScene(); if (!prefs.splitScreen && overlay.layoutParams.width != -1) { sizePips(root.width); return } }
         if (prefs.splitScreen) { applySplit(root.width); return }
         val c = overlay.calib || prefs.hidePip      // hidePip = tat nhanh het cua so noi
-        temp.visibility = if (prefs.showTemp && !c) View.VISIBLE else View.GONE
+        temp.visibility = View.GONE
         map.visibility = if (prefs.showMap && !c) View.VISIBLE else View.GONE
         // canh 3D thay ban do (khong chia doi): nam dung o cua so ban do
         if (prefs.scene3d == 2 && !overlay.calib && map.width > 1) { map.visibility = View.GONE; showScene(map.x, map.y, map.width, map.height) }
@@ -328,7 +329,9 @@ class MainActivity : Activity() {
             if (started && failed != null && failed == prefs.camSrc) {
                 CameraWifi.failure = null
                 val ssid = CameraWifi.get(this@MainActivity,failed)?.ssid
-                if (ssid != null && startupDialog?.isShowing != true) AlertDialog.Builder(this@MainActivity).setTitle("Không kết nối được Wi-Fi camera")
+                if (failed=="70mai") {
+                    toast("70mai chưa kết nối · đang tự thử lại. Cài đặt Camera để đổi Wi-Fi hoặc mật khẩu.")
+                } else if (ssid != null && startupDialog?.isShowing != true) AlertDialog.Builder(this@MainActivity).setTitle("Không kết nối được Wi-Fi camera")
                     .setMessage("Có thể sai mật khẩu, camera ngoài vùng phủ hoặc Android chưa cho phép kết nối riêng.")
                     .setPositiveButton("Nhập mật khẩu") { _,_ -> cameraPassword(failed,ssid) }
                     .setNeutralButton("Wi-Fi thường") { _,_ -> CameraWifi.setHidden(this@MainActivity,failed,false); svc?.restartCam(); toast("Kết nối Wi-Fi camera trong cài đặt Android") }
@@ -371,7 +374,7 @@ class MainActivity : Activity() {
             .setNegativeButton("Kiểm tra lại",null)
             .setNeutralButton("Chọn camera"){_,_->
                 AlertDialog.Builder(this).setTitle("Nguồn camera").setItems(arrayOf("Điện thoại","70mai","Sinjet")){_,i->
-                    if(i==0){prefs.camSrc="phone";svc?.switchCam()}else chooseCameraWifi(if(i==1)"70mai" else "mirror")
+                    selectSavedCamera(if(i==0)"phone" else if(i==1)"70mai" else "mirror")
                 }.show()
             }.create()
         startupDialog=d; d.show()
@@ -399,6 +402,15 @@ class MainActivity : Activity() {
         d.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { completed=0;logged=false;cameraUi.removeCallbacks(update);update.run() }
         d.setOnDismissListener {cameraUi.removeCallbacks(update);startupDialog=null}
         update.run()
+    }
+    private fun selectSavedCamera(kind: String) {
+        if(kind!="phone" && CameraWifi.hidden(this,kind) && CameraWifi.get(this,kind)==null) {
+            chooseCameraWifi(kind); return
+        }
+        val changed=prefs.camSrc!=kind
+        prefs.camSrc=kind
+        if(changed) svc?.switchCam() else svc?.ensureSavedCam()
+        refreshSettings()
     }
     private fun chooseCameraWifi(kind: String) {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
@@ -442,7 +454,10 @@ class MainActivity : Activity() {
         }.setNegativeButton("Hủy",null).show()
     }
     private fun connectCameraWifi(kind: String, ssid: String, pass: String) {
+        val old=CameraWifi.get(this,kind)
+        val same=old?.ssid==ssid && old?.password==pass && CameraWifi.hidden(this,kind)
         CameraWifi.failure=null
+        if(same && prefs.camSrc==kind) { svc?.ensureSavedCam(); refreshSettings(); return }
         CameraWifi.select(kind,ssid,pass)
         CameraWifi.setHidden(this,kind,true)
         val changed=prefs.camSrc!=kind
@@ -518,7 +533,7 @@ class MainActivity : Activity() {
     private fun onOff(b: Boolean) = if (b) "bật" else "tắt"
 
     private fun settingCats(): List<SettingsView.Cat> {
-        return listOf(
+        return listOfNotNull(
             SettingsView.Cat("canh", "Cảnh báo", { if (prefs.beep) "ting · ${if (prefs.signs) "biển" else "tắt biển"}" else "im lặng" }) { listOf(
                 T("Tiếng ting cảnh báo", "lệch làn, xe trước quá gần, vượt tốc độ", { prefs.beep }, { b -> prefs.beep = b; if (b) svc?.beeper?.test() }, false),
                 S("Âm lượng", null, listOf("Nhỏ", "Vừa", "To"), { prefs.vol }, { k -> prefs.vol = k; svc?.beeper?.setVolume(k); svc?.beeper?.test() }, true),
@@ -536,7 +551,7 @@ class MainActivity : Activity() {
             SettingsView.Cat("cam", "Camera", { (when (prefs.camSrc) { "mirror" -> "cam gương"; "70mai" -> "70mai"; else -> "ĐT" }) + " · " + (if (!prefs.autoCalib) "chỉnh tay" else if (prefs.calibrated) "đã hiệu chỉnh" else "đang học") }) { listOfNotNull(
                 S("Nguồn camera", null, listOf("Điện thoại", "Cam gương", "70mai"), { when (prefs.camSrc) { "mirror" -> 1; "70mai" -> 2; else -> 0 } }, { k ->
                     val m = when (k) { 1 -> "mirror"; 2 -> "70mai"; else -> "phone" }
-                    if (m == "phone") { prefs.camSrc=m; svc?.switchCam() } else chooseCameraWifi(m)
+                    selectSavedCamera(m)
                 }, false),
                 A("Kiểm tra kết nối", "Wi-Fi kép, Internet, camera, AI", null) { showStartupCheck() },
                 if (prefs.camSrc != "phone") A("Chọn Wi-Fi camera", CameraWifi.get(this,prefs.camSrc)?.ssid ?: "Chưa lưu camera", null) { chooseCameraWifi(prefs.camSrc) } else null,
@@ -559,7 +574,7 @@ class MainActivity : Activity() {
             ) },
             SettingsView.Cat("hien", "Hiển thị", { if (prefs.hidePip) "ẩn PiP" else listOfNotNull(if (prefs.showMap) "bản đồ" else null, if (prefs.showTemp) "nhiệt" else null).joinToString(" · ").ifEmpty { "gọn" } }) { listOf(
                 T("Chia đôi màn (camera | bản đồ)", "trái camera + ADAS, phải bản đồ · bật nhanh bằng nút ◫ trên màn", { prefs.splitScreen }, { b -> prefs.splitScreen = b; overlay.split = b; sizePips(root.width) }, true),
-                A("Mẫu xe 3D của mình", "chọn file .glb (vd VF7 tải từ Sketchfab) · tự co về dài 4,6 m", if (prefs.egoGlb.isNotEmpty()) "File .glb" else if (prefs.egoKind == "basic") "Cơ bản" else "VF7 trắng") { egoModelDialog() },
+                // 05/12: an "Mau xe 3D" (3D dang an, nut 3D GONE) - giu egoModelDialog() de bat lai
                 T("Ẩn cửa sổ nổi (PiP)", "ẩn nhanh bản đồ + ô nhiệt để xem camera gọn", { prefs.hidePip }, { b -> prefs.hidePip = b; showPips() }, false),
                 T("Bản đồ góc", "kéo để đổi góc", { prefs.showMap }, { b -> prefs.showMap = b; showPips() }, false),
                 S("Nguồn bản đồ", null, listOf("Google tối", "OpenStreetMap"), { if (prefs.mapSrc == "osm") 1 else 0 }, { k -> prefs.mapSrc = if (k == 1) "osm" else "google"; map.source = prefs.mapSrc }, false),
@@ -568,17 +583,19 @@ class MainActivity : Activity() {
                 S("Nguồn dẫn đường (bản đồ + màn xe Android Auto)", "Waze/Google Maps chạy nền: LANE vẽ bảng rẽ của app đó · Google Maps cần quyền đọc thông báo", listOf("Tự động", "LANE", "Waze", "Google Maps"),
                     { listOf("auto", "lane", "waze", "gmaps").indexOf(prefs.navSrc).coerceAtLeast(0) },
                     { k -> prefs.navSrc = listOf("auto", "lane", "waze", "gmaps")[k]; if (k == 3 || k == 0) gmapsAccess() }, true),
-                T("Ô nhiệt độ máy", null, { prefs.showTemp }, { b -> prefs.showTemp = b; showPips() }, false),
+                T("Ô nhiệt độ pin", "Hiển thị nhiệt độ pin ở góc dưới trái", { prefs.showTemp }, { b -> prefs.showTemp = b; overlay.showBatteryTemp = b; showPips() }, false),
                 T("Vạch làn kéo xuống đáy màn", "tắt = cắt ở mép taplo", { prefs.overHood }, { b -> prefs.overHood = b; overlay.overHood = b; overlay.invalidate() }, false),
             ) },
             SettingsView.Cat("hud", "HUD & kết nối", { if (svc?.hudConnected() == true) "đã nối" else "chưa nối" }) { listOf(
                 A("Trạng thái HUD", svc?.hudStatus() ?: "dịch vụ chưa chạy", null) { },
                 A("Tìm lại HUD", "quên HUD cũ, dò lại", null) { svc?.findHudAgain(); toast("Đang tìm HUD…"); refreshSettings() },
                 T("Gửi biển tốc độ lên HUD", "biển camera đọc được (cần firmware 1.0.57)", { prefs.hudSign }, { b -> prefs.hudSign = b }, true),
+                // 05/12: an "Android Auto – kiem tra USB" (chi la huong dan, LANE chua chieu duoc len AA) - giu aaGuide()
                 H("Waze Mod"),
                 A("Nối thẳng Waze Mod", svc?.wazeStatus() ?: "", null) { wazeAccess() },
             ) },
-            SettingsView.Cat("dan", "Dẫn đường", { if (Nav.active) "đang dẫn" else if (prefs.hereKey.isEmpty()) "OSRM" else "HERE" }) { listOfNotNull(
+            // 05/12 (chu du an chon An): muc Dan duong chi hien khi dang dan (de con nut Ket thuc), dan duong dung Waze/GOFA
+            if (!Nav.active) null else SettingsView.Cat("dan", "Dẫn đường", { if (Nav.active) "đang dẫn" else if (prefs.hereKey.isEmpty()) "OSRM" else "HERE" }) { listOfNotNull(
                 if (Nav.active) A("Kết thúc dẫn đường", Nav.dest?.name, null) { Nav.stop(); refreshSettings() } else null,
                 A("Cách dùng", "mở trạm từ app EVCarHUD Charge, hoặc chia sẻ link HERE WeGo / Google Maps vào app này", null) { },
                 A("Khoá HERE (tính đường)", if (prefs.hereKey.isEmpty()) "chưa có, đang dùng OSRM" else "đã lưu …" + prefs.hereKey.takeLast(4), null) { hereKeyDialog() },
@@ -592,6 +609,7 @@ class MainActivity : Activity() {
             SettingsView.Cat("kt", "Kỹ thuật", { "chẩn đoán" }) { listOf(
                 A("Số liệu AI + ghi 1 khung", null, null) { diag() },
                 A("Video Replay AI", "Thử YOLO và đèn từ video đã quay; chỉ dùng khi dừng xe", null) { pickReplay() },
+                A("Gửi log lên Drive", "Chia sẻ file log trực tiếp sang Google Drive khi đã dừng xe", null) { shareDiagnostic() },
                 A("Xuất Diagnostic Log", "Lưu file .txt vào Drive hoặc bộ nhớ khi đã dừng xe", null) { exportDiagnostic() },
                 A("Xem ảnh mô hình AI đang thấy", null, null) { showModelView() },
                 T("Hiện dòng test/log trên màn", "dòng trạng thái AI + dòng \"Cam: FFMPEG…\" + số liệu hiệu chỉnh · tắt thì ẩn hết, vẫn giữ cảnh báo thật", { prefs.showDbg }, { b -> prefs.showDbg = b }, false),
@@ -642,6 +660,45 @@ class MainActivity : Activity() {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("video/*"), 10)
         } catch (_: Exception) { toast("Không mở được trình chọn video") }
+    }
+
+    private fun shareDiagnostic() {
+        val service=svc
+        val stamp=java.text.SimpleDateFormat("yyyyMMdd-HHmmss",java.util.Locale.US).format(java.util.Date())
+        val name="lane-${appVer()}-$stamp.txt"
+        Thread {
+            try {
+                val log=service?.diagnosticText()?.takeIf { it.isNotBlank() }
+                    ?: java.io.File(filesDir,"log-lan.txt").readText()
+                val dir=java.io.File(cacheDir,"diagnostic-share").apply { mkdirs() }
+                dir.listFiles()?.filter { it.isFile && System.currentTimeMillis()-it.lastModified()>86400000L }?.forEach { it.delete() }
+                val f=java.io.File(dir,name)
+                f.writeText(log,Charsets.UTF_8)
+                val uri=androidx.core.content.FileProvider.getUriForFile(this,packageName+".diagnostics",f)
+                runOnUiThread {
+                    if(isFinishing || isDestroyed) return@runOnUiThread
+                    val send=Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_STREAM,uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    send.clipData=android.content.ClipData.newRawUri(name,uri)
+                    try {
+                        startActivity(Intent(send).setPackage("com.google.android.apps.docs"))
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        try { startActivity(Intent.createChooser(send,"Gửi Diagnostic Log")) }
+                        catch (_: Exception) { toast("Không có ứng dụng chia sẻ log") }
+                    } catch (_: Exception) { toast("Không mở được Google Drive; dùng Xuất Diagnostic Log") }
+                }
+            } catch (e: Exception) { runOnUiThread { toast("Lỗi chuẩn bị log: ${e.message}") } }
+        }.start()
+    }
+
+    private fun aaGuide() {
+        AlertDialog.Builder(this).setTitle("AA LAB – kiểm tra tương thích")
+            .setMessage("1. Đỗ xe, bật Android Auto trên VinFast.\n2. Cắm cáp USB dữ liệu, mở khóa điện thoại và xác nhận kết nối.\n3. Mở Waze hoặc Google Maps trên màn xe.\n4. Mở LANE trên điện thoại, kiểm tra 70mai và HUD P4 vẫn có dữ liệu.\n5. Tắt màn điện thoại khi xe đỗ, kiểm tra HUD và log; bật lại nếu mất dữ liệu.\n\nBản này chỉ kiểm tra kết nối song song, chưa có AA Bridge hoặc hiển thị LANE trên màn xe. Không cần Shizuku.")
+            .setPositiveButton("Cài đặt Android Auto") { _, _ ->
+                try { startActivity(Intent("android.settings.APPLICATION_DETAILS_SETTINGS",android.net.Uri.parse("package:com.google.android.projection.gearhead"))) }
+                catch (_: Exception) { toast("Tìm Android Auto trong Cài đặt điện thoại") }
+            }.setNegativeButton("Đóng",null).show()
     }
 
     private fun exportDiagnostic() {
