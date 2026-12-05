@@ -144,30 +144,29 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs) : Surfac
         map?.let { if (it.visibility == View.VISIBLE) it.update(sn) }
     }
 
-    /** Giong MainActivity: 1 man = camera toan man + ban do o goc phai duoi; chia doi = camera | ban do.
-     *  05/12: man VinFast chi cho Android Auto phan BEN PHAI (khung gan vuong ~1,4:1, ben trai la thong tin xe)
-     *  -> khung hep (rong/cao < 1,8) chia TREN/DUOI 6/4: camera tren 60%, ban do duoi 40%. */
+    /** Vung Android Auto bao la nhin thay (tru thanh menu/nut cua xe). Rong = ca Surface. */
+    private val vis = android.graphics.Rect()
+
+    /** Giong MainActivity: 1 man = camera toan man + ban do o goc phai duoi; chia doi = camera trai | ban do phai.
+     *  05/12 Kevin: man VinFast chi cho Android Auto phan BEN PHAI, trong do chia TRAI/PHAI 6/4
+     *  (camera 60% | ban do 40%), duoi van con thanh menu cua xe -> chi ve trong vung nhin thay (onVisibleAreaChanged). */
     private fun layoutViews() {
         val ov = overlay ?: return; val mp = map ?: return
         if (w <= 0 || h <= 0) return
         ov.split = split
-        val narrow = w.toFloat() / h < 1.8f
-        if (split && narrow) {
-            val camH = (h * 0.6f).toInt()   // Kevin 05/12: chia 6/4 (camera 60% tren, ban do 40% duoi)
-            ov.layoutParams = FrameLayout.LayoutParams(-1, camH); ov.x = 0f; ov.y = 0f
-            mp.layoutParams = FrameLayout.LayoutParams(-1, h - camH); mp.x = 0f; mp.y = camH.toFloat()
-            mp.visibility = View.VISIBLE
-        } else if (split) {
-            val half = w / 2
-            ov.layoutParams = FrameLayout.LayoutParams(half, -1); ov.x = 0f; ov.y = 0f
-            mp.layoutParams = FrameLayout.LayoutParams(w - half, -1); mp.x = half.toFloat(); mp.y = 0f
+        val r = if (vis.width() > 0 && vis.height() > 0) android.graphics.Rect(vis) else android.graphics.Rect(0, 0, w, h)
+        val vw = r.width(); val vh = r.height()
+        if (split) {
+            val camW = (vw * 0.6f).toInt()
+            ov.layoutParams = FrameLayout.LayoutParams(camW, vh); ov.x = r.left.toFloat(); ov.y = r.top.toFloat()
+            mp.layoutParams = FrameLayout.LayoutParams(vw - camW, vh); mp.x = (r.left + camW).toFloat(); mp.y = r.top.toFloat()
             mp.visibility = View.VISIBLE
         } else {
-            val u = minOf(w.toFloat(), h * 1.78f) / 100f   // khung hep: PiP theo chieu cao, khong qua to
-            ov.layoutParams = FrameLayout.LayoutParams(-1, -1); ov.x = 0f; ov.y = 0f
+            val u = minOf(vw.toFloat(), vh * 1.78f) / 100f   // khung hep: PiP theo chieu cao, khong qua to
+            ov.layoutParams = FrameLayout.LayoutParams(vw, vh); ov.x = r.left.toFloat(); ov.y = r.top.toFloat()
             val mw = (30 * u).toInt(); val mh = (22f * u).toInt()
             mp.layoutParams = FrameLayout.LayoutParams(mw, mh)
-            mp.x = w - mw - 1.8f * u; mp.y = h - mh - 1.8f * u
+            mp.x = r.right - mw - 1.8f * u; mp.y = r.bottom - mh - 1.8f * u
             mp.visibility = if (prefs.showMap) View.VISIBLE else View.GONE
         }
         ov.requestLayout(); mp.requestLayout()
@@ -180,7 +179,7 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs) : Surfac
         bound = try { car.bindService(Intent(car, AdasService::class.java), conn, Context.BIND_AUTO_CREATE) } catch (_: Throwable) { false }
     }
 
-    override fun onVisibleAreaChanged(visibleArea: android.graphics.Rect) {}
+    override fun onVisibleAreaChanged(visibleArea: android.graphics.Rect) { vis.set(visibleArea); layoutViews() }
     override fun onStableAreaChanged(stableArea: android.graphics.Rect) {}
     override fun onSurfaceDestroyed(c: SurfaceContainer) { release() }
 
