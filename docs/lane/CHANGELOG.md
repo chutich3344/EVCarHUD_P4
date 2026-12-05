@@ -1,3 +1,8 @@
 # Changelog
 V160 — 03/12/2026: integration baseline, see [handoff](HANDOFF.md) and [historical CORE changelog](../LANE_CORE_CHANGELOG.md).
 Next: unified workflow, branch/issue coordination, no Android source changes in setup commit.
+
+05/12/2026 — Issue #27 (Claude): Android Auto hiện layout LANE trên màn xe (car/LaneCarService, CarBus; AdasService showing/prevFan; Car App 1.7.0). Chưa build. [Bàn giao](handoffs/issue-27.md). Bổ sung: khung hẹp VinFast chia trên/dưới; nguồn dẫn đường LANE/Waze/Google Maps (GmapsNotif). Bố cục mới (HudBar) cho cả điện thoại + màn xe, 6/4·4/6·1 màn, YouTube WebView, popup + RemoteActivity.
+- 05/12: ẩn thanh HudBar khi mở Cài đặt trên điện thoại (trước đó đè lên màn Cài đặt kính mờ) — Issue #27.
+- 05/12: chia đôi trên điện thoại theo giả lập đã chốt: trái 60% camera phủ kín + thanh số liệu đủ 4 ô, phải 40% bản đồ LANE vuông góc, thanh tiêu đề ngang mép thanh trên (TileMap.square/bannerPx) — Issue #27.
+- 05/12: gộp nhánh claude/project-thread-78p874 (234041f: TLight mới — ghép đèn xa, chọn màu đa số trên giàn; Mai70Cam; ô MAP không tắt sau 30 s) để bản thử có đèn mới. Xung đột: giữ HudBar/Overlay.bars, TileMap.square (flatSplit để false), giữ cả 2 dòng Cài đặt.

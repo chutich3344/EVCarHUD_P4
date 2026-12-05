@@ -5,6 +5,14 @@ import android.content.Context
 /** Cai dat luu tren may. */
 class Prefs(ctx: Context) {
     private val p = ctx.getSharedPreferences("adas", Context.MODE_PRIVATE)
+    init { WazeNav.pick = navSrc }
+    /** 05/12: SharedPreferences goc cho man xe Android Auto (car/CarLayout, nghe thay doi tu dien thoai remote). */
+    val raw get() = p
+
+    /** 05/12 Android Auto: nguon dan duong cho ban do (man phu tren xe + PiP): auto / lane / waze / gmaps. */
+    var navSrc: String
+        get() = p.getString("navSrc", "auto") ?: "auto"
+        set(v) { p.edit().putString("navSrc", v).apply(); WazeNav.pick = v }
 
     var calibrated: Boolean
         get() = p.getBoolean("calib", false)

@@ -39,7 +39,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
                /** Mui ten sang trong hop: 'U' di thang / 'L' re trai / 'R' re phai (null = khong co), mau mui ten. */
                val arrow: Char? = null, val arrowCol: Char? = null)
     /** Ket qua 1 lan quet: mau den chinh (R/Y/G, null = khong thay), so giay doc duoc (null = khong co/khong doc duoc). */
-    class Res(val col: Char?, val sec: Int?, val lamps: List<Lamp>, val ms: Long, val night: Boolean = false) {
+    class Res(val col: Char?, val sec: Int?, val lamps: List<Lamp>, val ms: Long, val night: Boolean = false, val diagnostic: String = "") {
         /** Huong duoc di theo mui ten XANH trong lan quet nay (vd "U", "UL"). */
         val go: String get() = lamps.filter { it.arrow != null && it.arrowCol == 'G' }.mapNotNull { it.arrow }.distinct().sorted().joinToString("")
     }
@@ -57,6 +57,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
     private val inp = FloatBuffer.allocate(3 * IW * IH)
     private val inpZ = FloatBuffer.allocate(3 * ZW * ZH)
     private val inpN = FloatBuffer.allocate(3 * IW * IH_N)
+    private var blobScan = 0
     @Volatile private var zoom = false
 
     init {
@@ -120,28 +121,46 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         var vs = 0L; var vn = 0
         for (yy in 0 until hh / 2 step 16) for (xx in 0 until w step 16) { vs += hsv(rgb(xx, yy)) and 255; vn++ }
         val night = vn > 0 && vs / vn < NIGHT_V
-        val cand = if (night) infer(s, inpN, (RX0 * w).toInt(), 0, (RX1 * w).toInt(), (0.58f * hh).toInt(), IW, IH_N)
+        val cand = if (night) infer(s, inpN, (RX0 * w).toInt(), 0, (RX1 * w).toInt(), (0.62f * hh).toInt(), IW, IH_N)
                    else infer(s, inp, (RX0 * w).toInt(), 0, (RX1 * w).toInt(), (RY1 * hh).toInt(), IW, IH)
         // 24/11 ("bat tu xa cham"): den xa nho nam o dai chan troi giua khung -> quet them vung nay o do phan giai cao hon
         // (Test06: thay den xanh som hon ~3,5 s). Chi khi xe dang chay va chua thay den gan (den gan thi lan quet chinh du).
         if (zoom && cand.none { it[4] >= 0.4f && it[3] - it[1] >= 0.03f * hh })
             cand += infer(s, inpZ, (ZX0 * w).toInt(), (ZY0 * hh).toInt(), (ZX1 * w).toInt(), (ZY1 * hh).toInt(), ZW, ZH)
+        val rawCount=cand.size
+        var blobCount=0
+        // Independent color proposals only guide a second detector crop.
+        // A colored blob alone is never a traffic signal or HUD output.
+        if(zoom && cand.none { it[4]>=0.35f } && (++blobScan % 2 == 0)) {
+            val proposals=lightProposals(night)
+            blobCount=proposals.size
+            proposals.firstOrNull()?.let { b ->
+                val cx=(b[0]+b[2])/2; val cy=(b[1]+b[3])/2
+                val cw=(w*0.32f).toInt().coerceAtLeast(32)
+                val ch=(hh*0.32f).toInt().coerceAtLeast(32)
+                val x=(cx-cw/2).coerceIn(0,max(0,w-cw))
+                val y=(cy-ch/2).coerceIn(0,max(0,hh-ch))
+                cand += infer(s,inpZ,x,y,min(w,x+cw),min(hh,y+ch),ZW,ZH)
+            }
+        }
         cand.sortByDescending { it[4] }
         val keep = ArrayList<FloatArray>()
         for (c in cand) if (keep.none { iou(it, c) > 0.4f }) keep += c
 
         class L(val b: IntArray, val conf: Float, val col: Char?, val cd: Cd?, val ar: Pair<Char, Char?>? = null)
         val lamps = ArrayList<L>(); val cds = ArrayList<L>()
+        var small=0; var colorRejected=0; var signRejected=0
         for (k in keep.take(8)) {
             val b = intArrayOf(max(0, k[0].toInt()), max(0, k[1].toInt()), min(w, k[2].toInt()), min(hh, k[3].toInt()))
-            if (b[2] - b[0] < 4 || b[3] - b[1] < 4) continue
+            if (b[2] - b[0] < 4 || b[3] - b[1] < 4) { small++; continue }
             // 24/11 toi (cam dien thoai): ban dem hang loat cham vang/do nho (1x2% khung: den duong, bien quang cao) chop 1-2 lan
             // roi mat -> the den hien/tat lien tuc. Dem chi nhan hop den cao >= 3% khung (~22 px, den o gan giao lo).
-            if (night && b[3] - b[1] < 0.018f * hh) continue
+            if (night && b[3] - b[1] < 0.018f * hh) { small++; continue }
             if ((lamps + cds).any { inside(b, it.b, 0.6f) }) continue
             var col = lampColor(b, night, k[4])
             val bw = b[2] - b[0]; val bh = b[3] - b[1]
-            if (col == null) { lamps += L(b, k[4], null, null); continue }
+            if (col == null) { colorRejected++; lamps += L(b, k[4], null, null); continue }
+            if(col=='R' && noEntryPattern(b)) { signRejected++; continue }
             val own = if (!night && bw >= 0.9f * bh && bw <= 1.7f * bh) countdown(b, col, true) else null
             val ar = try { arrow(b) } catch (e: Throwable) { null }?.takeIf { it.first == 'U' && it.second != null }
             // 24/11: bang dem bi YOLO bat thanh "den" luc con 1 chu so (0..9) cung phai nhan ra (truoc chi nhan 10..99)
@@ -150,7 +169,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             if (ob != null && ob >= 10) { cds += L(b, k[4], col, Cd(ob, b)); continue }
             if (ar == null && own != null && own.v in 0..9) { cds += L(b, k[4], col, own); continue }
             val sh = try { shape(b,col) } catch (_: Throwable) { null }
-            val turn = sh?.takeIf { (it.first=='L' || it.first=='R') && it.second>=0.55f && it.third>=0.03f }?.first
+            val turn = sh?.takeIf { (it.first=='L' || it.first=='R') && it.second>=0.65f && it.third>=0.08f }?.first
             lamps += L(b, k[4], col, if(night) null else countdown(b,col,false), ar ?: turn?.let { it to col })
         }
         val all = lamps + cds
@@ -159,7 +178,13 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         var col: Char? = null; var sec: Int? = null
         if (lit.isNotEmpty()) {
             // den to + tin cay + gan giua ngang (den 2 mep vung quet thuong cua huong khac) duoc uu tien
-            val m = (lit.filter { it.ar == null }.ifEmpty { lit }).maxByOrNull { val cxn = (it.b[0] + it.b[2]) / 2f / w; (it.b[2] - it.b[0]).let { bw -> bw*bw } * it.conf * (1f - 1.2f * abs(cxn - 0.5f)) }!!
+            val pool = lit.filter { it.ar == null }.ifEmpty { lit }
+            // 05/12 toi (anh 0.1.200: gian 3 den XANH 56 s, 1 den DO nho lech trai cho huong khac -> app bao DUNG):
+            // gian nhieu den cung huong lap lai cung mau -> mau co tu 2 bong tro len va nhieu hon han mau khac thang.
+            val byCol = pool.groupBy { it.col }
+            val top = byCol.maxByOrNull { it.value.size }
+            val major = top?.takeIf { t -> t.value.size >= 2 && byCol.all { it.key == t.key || it.value.size < t.value.size } }?.value
+            val m = (major ?: pool).maxByOrNull { val cxn = (it.b[0] + it.b[2]) / 2f / w; (it.b[2] - it.b[0]).let { bw -> bw*bw } * it.conf * (1f - 1.2f * abs(cxn - 0.5f)) }!!
             col = m.col
             sec = m.cd?.v // No borrowing countdown from another signal.
         }
@@ -172,7 +197,41 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         }
         lastMs = SystemClock.elapsedRealtime() - t0
         info = "${lastMs} ms · ${lit.size} đèn${if (col != null) " $col${sec ?: ""}" else ""}"
-        onRes(Res(col, sec, res, lastMs, night))
+        onRes(Res(col, sec, res, lastMs, night, "raw=$rawCount fused=${cand.size} blobs=$blobCount nms=${keep.size} small=$small colorReject=$colorRejected signReject=$signRejected ocr=${cds.size} lit=${lit.size}"))
+    }
+
+    // Coarse connected components, bounded upper-frame scan. Proposals are
+    // ranked by compactness/size, not assumed to be traffic lights.
+    private fun lightProposals(night: Boolean): List<IntArray> {
+        val step=3
+        val gw=w/step; val gh=(hh*0.65f).toInt()/step
+        if(gw<3 || gh<3) return emptyList()
+        val mask=ByteArray(gw*gh)
+        for(y in 0 until gh) for(x in 0 until gw) {
+            val hv=hsv(rgb(x*step,y*step))
+            mask[y*gw+x]=when(colOf(hv,if(night) 165 else 180,100)) {
+                'R'->1; 'Y'->2; 'G'->3; else->0
+            }.toByte()
+        }
+        val queue=IntArray(mask.size)
+        val out=ArrayList<Pair<Int,IntArray>>()
+        for(i in mask.indices) {
+            val c=mask[i]; if(c.toInt()==0) continue
+            var head=0; var tail=1; queue[0]=i; mask[i]=0
+            var x0=i%gw; var x1=x0; var y0=i/gw; var y1=y0
+            while(head<tail) {
+                val k=queue[head++]; val x=k%gw; val y=k/gw
+                x0=min(x0,x); x1=max(x1,x); y0=min(y0,y); y1=max(y1,y)
+                fun visit(j:Int) { if(mask[j]==c) { mask[j]=0; queue[tail++]=j } }
+                if(x>0) visit(k-1); if(x+1<gw) visit(k+1)
+                if(y>0) visit(k-gw); if(y+1<gh) visit(k+gw)
+            }
+            val bw=x1-x0+1; val bh=y1-y0+1
+            if(tail in 4..250 && bw>=2 && bh>=2 && bw<=3*bh && bh<=3*bw && tail*3>=bw*bh) {
+                out.add(tail to intArrayOf(x0*step,y0*step,(x1+1)*step,(y1+1)*step))
+            }
+        }
+        return out.sortedByDescending { it.first }.take(3).map { it.second }
     }
 
     /** YOLOX tren vung (x0,y0)-(x1,y1) cua khung, thu ve iw x ih; tra hop den (lop 9) theo toa do khung + diem. */
@@ -300,6 +359,26 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         return when { hh0 < 12 || hh0 > 165 -> 'R'; hh0 < 35 -> 'Y'; hh0 in 45..96 -> 'G'; else -> null }
     }
 
+    // Narrow veto: approximately circular red sign with a bright neutral
+    // horizontal stripe and red regions above/below. Never veto on color alone.
+    private fun noEntryPattern(b:IntArray):Boolean {
+        val bw=b[2]-b[0]; val bh=b[3]-b[1]
+        if(bw<10 || bh<10 || bw<0.70f*bh || bw>1.40f*bh) return false
+        fun band(y0:Float,y1:Float,white:Boolean):Float {
+            var hits=0; var count=0
+            for(y in (b[1]+bh*y0).toInt() until (b[1]+bh*y1).toInt())
+                for(x in (b[0]+bw*0.20f).toInt() until (b[0]+bw*0.80f).toInt()) {
+                    val c=rgb(x,y); val r=(c shr 16) and 255; val g=(c shr 8) and 255; val bl=c and 255
+                    val ok=if(white) minOf(r,g,bl)>=160 && maxOf(r,g,bl)-minOf(r,g,bl)<=35
+                           else r>=135 && r-g>=35 && r-bl>=35
+                    if(ok) hits++; count++
+                }
+            return if(count>0) hits.toFloat()/count else 0f
+        }
+        return band(0.42f,0.58f,true)>=0.65f &&
+            band(0.20f,0.35f,false)>=0.55f && band(0.65f,0.80f,false)>=0.55f
+    }
+
     private fun lampColor(b: IntArray, night: Boolean = false, conf: Float = 0f): Char? {
         var r = 0; var y = 0; var g = 0; var bright = 0; var dark = 0; var n = 0; var vmax = 0
         for (yy in b[1] until b[3]) for (xx in b[0] until b[2]) {
@@ -308,17 +387,42 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             if (v > 150) bright++; if (v < 90) dark++; if (v > vmax) vmax = v
             when (colOf(hv, 150, 90)) { 'R' -> r++; 'Y' -> y++; 'G' -> g++; else -> {} }
         }
+        // Hybrid: recover saturated colored halo around a white LED core.
+        // Only for a strong detector box, require bright core and dominant chroma.
+        if (conf >= 0.40f && vmax >= (if(night) 210 else 190) && bright >= n * 0.05f) {
+            var rr=0; var gg=0; var yy0=0
+            for (py in b[1] until b[3]) for (px in b[0] until b[2]) {
+                val c=rgb(px,py); val cr=(c shr 16) and 255; val cg=(c shr 8) and 255; val cb=c and 255
+                if (maxOf(cr,cg,cb)<150) continue
+                when {
+                    cr-cg>=30 && cr-cb>=35 -> rr++
+                    cg-cr>=25 && cg-cb>=15 -> gg++
+                    cr-cb>=40 && cg-cb>=30 && abs(cr-cg)<35 -> yy0++
+                }
+            }
+            val peak=maxOf(rr,gg,yy0)
+            if (peak>=maxOf(6,(n*0.15f).toInt()) && peak>=2*(rr+gg+yy0-peak)) {
+                if(rr==peak) r=maxOf(r,rr)
+                if(gg==peak) g=maxOf(g,gg)
+                if(yy0==peak) y=maxOf(y,yy0)
+            }
+        }
         val best = maxOf(r, y, g)
         if (best < 3 || n == 0) return null
         val col = if (best == r) 'R' else if (best == g) 'G' else 'Y'
         // den duong / den pha / troi sang: khong co vo toi hoac vung sang qua lon
         // 3/12 (video dem 19:30): den do/xanh dem nhoe tran ca hop (YOLO bat sat quang) -> luat chong den duong loai het, app
         // khong thay den nao. Dem + do/xanh + YOLO >= 0,35 + mau phu >= 30% hop: nhan (den duong la trang/cam, khong lot).
-        val bloom = night && col != 'Y' && conf >= 0.35f && best >= 0.3f * n
-        if (!bloom && (bright > 0.45f * n || dark < 0.25f * n || best > 0.4f * n)) return null
+        val bloom = night && conf >= 0.45f && best >= 0.15f * n && best >= 3 * (r+y+g-best)
+        // Daylight/backlight: retain strong detector boxes with a dominant
+        // colored region even when the housing is not dark. Keep normal
+        // confirmation thresholds; never promote a blob by itself.
+        val daylight = !night && conf>=0.40f && vmax>=200 &&
+            best>=maxOf(5,(n*0.12f).toInt()) && best>=3*(r+y+g-best)
+        if (!bloom && !daylight && (bright > 0.45f * n || dark < 0.25f * n || best > 0.4f * n)) return null
         // 24/11 (mo vung quet xuong 62%): bien bao vien do, co do, cua so... bi bat thanh den. Den LED dang sang luon chay ~255;
         // vat sang do ngoai troi chi 200-238 (do tren 7 clip 70mai)
-        if (vmax < VMAX) return null
+        if (vmax < VMAX && !(bloom && vmax >= 210) && !daylight) return null
         return col
     }
 
@@ -656,6 +760,48 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         var go: String = ""; private set
 
         private var mainBox: FloatArray? = null
+        // Geometry-first multi-object association. Low-score detections can
+        // maintain an existing track but cannot create a new one.
+        private data class Node(val id: Int, var box: FloatArray, var at: Long, var hits: Int, val arrow: Char?, var col: Char? = null)
+        private val nodes=ArrayList<Node>()
+        private var nextId=1
+        private var mainId: Int?=null
+        private var pendingId: Int?=null
+        private var lastObservation=0L
+        private fun assoc(n: Node,l: Lamp): Float {
+            val a=n.box
+            val aw=a[2]-a[0]; val ah=a[3]-a[1]
+            val bw=l.x2-l.x1; val bh=l.y2-l.y1
+            if(aw<=0f || ah<=0f || bw<=0f || bh<=0f) return 0f
+            val i=boxIou(a,l)
+            val ddx=abs((a[0]+a[2]-l.x1-l.x2)*0.5f); val ddy=abs((a[1]+a[3]-l.y1-l.y2)*0.5f)
+            val dx=ddx/max(aw,bw)
+            val dy=ddy/max(ah,bh)
+            // 05/12 (log 0.1.197): den xa nho (1-2% khung) lon dan va troi 2-3 be ngang hop giua 2 lan quet (~1 s khi nong)
+            // -> moi lan quet thanh ID moi, khong bao gio du 2-3 lan khop. Cho phep lon gap ~2,5 lan va troi xa hon,
+            // nhung nhanh noi long nay chi ghep khi CUNG MAU (2 cum den canh nhau khac mau khong bi nhap).
+            val rw=min(aw,bw)/max(aw,bw); val rh=min(ah,bh)/max(ah,bh)
+            if(rw>=0.5f && rh>=0.5f) {
+                if(i>=0.25f) return i+0.5f
+                if(dx<=0.55f && dy<=0.45f) return 0.3f
+            }
+            if(n.col!=null && n.col==l.col && rw>=0.4f && rh>=0.4f &&
+                ddx<=max(2.5f*max(aw,bw),0.04f) && ddy<=max(1.5f*max(ah,bh),0.03f)) return 0.15f
+            return 0f
+        }
+        private fun associate(ls: List<Lamp>, now: Long): Map<Lamp,Node> {
+            nodes.removeAll { now-it.at>3000L }
+            val out=HashMap<Lamp,Node>(); val used=HashSet<Int>()
+            for(l in ls.sortedByDescending { it.conf }) {
+                val n=nodes.filter { it.id !in used && it.arrow==l.arrow && assoc(it,l)>0f }
+                    .maxByOrNull { assoc(it,l) }
+                val box=floatArrayOf(l.x1,l.y1,l.x2,l.y2)
+                if(n!=null) { n.box=box; n.at=now; n.hits++; n.col=l.col; used.add(n.id); out[l]=n }
+                else if(l.conf>=0.35f) { val nn=Node(nextId++,box,now,1,l.arrow,l.col); nodes.add(nn); used.add(nn.id); out[l]=nn }
+            }
+            return out
+        }
+        var trackInfo: String=""; private set
         /** Giu the den bao lau khi mat dau (ms). AdasService dat 6 s khi xe dung cho den (quet hut 1-2 lan khong tat the). */
         @Volatile var holdMs = 3000L
         private var candAt = 0L
@@ -675,32 +821,40 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             for(d in observed) { val prev=goSeen[d]; goSeen[d]=longArrayOf(now,now,if(prev!=null && now-prev[1]<1800L) prev[2]+1 else 1) }
             go=goSeen.filterValues { it[2]>=2 }.keys.sorted().joinToString("")
             lamps = r.lamps
-            val lock = mainBox
-            val candidate = if (lock != null && now - seenAt <= holdMs) {
-                r.lamps.filter { (it.arrow == null || it.arrowCol == null) && it.conf >= 0.30f && boxIou(lock, it) >= 0.3f }
-                    .maxByOrNull { boxIou(lock, it) * it.conf }
+            val ids=associate(r.lamps,now)
+            if(mainId!=null && nodes.none { it.id==mainId }) {
+                mainId=null; mainBox=null; col=null; cand=null; candN=0; pendingId=null; resetCount()
+            }
+            val candidate = if(mainId!=null) {
+                r.lamps.filter { it.arrow==null && ids[it]?.id==mainId && it.conf>=0.25f }
+                    .maxByOrNull { it.conf }
             } else {
-                if (lock != null) { clear(); lamps = r.lamps }
-                r.lamps.filter { (it.arrow == null || it.arrowCol == null) && it.col == r.col && it.conf >= 0.35f }
+                r.lamps.filter { it.arrow==null && it.col==r.col && it.conf>=0.35f && ids[it]!=null }
                     .maxByOrNull { (it.x2-it.x1)*(it.y2-it.y1)*it.conf }
             }
-            if (candidate == null) {
-                cand = null; candN = 0; want = null
-                resetCount()
-                if (now - seenAt > holdMs) { col=null; mainBox=null; sec=-1; pendV=-1 }
+            trackInfo="tracks="+nodes.size+" main="+(mainId ?: "-")+" candidate="+(candidate?.let { ids[it]?.id } ?: "-")
+            if(candidate==null) {
+                // 05/12: quet ~1 s/lan khi nong -> hut 1 lan quet (khoang 2 s) chua xoa dem xac nhan
+                if(now-lastObservation>2000L) { cand=null; candN=0; pendingId=null }; want=null; resetCount()
+                // Never keep a stale green through an occlusion.
+                if(now-seenAt>minOf(holdMs, if(col=='G') 700L else 2200L)) col=null
                 return
             }
+            val id=ids[candidate]?.id ?: return
+            if(pendingId!=id || now-lastObservation>2500L) { cand=null; candN=0 }
+            pendingId=id; lastObservation=now
             val w = candidate.col
             want = w
             if (w != col) {
                 if (cand == w && now - candAt < 2500) candN++ else { cand = w; candN = 1 }
                 candAt = now
                 val need = if (w == 'G' || (r.night && w == 'Y')) 3 else 2
-                if (candN < need) { resetCount(); return }
+                if (candN < need) { if(col!=null && col!=w) col=null; resetCount(); return }
                 prevCol = col; col = w; changedAt = now; resetCount()
                 cand = null; candN = 0
             } else { cand = null; candN = 0 }
             seenAt = now
+            mainId=id
             mainBox = floatArrayOf(candidate.x1, candidate.y1, candidate.x2, candidate.y2)
             seenPrev = now
             // Color is independent of OCR. Require a sufficiently large, associated LED
@@ -732,7 +886,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             val v=sec-((now-secAt)/1000L).toInt()
             return if(v>=0) v else null
         }
-        fun clear() { mainBox = null; col = null; resetCount(); lamps = emptyList(); cand = null; candN = 0; streak.clear(); goSeen.clear(); go = "" }
+        fun clear() { nodes.clear(); mainId=null; pendingId=null; lastObservation=0L; seenAt=0L; trackInfo=""; mainBox = null; col = null; resetCount(); lamps = emptyList(); cand = null; candN = 0; streak.clear(); goSeen.clear(); go = "" }
     }
 
     companion object {
@@ -744,14 +898,14 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         private const val NIGHT_V = 80
         private const val VMAX = 242
         private const val MIN_DH = 9.5f
-        private const val CONF = 0.25f
-        private const val RX0 = 0.12f
-        private const val RX1 = 0.88f
+        private const val CONF = 0.20f
+        private const val RX0 = 0.06f
+        private const val RX1 = 0.94f
         private const val RY1 = 0.62f   // 24/11: den xa nam o chan troi ~0,5-0,6 chieu cao (70mai), 0,5 cat mat
         // vung phong to den xa (dai chan troi giua khung)
-        private const val ZX0 = 0.30f
-        private const val ZX1 = 0.70f
-        private const val ZY0 = 0.25f
+        private const val ZX0 = 0.22f
+        private const val ZX1 = 0.78f
+        private const val ZY0 = 0.12f
         private const val ZY1 = 0.62f
         private const val ZW = 640
         private const val ZH = 384
