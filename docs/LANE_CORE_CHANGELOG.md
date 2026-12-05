@@ -85,3 +85,4 @@ Continuous camera gradient, fixed top brand/distance/AI/nav/current speed. Botto
   (hudOk/Waze ok), nguồn gửi 0 thì xoá. AdasService (dùng chung): chỉ 1 dòng trong hàm dựng Snap, cần ChatGPT review.
 - Cài đặt: dòng "Kêu khi vượt tốc độ" (4 nút + nhãn MỚI) bị ép cột chữ, nhãn MỚI bóp thành sọc dọc → giữ hàng nút NGANG HÀNG tiêu đề (chủ dự án chọn), tiêu đề có weight trong hàng wrap (chỉ tiêu đề co/xuống dòng), MỚI 1 dòng giữ cỡ, 4 nút đệm 15 thay 20 (SettingsView, UI ChatGPT, cần review).
 - Log: thêm dòng `AI TU KIEM <cài đặt> -> <backend> · <kết quả tự kiểm NPU>` khi nạp mô hình (trước chỉ xem được trong Kỹ thuật → Số liệu AI).
+- Cài đặt gọn (chủ dự án yêu cầu bỏ mục chưa làm/hoãn): ẩn "Mẫu xe 3D của mình" (3D đang ẩn, nút 3D GONE) và "Android Auto – kiểm tra USB" (chỉ là hướng dẫn, LANE chưa có màn Android Auto). Giữ nguyên hàm egoModelDialog()/aaGuide() để bật lại.
