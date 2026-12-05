@@ -565,6 +565,8 @@ class Fcw(private val legacy: Boolean) {
         if (level >= 3) { if (l3Since == 0L) l3Since = wall } else l3Since = 0L
         if (level >= 3 && wall - l3Since < 400) level = 2
         if (level >= 3) l3Hold = wall + 2000 else if (wall < l3Hold && leadM != null) level = 3
+        // review Codex 05/12: gioi han YOLO-only phai ap SAU buoc giu PHANH 2 s, khong thi xe moi chi co cu ly YOLO bi nang len 3
+        if (!legacy && yOnly && level >= 2) { level = 1; l3Hold = 0L; l3Since = 0L }
         if (level == 2) { l2n++; if (l2n < 2) level = 1 } else if (level < 2) l2n = 0
         if (settle) { level = 0; tt = null; vrelF = Float.NaN; l3Since = 0L; l3Hold = 0L; l2n = 0; legalSince = 0L }
         ttc = tt

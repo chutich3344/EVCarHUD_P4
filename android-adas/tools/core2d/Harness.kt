@@ -49,7 +49,7 @@ fun main(args: Array<String>) {
         val lvOld = old.level(oldLead, o.leadV, Float.NaN, o.poseVx, vK, 1, true, tMs, false)
         val r: Fusion.Res
         synchronized(fus) { fus.onOp(o, tMs); r = fus.decide(o, tMs, vK / 3.6f, o.poseRz, true) }
-        val lvNew = neu.level(r.leadM, Float.NaN, r.leadV ?: Float.NaN, o.poseVx, vK, 1, true, tMs, false, r.cutIn != null)
+        val lvNew = neu.level(r.leadM, Float.NaN, r.leadV ?: Float.NaN, o.poseVx, vK, 1, true, tMs, false, r.cutIn != null, r.leadSrc == 'Y')
         val sb = StringBuilder()
         sb.append("R ${p[1]} ${"%.1f".format(vK)} ${oldLead?.let { "%.1f".format(it) } ?: "-"} $lvOld ${old.ttc?.let { "%.1f".format(it) } ?: "-"}")
         sb.append(" ${r.leadM?.let { "%.1f".format(it) } ?: "-"} ${r.leadSrc} ${r.leadId} $lvNew ${neu.ttc?.let { "%.1f".format(it) } ?: "-"} ${r.cutIn?.id ?: -1} ${r.cross}")

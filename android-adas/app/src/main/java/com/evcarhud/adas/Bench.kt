@@ -44,8 +44,8 @@ object Bench {
             for (c in CFGS) {
                 if (abort()) throw Aborted()
                 progress("YOLO · ${c.name}…")
-                sb.append("  ${c.name}: ").append(time(10) { s -> OnnxTensor.createTensor(env, inp.also { it.rewind() }, longArrayOf(1, 3, 224, 640)).use { t -> s.run(mapOf("images" to t)).close() } }
-                    .let { f -> try { env.createSession(yolo, c.make()).use { s -> f(s) } } catch (e: Throwable) { "lỗi (${e.message?.take(40)})" } }).append('\n')
+                sb.append("  ${c.name}: ").append(time(10, abort) { s -> OnnxTensor.createTensor(env, inp.also { it.rewind() }, longArrayOf(1, 3, 224, 640)).use { t -> s.run(mapOf("images" to t)).close() } }
+                    .let { f -> try { env.createSession(yolo, c.make()).use { s -> f(s) } } catch (e: Aborted) { throw e } catch (e: Throwable) { "lỗi (${e.message?.take(40)})" } }).append('\n')
             }
         }
         // openpilot vision (44 MB): bo CPU 1 nhan cho nhanh
@@ -59,11 +59,11 @@ object Bench {
             for (c in CFGS.drop(1)) {
                 if (abort()) throw Aborted()
                 progress("Openpilot · ${c.name}…")
-                sb.append("  ${c.name}: ").append(time(5) { s ->
+                sb.append("  ${c.name}: ").append(time(5, abort) { s ->
                     ib.rewind(); bb.rewind()
                     OnnxTensor.createTensor(env, ib, shape, OnnxJavaType.UINT8).use { ti -> OnnxTensor.createTensor(env, bb, shape, OnnxJavaType.UINT8).use { tb ->
                         s.run(mapOf("img" to ti, "big_img" to tb)).close() } }
-                }.let { f -> try { env.createSession(vf.absolutePath, c.make()).use { s -> f(s) } } catch (e: Throwable) { "lỗi (${e.message?.take(40)})" } }).append('\n')
+                }.let { f -> try { env.createSession(vf.absolutePath, c.make()).use { s -> f(s) } } catch (e: Aborted) { throw e } catch (e: Throwable) { "lỗi (${e.message?.take(40)})" } }).append('\n')
             }
         }
         sb.append("\nGhi chú: NNAPI fp16 sai số lớn với openpilot trên một số máy (app tự đối chiếu CPU khi chạy thật).")
@@ -71,9 +71,10 @@ object Bench {
     }
 
     /** Tra ve ham: chay 2 lan khoi dong + n lan do, trung vi ms. */
-    private fun time(n: Int, body: (OrtSession) -> Unit): (OrtSession) -> String = { s ->
-        repeat(2) { body(s) }
-        val ms = LongArray(n) { val t0 = SystemClock.elapsedRealtime(); body(s); SystemClock.elapsedRealtime() - t0 }
+    /** abort kiem tra truoc MOI lan suy luan: xe chay lai giua 1 cau hinh cung dung ngay (review Codex 05/12). */
+    private fun time(n: Int, abort: () -> Boolean, body: (OrtSession) -> Unit): (OrtSession) -> String = { s ->
+        repeat(2) { if (abort()) throw Aborted(); body(s) }
+        val ms = LongArray(n) { if (abort()) throw Aborted(); val t0 = SystemClock.elapsedRealtime(); body(s); SystemClock.elapsedRealtime() - t0 }
         ms.sort(); "${ms[n / 2]} ms (nhanh nhất ${ms[0]})"
     }
 }
