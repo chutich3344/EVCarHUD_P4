@@ -146,14 +146,14 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs) : Surfac
 
     /** Giong MainActivity: 1 man = camera toan man + ban do o goc phai duoi; chia doi = camera | ban do.
      *  05/12: man VinFast chi cho Android Auto phan BEN PHAI (khung gan vuong ~1,4:1, ben trai la thong tin xe)
-     *  -> khung hep (rong/cao < 1,8) chia TREN/DUOI: camera tren ~2,2:1 (giong man dien thoai ngang), ban do duoi. */
+     *  -> khung hep (rong/cao < 1,8) chia TREN/DUOI 6/4: camera tren 60%, ban do duoi 40%. */
     private fun layoutViews() {
         val ov = overlay ?: return; val mp = map ?: return
         if (w <= 0 || h <= 0) return
         ov.split = split
         val narrow = w.toFloat() / h < 1.8f
         if (split && narrow) {
-            val camH = minOf((w / 2.2f).toInt(), (h * 0.66f).toInt())
+            val camH = (h * 0.6f).toInt()   // Kevin 05/12: chia 6/4 (camera 60% tren, ban do 40% duoi)
             ov.layoutParams = FrameLayout.LayoutParams(-1, camH); ov.x = 0f; ov.y = 0f
             mp.layoutParams = FrameLayout.LayoutParams(-1, h - camH); mp.x = 0f; mp.y = camH.toFloat()
             mp.visibility = View.VISIBLE
