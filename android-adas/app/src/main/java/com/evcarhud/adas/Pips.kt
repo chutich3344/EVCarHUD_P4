@@ -226,13 +226,16 @@ class TileMap(ctx: Context) : View(ctx) {
         }
         if (Nav.active) { drawBanner(cv, w, h); cv.restore(); drawFrame(cv, w, h, rad); return }
         if (WazeNav.active) { drawWazeBanner(cv, w, h); cv.restore(); drawFrame(cv, w, h, rad); return }
-        // thanh tieu de
-        p.style = Paint.Style.FILL; p.color = Color.argb(225, 8, 10, 14)
-        val th = if (bannerPx > 0f) bannerPx else h * 0.15f
-        cv.drawRect(0f, 0f, w, th, p)
-        p.color = Color.WHITE; p.textSize = minOf(th * 0.30f, w * 0.055f); p.textAlign = Paint.Align.LEFT
-        val credit = if (source == "osm") "© OpenStreetMap" else "© Google"
-        cv.drawText(if (err.isNotEmpty()) "Lỗi tải bản đồ: $err" else "GPS điện thoại · $credit", minOf(h * 0.05f, w * 0.05f), th * 0.62f, p)
+        // 05/12 Kevin: bo thanh tieu de "GPS dien thoai"; chi hien khi loi tai ban do, ban quyen chu nho goc duoi
+        if (err.isNotEmpty()) {
+            p.style = Paint.Style.FILL; p.color = Color.argb(225, 8, 10, 14)
+            val th = if (bannerPx > 0f) bannerPx else h * 0.15f
+            cv.drawRect(0f, 0f, w, th, p)
+            p.color = Color.WHITE; p.textSize = minOf(th * 0.30f, w * 0.055f); p.textAlign = Paint.Align.LEFT
+            cv.drawText("Lỗi tải bản đồ: $err", minOf(h * 0.05f, w * 0.05f), th * 0.62f, p)
+        }
+        p.style = Paint.Style.FILL; p.color = Color.argb(150, 255, 255, 255); p.textSize = minOf(h * 0.03f, w * 0.03f); p.textAlign = Paint.Align.RIGHT
+        cv.drawText(if (source == "osm") "© OpenStreetMap" else "© Google", w - h * 0.02f, h - h * 0.02f, p)
         cv.restore()
         drawFrame(cv, w, h, rad)
     }
