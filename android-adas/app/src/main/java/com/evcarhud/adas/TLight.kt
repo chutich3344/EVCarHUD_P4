@@ -178,7 +178,13 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         var col: Char? = null; var sec: Int? = null
         if (lit.isNotEmpty()) {
             // den to + tin cay + gan giua ngang (den 2 mep vung quet thuong cua huong khac) duoc uu tien
-            val m = (lit.filter { it.ar == null }.ifEmpty { lit }).maxByOrNull { val cxn = (it.b[0] + it.b[2]) / 2f / w; (it.b[2] - it.b[0]).let { bw -> bw*bw } * it.conf * (1f - 1.2f * abs(cxn - 0.5f)) }!!
+            val pool = lit.filter { it.ar == null }.ifEmpty { lit }
+            // 05/12 toi (anh 0.1.200: gian 3 den XANH 56 s, 1 den DO nho lech trai cho huong khac -> app bao DUNG):
+            // gian nhieu den cung huong lap lai cung mau -> mau co tu 2 bong tro len va nhieu hon han mau khac thang.
+            val byCol = pool.groupBy { it.col }
+            val top = byCol.maxByOrNull { it.value.size }
+            val major = top?.takeIf { t -> t.value.size >= 2 && byCol.all { it.key == t.key || it.value.size < t.value.size } }?.value
+            val m = (major ?: pool).maxByOrNull { val cxn = (it.b[0] + it.b[2]) / 2f / w; (it.b[2] - it.b[0]).let { bw -> bw*bw } * it.conf * (1f - 1.2f * abs(cxn - 0.5f)) }!!
             col = m.col
             sec = m.cd?.v // No borrowing countdown from another signal.
         }

@@ -87,3 +87,4 @@ Continuous camera gradient, fixed top brand/distance/AI/nav/current speed. Botto
 - Log: thêm dòng `AI TU KIEM <cài đặt> -> <backend> · <kết quả tự kiểm NPU>` khi nạp mô hình (trước chỉ xem được trong Kỹ thuật → Số liệu AI).
 - Cài đặt gọn (chủ dự án yêu cầu bỏ mục chưa làm/hoãn): ẩn "Mẫu xe 3D của mình" (3D đang ẩn, nút 3D GONE) và "Android Auto – kiểm tra USB" (chỉ là hướng dẫn, LANE chưa có màn Android Auto). Giữ nguyên hàm egoModelDialog()/aaGuide() để bật lại.
 - Ẩn mục Cài đặt "Dẫn đường" (vạch tuyến PiP, khoá HERE) theo chủ dự án; chỉ hiện khi đang dẫn (còn nút Kết thúc). Code Route/ShareLink giữ nguyên.
+- Đèn: giàn nhiều bóng cùng hướng — màu có >= 2 bóng và nhiều hơn hẳn màu khác thắng khi chọn màu chính (ảnh 05/12 tối: giàn 3 đèn XANH 56 s, 1 đèn ĐỎ nhỏ lệch trái → app báo DỪNG). Log 0.1.198 (nhánh Android Auto, TLight V160 cũ) chạy lại: chỉ 1/203 lần quét đổi R→G, không làm hỏng lần nào.
