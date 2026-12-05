@@ -51,7 +51,7 @@ class MainActivity : Activity() {
             val s = (b as AdasService.LocalBinder).service
             svc = s
             s.camInfo()?.let { overlay.imgW = it.size.width; overlay.imgH = it.size.height }
-            s.onSnap = { sn -> if (!sn.camLive) overlay.frame = null; overlay.snap = sn; hud.snap = sn; hud.visibility = if (overlay.pip || overlay.calib || overlay.visibility != View.VISIBLE) View.GONE else View.VISIBLE; temp.snap = sn; if (map.visibility == View.VISIBLE) map.update(sn); scene?.update(sn) }
+            s.onSnap = { sn -> if (!sn.camLive) overlay.frame = null; overlay.snap = sn; hud.snap = sn; hud.visibility = if (setView != null || overlay.pip || overlay.calib || overlay.visibility != View.VISIBLE) View.GONE else View.VISIBLE; temp.snap = sn; if (map.visibility == View.VISIBLE) map.update(sn); scene?.update(sn) }
             s.onPreview = { bm -> overlay.frame = bm; scene?.camFrame(bm) }
             s.uiVisible = started
             s.scene3d = scene?.visibility == View.VISIBLE
@@ -488,6 +488,7 @@ class MainActivity : Activity() {
         val v = SettingsView(this, settingCats()) { closeSettings() }
         setView = v
         root.addView(v, FrameLayout.LayoutParams(-1, -1))
+        hud.visibility = View.GONE  // 05/12: thanh HudBar khong de len Cai dat
         if (Build.VERSION.SDK_INT >= 31) {
             val blur = android.graphics.RenderEffect.createBlurEffect(28f, 28f, android.graphics.Shader.TileMode.CLAMP)
             overlay.setRenderEffect(blur); temp.setRenderEffect(blur); map.setRenderEffect(blur)
