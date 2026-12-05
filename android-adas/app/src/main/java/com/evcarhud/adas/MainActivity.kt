@@ -61,7 +61,7 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
         root = FrameLayout(this).apply { setBackgroundColor(0xff0b0e13.toInt()) }
-        overlay = Overlay(this).also { it.overHood = prefs.overHood; it.signScale = SIGN_SCALE[prefs.signSize.coerceIn(0, 3)] }
+        overlay = Overlay(this).also { it.overHood = prefs.overHood; it.signScale = SIGN_SCALE[prefs.signSize.coerceIn(0, 3)]; it.showBatteryTemp=true }
         temp = TempPip(this)
         map = TileMap(this).apply { source = prefs.mapSrc; autoDayNight = prefs.mapAuto }
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
@@ -256,7 +256,7 @@ class MainActivity : Activity() {
         if (prefs.scene3d == 1 && overlay.calib) { hideScene(); if (!prefs.splitScreen && overlay.layoutParams.width != -1) { sizePips(root.width); return } }
         if (prefs.splitScreen) { applySplit(root.width); return }
         val c = overlay.calib || prefs.hidePip      // hidePip = tat nhanh het cua so noi
-        temp.visibility = if (prefs.showTemp && !c) View.VISIBLE else View.GONE
+        temp.visibility = View.GONE
         map.visibility = if (prefs.showMap && !c) View.VISIBLE else View.GONE
         // canh 3D thay ban do (khong chia doi): nam dung o cua so ban do
         if (prefs.scene3d == 2 && !overlay.calib && map.width > 1) { map.visibility = View.GONE; showScene(map.x, map.y, map.width, map.height) }
@@ -548,7 +548,7 @@ class MainActivity : Activity() {
                 S("Nguồn bản đồ", null, listOf("Google tối", "OpenStreetMap"), { if (prefs.mapSrc == "osm") 1 else 0 }, { k -> prefs.mapSrc = if (k == 1) "osm" else "google"; map.source = prefs.mapSrc }, false),
                 T("Bản đồ Google tự sáng/tối (ngày/đêm)", "ngày hiện bản đồ sáng, đêm đổi sang nền tối theo giờ mặt trời · chỉ với nguồn Google", { prefs.mapAuto }, { b -> prefs.mapAuto = b; map.autoDayNight = b }, true),
                 S("Cỡ số khoảng cách + biển", "biển tốc độ, biển báo, camera", listOf("Nhỏ", "Vừa", "To", "Rất to"), { prefs.signSize }, { k -> prefs.signSize = k; overlay.signScale = SIGN_SCALE[k]; overlay.invalidate() }, true),
-                T("Ô nhiệt độ máy", null, { prefs.showTemp }, { b -> prefs.showTemp = b; showPips() }, false),
+                T("Ô nhiệt độ pin", "Hiển thị nhiệt độ pin ở góc dưới trái", { prefs.showTemp }, { b -> prefs.showTemp = b; overlay.showBatteryTemp = b; showPips() }, false),
                 T("Vạch làn kéo xuống đáy màn", "tắt = cắt ở mép taplo", { prefs.overHood }, { b -> prefs.overHood = b; overlay.overHood = b; overlay.invalidate() }, false),
             ) },
             SettingsView.Cat("hud", "HUD & kết nối", { if (svc?.hudConnected() == true) "đã nối" else "chưa nối" }) { listOf(
@@ -572,6 +572,7 @@ class MainActivity : Activity() {
             SettingsView.Cat("kt", "Kỹ thuật", { "chẩn đoán" }) { listOf(
                 A("Số liệu AI + ghi 1 khung", null, null) { diag() },
                 A("Video Replay AI", "Thử YOLO và đèn từ video đã quay; chỉ dùng khi dừng xe", null) { pickReplay() },
+                A("Gửi log lên Drive", "Chia sẻ file log trực tiếp sang Google Drive khi đã dừng xe", null) { shareDiagnostic() },
                 A("Xuất Diagnostic Log", "Lưu file .txt vào Drive hoặc bộ nhớ khi đã dừng xe", null) { exportDiagnostic() },
                 A("Xem ảnh mô hình AI đang thấy", null, null) { showModelView() },
                 T("Hiện dòng test/log trên màn", "dòng trạng thái AI + dòng \"Cam: FFMPEG…\" + số liệu hiệu chỉnh · tắt thì ẩn hết, vẫn giữ cảnh báo thật", { prefs.showDbg }, { b -> prefs.showDbg = b }, false),
@@ -622,6 +623,36 @@ class MainActivity : Activity() {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("video/*"), 10)
         } catch (_: Exception) { toast("Không mở được trình chọn video") }
+    }
+
+    private fun shareDiagnostic() {
+        val service=svc
+        val stamp=java.text.SimpleDateFormat("yyyyMMdd-HHmmss",java.util.Locale.US).format(java.util.Date())
+        val name="lane-${appVer()}-$stamp.txt"
+        Thread {
+            try {
+                val log=service?.diagnosticText()?.takeIf { it.isNotBlank() }
+                    ?: java.io.File(filesDir,"log-lan.txt").readText()
+                val dir=java.io.File(cacheDir,"diagnostic-share").apply { mkdirs() }
+                dir.listFiles()?.filter { it.isFile && System.currentTimeMillis()-it.lastModified()>86400000L }?.forEach { it.delete() }
+                val f=java.io.File(dir,name)
+                f.writeText(log,Charsets.UTF_8)
+                val uri=androidx.core.content.FileProvider.getUriForFile(this,packageName+".diagnostics",f)
+                runOnUiThread {
+                    if(isFinishing || isDestroyed) return@runOnUiThread
+                    val send=Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_STREAM,uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    send.clipData=android.content.ClipData.newRawUri(name,uri)
+                    try {
+                        startActivity(Intent(send).setPackage("com.google.android.apps.docs"))
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        try { startActivity(Intent.createChooser(send,"Gửi Diagnostic Log")) }
+                        catch (_: Exception) { toast("Không có ứng dụng chia sẻ log") }
+                    } catch (_: Exception) { toast("Không mở được Google Drive; dùng Xuất Diagnostic Log") }
+                }
+            } catch (e: Exception) { runOnUiThread { toast("Lỗi chuẩn bị log: ${e.message}") } }
+        }.start()
     }
 
     private fun exportDiagnostic() {

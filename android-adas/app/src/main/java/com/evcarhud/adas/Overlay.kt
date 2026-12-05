@@ -54,6 +54,8 @@ class Overlay(ctx: Context) : View(ctx) {
         set(v) { field = v; invalidate() }
 
     // hieu chinh
+    var showBatteryTemp = true
+        set(v) { field=v; invalidate() }
     var calib = false
     /** Co so khoang cach + bien (Cai dat > Hien thi): 1,0 / 1,25 / 1,5 / 1,8. */
     var signScale = 1.25f
@@ -138,6 +140,7 @@ class Overlay(ctx: Context) : View(ctx) {
         if (split && sn != null && !calib && sn.tl != null) drawTLight(cv, sn, u)
         sn?.dbg?.let { drawDbg(cv, it, u) }
         if (sn != null && !calib) drawWarn(cv, sn, u)
+        if (!calib && showBatteryTemp) drawBatteryTemp(cv,sn,u)
         if (calib) drawCalib(cv, u)   // thong bao (msg) da ve o giua-tren trong drawTop, bo pill trung o duoi
     }
 
@@ -296,6 +299,29 @@ class Overlay(ctx: Context) : View(ctx) {
         // nguoi lam xe truoc (openpilot chi bat vat dang di tren lan) = nguoi ngoi xe may
         val cls = if ((b.cls == 5 || b.cls == 7) && hM < 2.3f) 2 else if (b.cls == 0) 3 else b.cls
         kindTxt = SignDet.kind(cls); kindAt = now
+    }
+
+    private fun drawBatteryTemp(cv: Canvas, sn: Snap?, u: Float) {
+        val b=sn?.batt?.takeIf { it.isFinite() && it>0f }
+        val col=when {
+            b==null -> Color.LTGRAY
+            b>=47f || (sn?.thermal ?: 0)>=3 -> Color.rgb(255,65,72)
+            b>=43f || (sn?.thermal ?: 0)>=2 -> Color.rgb(255,175,65)
+            b>=40f || (sn?.thermal ?: 0)>=1 -> Color.rgb(255,204,63)
+            else -> Color.WHITE
+        }
+        val h=minOf(6.8f*u,height*0.17f)
+        val w=1.9f*h
+        val x=2f*u; val bottom=height-1.5f*u; val top=bottom-h
+        val box=RectF(x,top,x+w,bottom)
+        if(avoid()?.let { RectF.intersects(it,box) }==true) return
+        fill.color=Color.argb(112,0,0,0)
+        cv.drawRoundRect(box,h*0.14f,h*0.14f,fill)
+        txt.clearShadowLayer(); txt.typeface=fBold; txt.textAlign=Paint.Align.CENTER
+        txt.color=col; txt.textSize=0.53f*h
+        cv.drawText(b?.let { "${it.roundToInt()}°C" } ?: "--",box.centerX(),top+0.60f*h,txt)
+        txt.color=Color.LTGRAY; txt.textSize=0.19f*h
+        cv.drawText("NHIỆT ĐỘ PIN",box.centerX(),top+0.86f*h,txt)
     }
 
     private fun drawDigital(cv: Canvas, sn: Snap?, u: Float) {
