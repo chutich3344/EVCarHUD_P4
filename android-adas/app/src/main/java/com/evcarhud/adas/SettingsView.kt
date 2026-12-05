@@ -167,7 +167,8 @@ class SettingsView(ctx: Context, private val cats: List<Cat>, private val onClos
                     })
                 }
                 // nhieu lua chon (chu dai) -> dua hang nut xuong duoi tieu de, khong ep cot chu
-                if (it.opts.sumOf { o -> o.length } > 14) {
+                // 05/12: 4 nut (Tat/+0/+5/+10) chu ngan nhung van ep cot chu, nhan MOI bi bop thanh soc doc -> 4 nut tro len hoac co MOI cung xuong dong
+                if (it.opts.sumOf { o -> o.length } > 14 || it.opts.size >= 4 || it.isNew) {
                     r.orientation = LinearLayout.VERTICAL; r.gravity = Gravity.START
                     r.getChildAt(0).layoutParams = LinearLayout.LayoutParams(-1, -2)
                     r.addView(seg, LinearLayout.LayoutParams(-2, -2).apply { topMargin = (10 * u).toInt() })

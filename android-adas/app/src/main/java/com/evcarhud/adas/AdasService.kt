@@ -285,6 +285,8 @@ class AdasService : Service() {
             try {
                 model = OpModel(this, prefs.accel)
                 loadMsg = ""
+                // 05/12: ghi ket qua tu kiem NPU vao log (truoc chi hien trong Chan doan AI) -> biet vi sao Tu dong (NPU) lai chay CPU
+                model?.let { m -> clog?.line("AI TU KIEM ${prefs.accel} -> ${m.backend} · ${m.selfTest}") }
             } catch (e: Throwable) {
                 Log.e(TAG, "model", e); loadMsg = "Lỗi mô hình: ${e.message}"
             }
