@@ -69,3 +69,14 @@ V182 base. Compact distance, separate equal square AI sign/nav limit/current spe
 
 ## Flat transparent UI revision (after V196)
 Continuous camera gradient, fixed top brand/distance/AI/nav/current speed. Bottom aligned 14% with temperature/source/traffic signal/arrows and controls. Flat split 63:37 from reference, no white rounded border, GPS title fit, real navigation remaining time/distance footer. Existing AI/camera/FCW/HUD retained; no external app embedding or AA projection. Device verification pending.
+
+## Claude — sửa ghép đèn giữa các lần quét (05/12, sau V197)
+- Log xe 05/12 14:58–15:47 (lan-core 0.1.197, Drive LANE_DIAGNOSTICS): ~22 lần "chọn" màu, đèn chỉ HIỆN 1 lần (15:14 đỏ).
+  Nguyên nhân: `Track.assoc` đòi tỉ lệ cỡ hộp >= 0,5 và tâm lệch <= 0,55 bề ngang; đèn xa 1–2% khung to dần và trôi 2–3 bề ngang
+  giữa 2 lần quét (~1 s khi máy nóng mức 1) → mỗi lần quét thành ID mới, `pendingId` đổi nên `candN` về 0, không đủ 2–3 lần khớp.
+  Ngoài ra hụt 1 lần quét (>1 s) cũng xoá đếm xác nhận.
+- Sửa (chỉ TLight.Track): Node nhớ màu; thêm nhánh ghép nới (cỡ >= 0,4, tâm <= max(2,5 bề ngang, 4% khung) ngang, <= max(1,5 bề cao, 3%) dọc)
+  CHỈ khi cùng màu, điểm thấp hơn ghép IoU/gần để không cướp vết khác. Hụt quét chưa xoá đếm trong 2 s (trước 1 s), đổi ID sau 2,5 s.
+  Không đổi số lần xác nhận (đỏ/vàng 2, xanh 3), ngưỡng màu, giữ thẻ, T1/T2, Camera, Overlay.
+- Chạy lại trên log bằng android-adas/tools/tlreplay: đèn đỏ 15:14 hiện sớm hơn 3 s (4 → 6 lần quét hiện); các lần còn lại là
+  thấy đèn 1 lần lẻ (colorReject ~90% hộp sau NMS, quét ~1/s) nên chưa hiện — cần video 70mai để sửa phần màu. Chưa test xe.
