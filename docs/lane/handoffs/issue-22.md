@@ -66,3 +66,8 @@ Rollback: revert commit này (chỉ Fusion.kt + tài liệu).
 - 9 video: vàng 134→13 (v0 5→0, v3 23→2, n0 23→3, d1 13→0), đỏ/PHANH giữ nguyên (PHANH thật 03/12 06:56:22 còn). Video `gia-lap-khoang-cach-luat-A.mp4`: 06:47 46–51 km/h xe trước 9–13 m → vàng sau 3 s.
 - `Fcw.why` (0/1/2) cho gói A1 mở rộng: đặc tả `docs/lane/specs/A1-khoang-cach-luat.md`, chờ bên BLE.
 - Chưa có: hệ số mưa/sương mù (chưa có tín hiệu gạt mưa); 55–59 km/h firmware P4 tự hiện "TỐI THIỂU 35 m" trong khi app dùng 1 giây (~16 m) — lệch nhãn nhỏ, sửa ở luồng firmware nếu cần.
+
+## Cập nhật 05/12 — review Codex (8 điểm, đã sửa đến b2efade)
+- `Fcw`: giới hạn YOLO-only áp sau bước giữ PHANH 2 s; `Fusion.decide`: `candOk()` dùng chung cho chọn và giữ xe trước; đếm YOLO reset khi chuỗi bị ngắt (`yProp`).
+- `Bench`/`MainActivity.benchAi`: hủy từng lần suy luận, cần GPS còn mới (`AdasService.gpsFresh()`), chặn 2 lần đo song song (`Bench.running`).
+- `tools/core2d`: Harness truyền `yOnly`; `extract.py` lấy 25 mẫu hidden state liên tiếp 200 ms như app (trước cách 800 ms). Chạy lại extract 9 video: số liệu bảng trên giữ nguyên (chỉ chen ngang 03/12 07:00 8→6).
