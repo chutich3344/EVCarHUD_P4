@@ -163,12 +163,16 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs) : Surfac
             // Kevin 05/12: thanh trong suot tren cung keo xuong, bien/so to hon. Thanh Digital HUD can ~7,3 x cao thanh theo chieu ngang
             // -> phong toi da 1,45 lan khi khung cao hon rong (780x880 -> ~1,4), khung rong giu 1.
             ov.uScale = (vh.toFloat() / camW * 1.25f).coerceIn(1f, 1.45f)
+            // Kevin 05/12: mep duoi thanh trong suot ben camera NGANG mep bang re ben ban do (cung cong thuc drawDigital: y=1,5u, cao=min(9u, 21% cao))
+            val u = camW / 100f * ov.uScale
+            mp.bannerPx = 1.5f * u + minOf(9f * u, vh * 0.21f) + 0.5f * u
             mp.layoutParams = FrameLayout.LayoutParams(vw - camW, vh); mp.x = (r.left + camW).toFloat(); mp.y = r.top.toFloat()
             mp.visibility = View.VISIBLE
         } else {
             val u = minOf(vw.toFloat(), vh * 1.78f) / 100f   // khung hep: PiP theo chieu cao, khong qua to
             ov.layoutParams = FrameLayout.LayoutParams(vw, vh); ov.x = r.left.toFloat(); ov.y = r.top.toFloat()
             ov.uScale = 1f
+            mp.bannerPx = 0f
             val mw = (30 * u).toInt(); val mh = (22f * u).toInt()
             mp.layoutParams = FrameLayout.LayoutParams(mw, mh)
             mp.x = r.right - mw - 1.8f * u; mp.y = r.bottom - mh - 1.8f * u

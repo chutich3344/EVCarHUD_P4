@@ -79,6 +79,9 @@ class TileMap(ctx: Context) : View(ctx) {
     /** Google: tu dong sang (ngay) / toi (dem) theo gio mat troi tai vi tri GPS. Tat = luon toi nhu cu. */
     var autoDayNight = false
         set(v) { if (field != v) { field = v; invalidate() } }
+    /** 05/12 Android Auto: chieu cao bang re (px) cho ngang mep thanh so lieu ben camera. 0 = mac dinh 24% chieu cao. */
+    var bannerPx = 0f
+        set(v) { field = v; invalidate() }
     private var err = ""
     /** Muc o ban do dang tai (nguyen) + muc zoom hien thi (le, chuyen muot). */
     private var zoom = 16
@@ -337,7 +340,7 @@ class TileMap(ctx: Context) : View(ctx) {
 
     /** Bang re gon (nguoi dung chot 20/11): mui ten trang khong o vuong, so met, ben phai "km con lai · phut", duoi la ten duong. */
     private fun bannerCore(cv: Canvas, w: Float, h: Float, trn: Int, exit: Int, big: String, st: String, info: String, tag: String) {
-        val bh = h * 0.24f
+        val bh = if (bannerPx > 0f) bannerPx else h * 0.24f
         p.style = Paint.Style.FILL; p.color = Color.argb(225, 8, 10, 14)
         cv.drawRect(0f, 0f, w, bh, p)
         p.textAlign = Paint.Align.LEFT
@@ -367,7 +370,7 @@ class TileMap(ctx: Context) : View(ctx) {
     private fun drawBanner(cv: Canvas, w: Float, h: Float) {
         val r = Nav.route; val s = Nav.next()
         if (r == null && !Nav.arrived) {
-            val bh = h * 0.24f
+            val bh = if (bannerPx > 0f) bannerPx else h * 0.24f
             p.style = Paint.Style.FILL; p.color = Color.argb(225, 8, 10, 14); cv.drawRect(0f, 0f, w, bh, p)
             p.color = Color.WHITE; p.textSize = h * 0.075f; p.textAlign = Paint.Align.LEFT
             cv.drawText(fit(Nav.msg, w - h * 0.1f), h * 0.05f, bh * 0.58f, p)
