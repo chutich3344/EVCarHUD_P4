@@ -53,6 +53,8 @@ android {
                 "META-INF/native-image/**",
                 "META-INF/*.kotlin_module",
                 "org/bytedeco/**/*.properties",
+                // 05/12: file chay ffmpeg (khong dung, app goi thu vien JNI) nam o lib/<abi>/ffmpeg lam .aab CH Play loi "reserved name lib"
+                "lib/*/ffmpeg",
             )
         }
     }
