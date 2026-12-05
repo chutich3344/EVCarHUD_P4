@@ -80,3 +80,6 @@ Continuous camera gradient, fixed top brand/distance/AI/nav/current speed. Botto
   Không đổi số lần xác nhận (đỏ/vàng 2, xanh 3), ngưỡng màu, giữ thẻ, T1/T2, Camera, Overlay.
 - Chạy lại trên log bằng android-adas/tools/tlreplay: đèn đỏ 15:14 hiện sớm hơn 3 s (4 → 6 lần quét hiện); các lần còn lại là
   thấy đèn 1 lần lẻ (colorReject ~90% hộp sau NMS, quét ~1/s) nên chưa hiện — cần video 70mai để sửa phần màu. Chưa test xe.
+- Ô MAP (biển Waze/GOFA) trên Digital HUD: bỏ hết hạn 30 s tính từ lúc ĐỔI số (`navLimAt`). HUD P4 (ble_link.c C1) và Waze Data API chỉ gửi khi đổi,
+  nên ô MAP tắt sau 30 s dù GOFA vẫn có biển (log 05/12: BIEN HUD 60 lúc 15:14:53 → ô trống 15:15:23–15:28:30). Ô giữ theo kết nối nguồn
+  (hudOk/Waze ok), nguồn gửi 0 thì xoá. AdasService (dùng chung): chỉ 1 dòng trong hàm dựng Snap, cần ChatGPT review.
