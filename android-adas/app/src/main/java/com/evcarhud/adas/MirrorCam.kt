@@ -151,7 +151,7 @@ class MirrorCam(
     private val cm get() = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     @Volatile private var camNet: Network? = null
     @Volatile private var bound = false
-    private var netCb: ConnectivityManager.NetworkCallback? = null
+    @Volatile private var netCb: ConnectivityManager.NetworkCallback? = null
 
     private val netLock = Object()
     private val profile = CameraWifi.get(ctx, kind)
@@ -213,7 +213,7 @@ class MirrorCam(
                 override fun onUnavailable() {
                     synchronized(netLock) {
                         if(netCb !== this) return
-                        netCb = null; camNet = null; denied = hiddenMode; retryNetAt=SystemClock.elapsedRealtime()+30000L
+                        netCb = null; camNet = null; denied = hiddenMode; retryNetAt=SystemClock.elapsedRealtime()+(if(is70) 10000L else 30000L)
                         if(hiddenMode && !failureReported) { failureReported=true; CameraWifi.failure = kind }
                         netLock.notifyAll()
                     }
@@ -227,14 +227,14 @@ class MirrorCam(
                 if(!hiddenMode) cm.allNetworks.firstOrNull { correctNet(it) &&
                     cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true }?.let { acceptNet(it) }
             } catch (_: Exception) {
-                netCb = null; denied = hiddenMode; retryNetAt=SystemClock.elapsedRealtime()+30000L
+                netCb = null; denied = hiddenMode; retryNetAt=SystemClock.elapsedRealtime()+(if(is70) 10000L else 30000L)
                 if(hiddenMode && !failureReported) { failureReported=true; CameraWifi.failure = kind }
                 log("Camera Wi-Fi request failed"); return null
             }
         }
         synchronized(netLock) {
             val end = SystemClock.elapsedRealtime() + timeoutMs
-            while (want && !denied && camNet == null && SystemClock.elapsedRealtime() < end) {
+            while (want && !denied && camNet == null && netCb!=null && SystemClock.elapsedRealtime() < end) {
                 try { netLock.wait(end - SystemClock.elapsedRealtime()) } catch (_: InterruptedException) { break }
             }
         }
@@ -435,8 +435,8 @@ class MirrorCam(
                     setOption("fflags", "nobuffer")       // khong don khung -> khong tre dan (realtime)
                     setOption("flags", "low_delay")
                     // Load NHANH (ca 2 cam): khong cho phan tich lau truoc khi ra khung dau (mac dinh ~5s -> ~10s load).
-                    setOption("probesize", if(low70) "131072" else "500000")      // ~500KB (mac dinh 5MB)
-                    setOption("analyzeduration", if(low70) "150000" else "500000") // toi da 0.5s (mac dinh ~5s)
+                    setOption("probesize", "500000")      // ~500KB (mac dinh 5MB)
+                    setOption("analyzeduration", "500000") // toi da 0.5s (mac dinh ~5s)
                     // Cau hinh streaming ON DINH cho CA 2 cam (nhu ban cam guong chay muot truoc day). KHONG
                     // ep giam tre ganh (max_delay=0/reorder=0/rtbufsize nho): no lam luong UDP RUNG/RƠT ca 2 cam.
                     // Cam guong tre ~2s thi chap nhan (user: "tre thi khac phuc sau", uu tien on dinh).

@@ -643,7 +643,7 @@ class AdasService : Service() {
             // Nay: dung 450 ms (dung cho do thi AI openpilot da nghi con 2 lan/giay nen du may), chay 600 ms + quet phong to den xa;
             // nong 1 chi x1,5; tiet kiem x1,5.
             if (v < TL_MAX_KMH) {
-                val base = if (v < 3) 250f else if (v < 35) 450f else 850f   // 35..50 km/h: van quet (thua) de bat den tu xa
+                val base = if (v < 3) 250f else if (v < 35) 400f else 500f   // 35..50 km/h: van quet (thua) de bat den tu xa
                 val k = when (hot) { 0 -> 1f; 1 -> 1.5f; else -> 2.5f } * (if (prefs.perf == 0) 1.5f else 1f)
                 tl.offer(im, cam?.flip == true, (base * k).toLong(), zoom = hot < 2)
             }
@@ -1175,7 +1175,7 @@ class AdasService : Service() {
         }
         val col = tlTrack.col
         // log tung lan quet (toi da 1 dong / 1,5 s) khi thay den: mau, tin cay %, tam x,y %, rong x cao % -> doi chieu loi tu xa
-        if (now - tlLogAt > 1500) {
+        if (col != before || now - tlLogAt > 1000) {
             tlLogAt = now
             fun p(x: Float) = (x * 100).roundToInt()
             clog?.line("DENQ${if (r.night) " dem" else ""} ${r.ms}ms hien ${col ?: '-'}${if (tlTrack.go.isNotEmpty()) " di ${tlTrack.go}" else ""} chon ${tlTrack.want ?: '-'} accepted=${tlTrack.cur(now) ?: "-"} ${tlTrack.trackInfo} ${r.diagnostic} quet ${r.col ?: '-'}${r.sec?.let { "/$it" } ?: ""} · " +
@@ -1223,7 +1223,7 @@ class AdasService : Service() {
         if (nl != null && (limit == null || limit == nl || navLimAt > limitAt)) { s.limit = nl; s.limitSrc = if (waze?.ok == true) "Waze" else "GOFA" }
         if (s.limit == null && prefs.defLimit && gpsAt > 0) road?.cur?.let { d -> if (d.kmh != null) { s.limit = d.kmh; s.limitWhy = d.why } }
         if (lastSign != null && now - lastSignAt <= 8000) s.sign = lastSign
-        if (prefs.tlight && s.camLive) { if(tlTrack.col != null && now-tlTrack.seenAt<tlTrack.holdMs) { s.tl=tlTrack.col; s.tlSec=tlTrack.cur(now) }; if(now-tlResAt<1200) { s.tlGo=tlTrack.go; s.tlLamps=tlTrack.lamps } }
+        if (prefs.tlight && s.camLive) { if(tlTrack.col != null && now-tlTrack.seenAt<minOf(tlTrack.holdMs,if(tlTrack.col=='G') 700L else 2000L)) { s.tl=tlTrack.col; s.tlSec=tlTrack.cur(now) }; if(now-tlResAt<1200) { s.tlGo=tlTrack.go; s.tlLamps=tlTrack.lamps } }
         val lim = s.limit
         s.over = lim != null && v > lim + 3
         // chi keu khi vuot bien that; toc do mac dinh chi hien chu (tranh keu sai tren duong ngoai do thi 80-90)
@@ -1332,7 +1332,7 @@ class AdasService : Service() {
         val h=hud ?: return
         if(!hudOk) { tlSent=""; return }
         val fresh=prefs.tlight && lastFrameAt>0L && now-lastFrameAt<2000L
-        val c=tlTrack.col?.takeIf { fresh && now-tlTrack.seenAt<tlTrack.holdMs }
+        val c=tlTrack.col?.takeIf { fresh && now-tlTrack.seenAt<minOf(tlTrack.holdMs,if(tlTrack.col=='G') 700L else 2000L) }
         val dirs=if(fresh && now-tlResAt<1200L) tlTrack.go.filter { it in "LUR" } else ""
         val sec=if(c!=null) tlTrack.cur(now)?.toString() ?: "-" else "-"
         val live=c!=null || dirs.isNotEmpty()
@@ -1429,7 +1429,7 @@ class AdasService : Service() {
     companion object {
         private const val TAG = "AdasService"
         /** Den giao thong chi quet khi xe duoi toc do nay (gan giao lo / cho den). */
-        private const val TL_MAX_KMH = 50f
+        private const val TL_MAX_KMH = 70f
         private const val CH = "adas"
         private const val NID = 7
         const val ACTION_STOP = "stop"

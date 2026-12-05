@@ -149,7 +149,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
 
         class L(val b: IntArray, val conf: Float, val col: Char?, val cd: Cd?, val ar: Pair<Char, Char?>? = null)
         val lamps = ArrayList<L>(); val cds = ArrayList<L>()
-        var small=0; var colorRejected=0
+        var small=0; var colorRejected=0; var signRejected=0
         for (k in keep.take(8)) {
             val b = intArrayOf(max(0, k[0].toInt()), max(0, k[1].toInt()), min(w, k[2].toInt()), min(hh, k[3].toInt()))
             if (b[2] - b[0] < 4 || b[3] - b[1] < 4) { small++; continue }
@@ -160,6 +160,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             var col = lampColor(b, night, k[4])
             val bw = b[2] - b[0]; val bh = b[3] - b[1]
             if (col == null) { colorRejected++; lamps += L(b, k[4], null, null); continue }
+            if(col=='R' && noEntryPattern(b)) { signRejected++; continue }
             val own = if (!night && bw >= 0.9f * bh && bw <= 1.7f * bh) countdown(b, col, true) else null
             val ar = try { arrow(b) } catch (e: Throwable) { null }?.takeIf { it.first == 'U' && it.second != null }
             // 24/11: bang dem bi YOLO bat thanh "den" luc con 1 chu so (0..9) cung phai nhan ra (truoc chi nhan 10..99)
@@ -190,7 +191,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         }
         lastMs = SystemClock.elapsedRealtime() - t0
         info = "${lastMs} ms · ${lit.size} đèn${if (col != null) " $col${sec ?: ""}" else ""}"
-        onRes(Res(col, sec, res, lastMs, night, "raw=$rawCount fused=${cand.size} blobs=$blobCount nms=${keep.size} small=$small colorReject=$colorRejected ocr=${cds.size} lit=${lit.size}"))
+        onRes(Res(col, sec, res, lastMs, night, "raw=$rawCount fused=${cand.size} blobs=$blobCount nms=${keep.size} small=$small colorReject=$colorRejected signReject=$signRejected ocr=${cds.size} lit=${lit.size}"))
     }
 
     // Coarse connected components, bounded upper-frame scan. Proposals are
@@ -350,6 +351,26 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         val hh0 = hv shr 16; val s = (hv shr 8) and 255; val v = hv and 255
         if (v <= vmin || s <= smin) return null
         return when { hh0 < 12 || hh0 > 165 -> 'R'; hh0 < 35 -> 'Y'; hh0 in 45..96 -> 'G'; else -> null }
+    }
+
+    // Narrow veto: approximately circular red sign with a bright neutral
+    // horizontal stripe and red regions above/below. Never veto on color alone.
+    private fun noEntryPattern(b:IntArray):Boolean {
+        val bw=b[2]-b[0]; val bh=b[3]-b[1]
+        if(bw<10 || bh<10 || bw<0.70f*bh || bw>1.40f*bh) return false
+        fun band(y0:Float,y1:Float,white:Boolean):Float {
+            var hits=0; var count=0
+            for(y in (b[1]+bh*y0).toInt() until (b[1]+bh*y1).toInt())
+                for(x in (b[0]+bw*0.20f).toInt() until (b[0]+bw*0.80f).toInt()) {
+                    val c=rgb(x,y); val r=(c shr 16) and 255; val g=(c shr 8) and 255; val bl=c and 255
+                    val ok=if(white) minOf(r,g,bl)>=160 && maxOf(r,g,bl)-minOf(r,g,bl)<=35
+                           else r>=135 && r-g>=35 && r-bl>=35
+                    if(ok) hits++; count++
+                }
+            return if(count>0) hits.toFloat()/count else 0f
+        }
+        return band(0.42f,0.58f,true)>=0.65f &&
+            band(0.20f,0.35f,false)>=0.55f && band(0.65f,0.80f,false)>=0.55f
     }
 
     private fun lampColor(b: IntArray, night: Boolean = false, conf: Float = 0f): Char? {
@@ -749,7 +770,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             val dx=abs((a[0]+a[2]-l.x1-l.x2)*0.5f)/max(aw,bw)
             val dy=abs((a[1]+a[3]-l.y1-l.y2)*0.5f)/max(ah,bh)
             if(min(aw,bw)/max(aw,bw)<0.5f || min(ah,bh)/max(ah,bh)<0.5f) return 0f
-            return if(i>=0.25f) i+0.5f else if(dx<=0.32f && dy<=0.32f) 0.3f else 0f
+            return if(i>=0.25f) i+0.5f else if(dx<=0.55f && dy<=0.45f) 0.3f else 0f
         }
         private fun associate(ls: List<Lamp>, now: Long): Map<Lamp,Node> {
             nodes.removeAll { now-it.at>3000L }
@@ -796,13 +817,13 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             }
             trackInfo="tracks="+nodes.size+" main="+(mainId ?: "-")+" candidate="+(candidate?.let { ids[it]?.id } ?: "-")
             if(candidate==null) {
-                cand=null; candN=0; pendingId=null; want=null; resetCount()
+                if(now-lastObservation>1000L) { cand=null; candN=0; pendingId=null }; want=null; resetCount()
                 // Never keep a stale green through an occlusion.
                 if(now-seenAt>minOf(holdMs, if(col=='G') 700L else 2200L)) col=null
                 return
             }
             val id=ids[candidate]?.id ?: return
-            if(pendingId!=id || now-lastObservation>1800L) { cand=null; candN=0 }
+            if(pendingId!=id || now-lastObservation>2000L) { cand=null; candN=0 }
             pendingId=id; lastObservation=now
             val w = candidate.col
             want = w
@@ -860,13 +881,13 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         private const val VMAX = 242
         private const val MIN_DH = 9.5f
         private const val CONF = 0.20f
-        private const val RX0 = 0.12f
-        private const val RX1 = 0.88f
+        private const val RX0 = 0.06f
+        private const val RX1 = 0.94f
         private const val RY1 = 0.62f   // 24/11: den xa nam o chan troi ~0,5-0,6 chieu cao (70mai), 0,5 cat mat
         // vung phong to den xa (dai chan troi giua khung)
-        private const val ZX0 = 0.30f
-        private const val ZX1 = 0.70f
-        private const val ZY0 = 0.25f
+        private const val ZX0 = 0.22f
+        private const val ZX1 = 0.78f
+        private const val ZY0 = 0.12f
         private const val ZY1 = 0.62f
         private const val ZW = 640
         private const val ZH = 384
