@@ -69,6 +69,12 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "../lan-$SHORT.apk"
           echo "SHORT=$SHORT" >> "$GITHUB_ENV"
           echo "SHA=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+          # 05/12: ban chay tay them .aab cho CH Play (Thu nghiem noi bo) -> Android Auto chi hien app cai tu CH Play.
+          # .aab ky tam khoa lan-test; truoc khi tai len Play ky lai bang khoa tai len rieng (khong nam trong repo).
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            ./gradlew --no-daemon bundleRelease
+            cp app/build/outputs/bundle/release/app-release.aab "../lan-$SHORT.aab"
+          fi
 
       - name: Verify APK signatures and integrity
         working-directory: .
@@ -90,7 +96,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: lan-${{ env.SHORT }}
-          path: lan-${{ env.SHORT }}.apk
+          path: |
+            lan-${{ env.SHORT }}.apk
+            lan-${{ env.SHORT }}.aab
+          if-no-files-found: warn
 
   publish:
     needs: build
@@ -134,4 +143,5 @@ jobs:
           APK=$(find . -maxdepth 1 -name 'lan-*.apk' -print -quit)
           test -n "$APK"
           TAG="app-lan-thu-$(basename "$APK" .apk | sed 's/^lan-//')-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "LANE thử ($GITHUB_REF_NAME) $(basename "$APK")" --notes "Bản thử chạy tay từ nhánh $GITHUB_REF_NAME ($GITHUB_SHA). Chưa tích hợp lane/integration, chưa test thực địa." --prerelease
+          AAB=$(find . -maxdepth 1 -name 'lan-*.aab' -print -quit)
+          gh release create "$TAG" "$APK" $AAB --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "LANE thử ($GITHUB_REF_NAME) $(basename "$APK")" --notes "Bản thử chạy tay từ nhánh $GITHUB_REF_NAME ($GITHUB_SHA). Chưa tích hợp lane/integration, chưa test thực địa." --prerelease
