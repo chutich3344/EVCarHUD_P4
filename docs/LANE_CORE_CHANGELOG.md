@@ -66,3 +66,6 @@ V179 camera/AI unchanged. Direct Android SEND intent to installed Google Drive u
 
 ## V183 — Digital HUD layout and AA USB compatibility guide
 V182 base. Compact distance, separate equal square AI sign/nav limit/current speed, bottom temperature/source, digital layout in 60:40 internal map split. AA guide only: parked coexistence test using official Android Auto, no projection/remote touch bridge or Shizuku. No YOLO merge (unconfirmed source), no thermal algorithm change. Existing camera/AI/HUD retained. Device verification pending.
+
+## Flat transparent UI revision (after V196)
+Continuous camera gradient, fixed top brand/distance/AI/nav/current speed. Bottom aligned 14% with temperature/source/traffic signal/arrows and controls. Flat split 63:37 from reference, no white rounded border, GPS title fit, real navigation remaining time/distance footer. Existing AI/camera/FCW/HUD retained; no external app embedding or AA projection. Device verification pending.

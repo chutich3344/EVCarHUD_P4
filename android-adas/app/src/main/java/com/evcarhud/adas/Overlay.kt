@@ -139,7 +139,6 @@ class Overlay(ctx: Context) : View(ctx) {
         if (sn != null && !calib) drawSigns(cv, sn, width/100f)
         sn?.dbg?.let { drawDbg(cv, it, u) }
         if (sn != null && !calib) drawWarn(cv, sn, u)
-        if (!calib && showBatteryTemp) drawBatteryTemp(cv,sn,u)
         if (calib) drawCalib(cv, u)   // thong bao (msg) da ve o giua-tren trong drawTop, bo pill trung o duoi
     }
 
@@ -300,128 +299,110 @@ class Overlay(ctx: Context) : View(ctx) {
         kindTxt = SignDet.kind(cls); kindAt = now
     }
 
-    private fun drawBatteryTemp(cv: Canvas, sn: Snap?, u: Float) {
-        val b=sn?.batt?.takeIf { it.isFinite() && it>0f }
-        val col=when {
-            b==null -> Color.LTGRAY
-            b>=47f || (sn?.thermal ?: 0)>=3 -> Color.rgb(255,65,72)
-            b>=43f || (sn?.thermal ?: 0)>=2 -> Color.rgb(255,175,65)
-            b>=40f || (sn?.thermal ?: 0)>=1 -> Color.rgb(255,204,63)
-            else -> Color.WHITE
-        }
-        val h=minOf(6.8f*u,height*0.17f)
-        val w=1.9f*h
-        val x=2f*u; val bottom=height-1.5f*u; val top=bottom-h
-        val box=RectF(x,top,x+w,bottom)
-        if(avoid()?.let { RectF.intersects(it,box) }==true) return
-        fill.color=Color.argb(112,0,0,0)
-        cv.drawRoundRect(box,h*0.14f,h*0.14f,fill)
-        txt.clearShadowLayer(); txt.typeface=fBold; txt.textAlign=Paint.Align.CENTER
-        txt.color=col; txt.textSize=0.53f*h
-        cv.drawText(b?.let { "${it.roundToInt()}°C" } ?: "--",box.centerX(),top+0.60f*h,txt)
-        txt.color=Color.LTGRAY; txt.textSize=0.19f*h
-        cv.drawText("NHIỆT ĐỘ PIN",box.centerX(),top+0.86f*h,txt)
-        val src=when { sn?.camTag?.startsWith("70Mai")==true -> "70Mai"; sn?.camTag?.startsWith("Sinjet")==true -> "Khác"; sn?.camTag?.startsWith("Phone")==true -> "Phone"; else -> "--" }
-        val sb=RectF(box.right+u,top,box.right+u+w,bottom)
-        if(avoid()?.let { RectF.intersects(it,sb) }!=true) {
-            fill.color=Color.argb(112,0,0,0); cv.drawRoundRect(sb,h*0.14f,h*0.14f,fill)
-            txt.color=Color.WHITE; txt.textSize=0.38f*h; cv.drawText(src,sb.centerX(),top+0.63f*h,txt)
-        }
-    }
-
     private fun drawDigital(cv: Canvas, sn: Snap?, u: Float) {
-        val h=minOf(9f*u,height*0.21f)
-        val y=1.5f*u
-        val mid=width/2f
+        val w=width.toFloat(); val H=height.toFloat()
+        if(w<=0f || H<=0f) return
+        val top=H*0.14f
+        val foot=H*0.14f
+        val bottom=H-foot
         val green=Color.rgb(56,233,128)
         val red=Color.rgb(255,65,72)
         val yellow=Color.rgb(255,204,63)
-        val panel=Color.argb(205,17,22,30)
-        fun box(x:Float,w:Float) { fill.color=panel; cv.drawRoundRect(x,y,x+w,y+h,h*0.14f,h*0.14f,fill) }
-        fun label(s:String,x:Float,base:Float,size:Float,color:Int,align:Paint.Align=Paint.Align.CENTER) {
-            txt.clearShadowLayer();txt.typeface=fBold;txt.textSize=size;txt.textAlign=align;txt.color=color
-            cv.drawText(s,x,base,txt)
+        // Continuous translucent gradient: preserve real camera pixels underneath.
+        fill.shader=android.graphics.LinearGradient(0f,0f,0f,top*1.35f,
+            intArrayOf(Color.argb(215,12,18,25),Color.argb(155,12,18,25),Color.TRANSPARENT),
+            floatArrayOf(0f,0.72f,1f),android.graphics.Shader.TileMode.CLAMP)
+        cv.drawRect(0f,0f,w,top*1.35f,fill); fill.shader=null
+        fill.shader=android.graphics.LinearGradient(0f,bottom-foot*0.35f,0f,H,
+            intArrayOf(Color.TRANSPARENT,Color.argb(158,12,18,25),Color.argb(205,12,18,25)),
+            floatArrayOf(0f,0.35f,1f),android.graphics.Shader.TileMode.CLAMP)
+        cv.drawRect(0f,bottom-foot*0.35f,w,H,fill); fill.shader=null
+        fun label(t:String,x:Float,y:Float,size:Float,c:Int,maxW:Float,align:Paint.Align=Paint.Align.CENTER) {
+            txt.typeface=fBold; txt.textSize=size; txt.textAlign=align; txt.color=c
+            txt.setShadowLayer(maxOf(1f,size*0.06f),0f,1f,Color.BLACK)
+            txt.textScaleX=minOf(1f,maxW/maxOf(1f,txt.measureText(t)))
+            cv.drawText(t,x,y,txt); txt.textScaleX=1f; txt.clearShadowLayer()
         }
+        fun sep(x:Float,y:Float,h:Float) {
+            line.color=Color.argb(95,220,230,238); line.strokeWidth=maxOf(1f,w/900f)
+            cv.drawLine(x,y,x,y+h,line)
+        }
+        val right=w*0.985f
+        val cell=w*0.136f
+        val speedX=right-cell/2
+        val navX=speedX-cell
+        val signX=navX-cell
+        val leadX=signX-cell
+        val base=top*0.60f
+        val brandX=w*0.035f
+        label("EVCarHUD LANE",brandX,top*0.54f,top*0.27f,Color.WHITE,w*0.34f,Paint.Align.LEFT)
+        label(if(sn?.hudOk==true)"HUD ●" else "HUD ○",brandX,top*0.84f,top*0.15f,if(sn?.hudOk==true)green else Color.LTGRAY,w*0.32f,Paint.Align.LEFT)
         val lead=sn?.leadM?.takeIf { sn.camLive && it.isFinite() }
-        val lx=2f*u
-        box(lx,h)
-        label(if(lead==null)"--" else "${lead.roundToInt()} m",lx+h/2,y+0.57f*h,0.32f*h,Color.WHITE)
-        label("XE TRƯỚC",lx+h/2,y+0.83f*h,0.15f*h,Color.LTGRAY)
-        val col=sn?.tl?.takeIf { sn.camLive }
-        val arrows=sn?.tlGo.orEmpty().toList().filter { it in "LUR" }.distinct().take(3)
-        if(col!=null || (sn?.camLive==true && arrows.isNotEmpty())) {
-            val w=2.05f*h
-            val x=lx+h+u
-            box(x,w)
-            val cc=when(col){'R'->red;'Y'->yellow;'G'->green;else->Color.LTGRAY}
-            for((i,k) in "RYG".withIndex()){
-                fill.color=if(k==col)cc else Color.rgb(63,65,69)
-                cv.drawCircle(x+0.20f*h,y+(0.20f+i*0.30f)*h,0.105f*h,fill)
-            }
-            val num=sn?.tlSec?.takeIf { col!=null }?.let { "%02d".format(it) }
-            val status=when(col){'R'->"ĐÈN ĐỎ";'Y'->"ĐÈN VÀNG";'G'->"ĐÈN XANH";else->""}
-            label(num ?: status,x+(if(arrows.isEmpty())1.12f else 0.81f)*h,y+0.70f*h,if(num!=null)0.56f*h else if(arrows.isEmpty())0.26f*h else 0.19f*h,cc)
-            if(arrows.isNotEmpty()){
-                val ax=x+1.55f*h
-                val step=h/arrows.size
-                arrows.forEachIndexed { i,d ->
-                    val cy=y+step*(i+0.5f)
-                    val r=minOf(0.23f*h,step*0.32f)
-                    val dx=if(d=='L')-1f else if(d=='R')1f else 0f
-                    val dy=if(d=='U')-1f else 0f
-                    line.color=green;line.strokeWidth=r*0.32f
-                    cv.drawLine(ax-dx*r,cy-dy*r,ax+dx*r,cy+dy*r,line)
-                    cv.drawLine(ax+dx*r,cy+dy*r,ax+dx*r*0.25f-dy*r*0.65f,cy+dy*r*0.25f+dx*r*0.65f,line)
-                    cv.drawLine(ax+dx*r,cy+dy*r,ax+dx*r*0.25f+dy*r*0.65f,cy+dy*r*0.25f-dx*r*0.65f,line)
-                }
-            }
-        }
-        val right=width-2f*u
-        val vx=right-h/2
-        val gap=0.6f*u
-        val limX=right-2*h-gap
-        val signX=right-3*h-2*gap
-        box(right-h,h); box(limX,h); box(signX,h)
-        label(sn?.vKmh?.roundToInt()?.toString() ?: "--",vx,y+0.64f*h,0.61f*h,Color.WHITE)
-        label("km/h",vx,y+0.89f*h,0.19f*h,Color.LTGRAY)
-        val nav=sn?.navDisplayLimit
-        if(nav!=null) drawSpeed(cv,nav,limX+h/2,y+0.43f*h,0.74f*h)
-        else label("--",limX+h/2,y+0.53f*h,0.35f*h,Color.LTGRAY)
-        label(sn?.navDisplaySource ?: "MAP",limX+h/2,y+0.89f*h,0.14f*h,Color.LTGRAY)
+        label(lead?.let { "${it.roundToInt()} m" } ?: "--",leadX,base,top*0.36f,Color.WHITE,cell*0.9f)
+        label("XE TRƯỚC",leadX,top*0.86f,top*0.15f,Color.LTGRAY,cell*0.9f)
+        for(x in listOf(leadX+cell/2,signX+cell/2,navX+cell/2)) sep(x,top*0.18f,top*0.68f)
+        val d=minOf(top*0.58f,cell*0.76f)
         val sg=sn?.sign?.takeIf { sn.camLive }
         if(sg!=null) {
-            val value=sg.value
-            if(sg.cls==SignDet.SPEED && value!=null) drawSpeed(cv,value,signX+h/2,y+0.43f*h,0.74f*h)
+            val v=sg.value
+            if(sg.cls==SignDet.SPEED && v!=null) drawSpeed(cv,v,signX,top*0.41f,d)
             else {
                 val b=icon(sg.cls) ?: sg.crop
-                val k=minOf(0.74f*h/b.width,0.74f*h/b.height)
+                val k=minOf(d/b.width,d/b.height)
                 val bw=b.width*k; val bh=b.height*k
-                cv.drawBitmap(b,null,RectF(signX+h/2-bw/2,y+0.43f*h-bh/2,signX+h/2+bw/2,y+0.43f*h+bh/2),bmpPaint)
+                cv.drawBitmap(b,null,RectF(signX-bw/2,top*0.41f-bh/2,signX+bw/2,top*0.41f+bh/2),bmpPaint)
             }
-        } else label("--",signX+h/2,y+0.53f*h,0.35f*h,Color.LTGRAY)
-        label("AI",signX+h/2,y+0.89f*h,0.14f*h,Color.LTGRAY)
-        val by=y+h+0.55f*u
-        label("EVCarHUD LANE",lx,by+1.35f*u,1.2f*u,green,Paint.Align.LEFT)
-        label(if(sn?.hudOk==true)"HUD ●" else "HUD ○",lx,by+4.5f*u,1.15f*u,if(sn?.hudOk==true)green else Color.LTGRAY,Paint.Align.LEFT)
-        if(sn!=null && sn.camLive && sn.level>=2 && sn.ttc!=null) label("TTC %.1f s".format(sn.ttc),lx,by+6f*u,1.4f*u,red,Paint.Align.LEFT)
-        val gw=4.6f*u
-        gearRect.set(right-gw,height-gw-1.5f*u,right,height-1.5f*u)
-        gearHit.set(gearRect.left-u,gearRect.top-u,gearRect.right+u,gearRect.bottom+u)
-        fill.color=panel;cv.drawRoundRect(gearRect,u,u,fill)
-        label("⚙",gearRect.centerX(),gearRect.centerY()+0.9f*u,2.7f*u,Color.WHITE)
-        splitRect.set(gearRect.left-gw-u,gearRect.top,gearRect.left-u,gearRect.bottom)
-        splitHit.set(splitRect.left-u,splitRect.top-u,splitRect.right+u,splitRect.bottom+u)
-        cv.drawRoundRect(splitRect,u,u,fill)
-        label("◫",splitRect.centerX(),splitRect.centerY()+0.9f*u,2.7f*u,Color.WHITE)
-        val msg=sn?.msg.orEmpty()
-        if(msg.isNotBlank()) {
-            txt.textSize=1.2f*u;txt.textAlign=Paint.Align.CENTER;txt.color=Color.WHITE
-            val maxW=width*0.48f
-            val tw=minOf(txt.measureText(msg),maxW)
-            fill.color=panel;cv.drawRoundRect(mid-tw/2-u,by,mid+tw/2+u,by+2f*u,u,u,fill)
-            txt.textScaleX=minOf(1f,maxW/maxOf(1f,txt.measureText(msg)))
-            cv.drawText(msg,mid,by+1.4f*u,txt);txt.textScaleX=1f
+        } else label("--",signX,base,top*0.35f,Color.LTGRAY,cell*0.9f)
+        label("AI",signX,top*0.90f,top*0.17f,green,cell*0.9f)
+        val nav=sn?.navDisplayLimit
+        if(nav!=null) drawSpeed(cv,nav,navX,top*0.41f,d)
+        else label("--",navX,base,top*0.35f,Color.LTGRAY,cell*0.9f)
+        label(sn?.navDisplaySource ?: "MAP",navX,top*0.90f,top*0.15f,Color.LTGRAY,cell*0.9f)
+        label(sn?.vKmh?.roundToInt()?.toString() ?: "--",speedX,top*0.64f,top*0.52f,Color.WHITE,cell*0.9f)
+        label("km/h",speedX,top*0.89f,top*0.16f,Color.LTGRAY,cell*0.9f)
+        val b=sn?.batt?.takeIf { it.isFinite() && it>0f }
+        val tc=when { b==null -> Color.LTGRAY; b>=47f || (sn?.thermal ?: 0)>=3 -> red; b>=43f || (sn?.thermal ?: 0)>=2 -> Color.rgb(255,175,65); b>=40f || (sn?.thermal ?: 0)>=1 -> yellow; else -> Color.WHITE }
+        val src=when { sn?.camTag?.startsWith("70Mai")==true -> "70Mai"; sn?.camTag?.startsWith("Sinjet")==true -> "Khác"; sn?.camTag?.startsWith("Phone")==true -> "Phone"; else -> "--" }
+        val tempEnd=w*0.22f
+        if(showBatteryTemp) {
+            label(b?.let { "${it.roundToInt()}°C" } ?: "--",brandX,bottom+foot*0.49f,foot*0.34f,tc,tempEnd-brandX*1.5f,Paint.Align.LEFT)
+            label("NHIỆT ĐỘ PIN",brandX,bottom+foot*0.79f,foot*0.15f,Color.LTGRAY,tempEnd-brandX*1.5f,Paint.Align.LEFT)
         }
+        sep(tempEnd,bottom+foot*0.18f,foot*0.64f)
+        label(src,w*0.31f,bottom+foot*0.62f,foot*0.36f,Color.WHITE,w*0.16f)
+        sep(w*0.40f,bottom+foot*0.18f,foot*0.64f)
+        val col=sn?.tl?.takeIf { sn.camLive }
+        val arrows=if(sn?.camLive==true) sn.tlGo.filter { it in "LUR" }.toList().distinct().take(3) else emptyList()
+        val cc=when(col){ 'R'->red; 'Y'->yellow; 'G'->green; else->Color.LTGRAY }
+        val lampX=w*0.435f
+        for((i,k) in "RYG".withIndex()) {
+            fill.color=if(k==col)cc else Color.rgb(63,65,69)
+            cv.drawCircle(lampX,bottom+foot*(0.24f+i*0.25f),minOf(foot*0.085f,w*0.012f),fill)
+        }
+        val num=sn?.tlSec?.takeIf { col!=null }?.toString()
+        val status=when(col){ 'R'->"ĐÈN ĐỎ"; 'Y'->"ĐÈN VÀNG"; 'G'->"ĐÈN XANH"; else->"ĐÈN GT" }
+        val tx=w*0.47f
+        val tw=w*0.20f
+        if(num!=null) {
+            label(num,tx,bottom+foot*0.54f,foot*0.48f,cc,tw,Paint.Align.LEFT)
+            label(status,tx,bottom+foot*0.82f,foot*0.15f,cc,tw,Paint.Align.LEFT)
+        } else label(if(col==null)"—" else status,tx,bottom+foot*0.58f,foot*0.25f,cc,tw,Paint.Align.LEFT)
+        if(arrows.isNotEmpty()) label(arrows.joinToString(" ") { when(it){'L'->"←";'R'->"→";else->"↑"} },w*0.70f,bottom+foot*0.61f,foot*0.30f,green,w*0.11f)
+        val gw=minOf(foot*0.62f,w*0.077f)
+        val gy=bottom+(foot-gw)/2
+        gearRect.set(right-gw,gy,right,gy+gw)
+        splitRect.set(gearRect.left-w*0.02f-gw,gy,gearRect.left-w*0.02f,gy+gw)
+        gearHit.set(gearRect.left-u,gearRect.top-u,gearRect.right+u,gearRect.bottom+u)
+        splitHit.set(splitRect.left-u,splitRect.top-u,splitRect.right+u,splitRect.bottom+u)
+        for(r in listOf(gearRect,splitRect)) {
+            line.color=Color.argb(155,225,235,245); line.strokeWidth=maxOf(1f,w/800f)
+            cv.drawRoundRect(r,gw*0.12f,gw*0.12f,line)
+        }
+        label("⚙",gearRect.centerX(),gearRect.centerY()+gw*0.19f,gw*0.65f,Color.WHITE,gw*0.9f)
+        label("◫",splitRect.centerX(),splitRect.centerY()+gw*0.19f,gw*0.65f,Color.WHITE,gw*0.9f)
+        val msg=sn?.msg.orEmpty()
+        if(msg.isNotBlank()) label(msg,w/2,top*1.22f,top*0.14f,Color.WHITE,w*0.9f)
+        if(sn!=null && sn.camLive && sn.level>=2 && sn.ttc!=null) label("TTC %.1f s".format(sn.ttc),w/2,top*1.43f,top*0.19f,red,w*0.6f)
         txt.textAlign=Paint.Align.LEFT
     }
 

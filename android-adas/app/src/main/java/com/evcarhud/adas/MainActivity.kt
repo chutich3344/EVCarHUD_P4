@@ -61,7 +61,7 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
         root = FrameLayout(this).apply { setBackgroundColor(0xff0b0e13.toInt()) }
-        overlay = Overlay(this).also { it.overHood = prefs.overHood; it.signScale = SIGN_SCALE[prefs.signSize.coerceIn(0, 3)]; it.showBatteryTemp=true }
+        overlay = Overlay(this).also { it.overHood = prefs.overHood; it.signScale = SIGN_SCALE[prefs.signSize.coerceIn(0, 3)]; it.showBatteryTemp=prefs.showTemp }
         temp = TempPip(this)
         map = TileMap(this).apply { source = prefs.mapSrc; autoDayNight = prefs.mapAuto }
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
@@ -139,6 +139,7 @@ class MainActivity : Activity() {
         overlay.pip = false; btnGear.visibility = View.GONE   // applyScene bat lai khi 3D toan man
         if (prefs.scene3d == 1 && !overlay.calib) { applyScene(w); return }
         if (prefs.splitScreen) { applySplit(w); return }
+        map.flatSplit = false
         val u = w / 100f
         overlay.onTap = null; scene?.setOnTouchListener(null)
         // thoat che do chia doi: tra camera ve toan man, ban do ve cua so goc
@@ -154,7 +155,8 @@ class MainActivity : Activity() {
 
     /** Chia doi man: trai = camera + lop ve ADAS, phai = ban do (khong keo duoc, o nhiet an). */
     private fun applySplit(w: Int) {
-        val half = (w*0.60f).toInt()
+        val half = (w*0.63f).toInt()
+        map.flatSplit = true
         overlay.setOnTouchListener(null)            // dam bao overlay nhan cham nut chip o nua trai
         overlay.onTap = null; scene?.setOnTouchListener(null)
         overlay.layoutParams = FrameLayout.LayoutParams(half, -1).also { overlay.x = 0f; overlay.y = 0f }

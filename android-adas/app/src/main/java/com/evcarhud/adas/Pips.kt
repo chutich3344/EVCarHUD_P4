@@ -73,6 +73,7 @@ class TempPip(ctx: Context) : View(ctx) {
  * Ban do xoay theo huong xe chay (mui ten luon chi len tren, nhu app dan duong). Cap nhat theo GPS (1 lan/giay).
  */
 class TileMap(ctx: Context) : View(ctx) {
+    var flatSplit = false
     /** Nguon nen: google (mac dinh, thu nghiem, dao mau thanh nen toi), osm. CARTO da doi khoa API nen bo. */
     var source = "google"
         set(v) { if (field != v) { field = v; mem.evictAll(); loading.clear(); err = ""; invalidate() } }
@@ -171,7 +172,7 @@ class TileMap(ctx: Context) : View(ctx) {
 
     override fun onDraw(cv: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
-        val rad = h * 0.08f
+        val rad = if(flatSplit) 0f else h * 0.08f
         clip.reset(); clip.addRoundRect(RectF(0f, 0f, w, h), rad, rad, Path.Direction.CW)
         cv.save(); cv.clipPath(clip)
         cv.drawColor(Color.rgb(21, 26, 34))
@@ -215,22 +216,24 @@ class TileMap(ctx: Context) : View(ctx) {
             p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.WHITE; cv.drawPath(arrow, p)
             cv.restore()
         } else {
-            p.style = Paint.Style.FILL; p.color = Color.argb(200, 255, 255, 255); p.textSize = h * 0.08f; p.textAlign = Paint.Align.CENTER
+            p.style = Paint.Style.FILL; p.color = Color.argb(200, 255, 255, 255); p.textSize = if(flatSplit) minOf(w*0.055f,h*0.045f) else h * 0.08f; p.textAlign = Paint.Align.CENTER
             cv.drawText("Đang chờ GPS…", w / 2, h / 2, p)
         }
         if (Nav.active) { drawBanner(cv, w, h); cv.restore(); drawFrame(cv, w, h, rad); return }
         if (WazeNav.active) { drawWazeBanner(cv, w, h); cv.restore(); drawFrame(cv, w, h, rad); return }
         // thanh tieu de
         p.style = Paint.Style.FILL; p.color = Color.argb(225, 8, 10, 14)
-        cv.drawRect(0f, 0f, w, h * 0.15f, p)
-        p.color = Color.WHITE; p.textSize = h * 0.075f; p.textAlign = Paint.Align.LEFT
+        cv.drawRect(0f, 0f, w, h * (if(flatSplit) 0.14f else 0.15f), p)
+        p.color = Color.WHITE; p.textSize = if(flatSplit) minOf(w*0.049f,h*0.039f) else h * 0.075f; p.textAlign = Paint.Align.LEFT
         val credit = if (source == "osm") "© OpenStreetMap" else "© Google"
-        cv.drawText(if (err.isNotEmpty()) "Lỗi tải bản đồ: $err" else "GPS điện thoại · $credit", h * 0.05f, h * 0.1f, p)
+        cv.drawText(fit(if (err.isNotEmpty()) "Lỗi tải bản đồ: $err" else "GPS điện thoại · $credit",w-h*0.10f), h * 0.05f, h * 0.085f, p)
+        if(flatSplit) flatFooter(cv,w,h,"","")
         cv.restore()
         drawFrame(cv, w, h, rad)
     }
 
     private fun drawFrame(cv: Canvas, w: Float, h: Float, rad: Float) {
+        if(flatSplit) { p.style=Paint.Style.STROKE; p.strokeWidth=1f; p.color=Color.argb(95,220,230,238); cv.drawLine(0.5f,0f,0.5f,h,p); return }
         p.style = Paint.Style.STROKE; p.strokeWidth = 4f; p.color = Color.argb(230, 255, 255, 255)
         cv.drawRoundRect(RectF(2f, 2f, w - 2, h - 2), rad, rad, p)
     }
@@ -337,7 +340,7 @@ class TileMap(ctx: Context) : View(ctx) {
 
     /** Bang re gon (nguoi dung chot 20/11): mui ten trang khong o vuong, so met, ben phai "km con lai · phut", duoi la ten duong. */
     private fun bannerCore(cv: Canvas, w: Float, h: Float, trn: Int, exit: Int, big: String, st: String, info: String, tag: String) {
-        val bh = h * 0.24f
+        val bh = h * (if(flatSplit) 0.14f else 0.24f)
         p.style = Paint.Style.FILL; p.color = Color.argb(225, 8, 10, 14)
         cv.drawRect(0f, 0f, w, bh, p)
         p.textAlign = Paint.Align.LEFT
@@ -353,7 +356,7 @@ class TileMap(ctx: Context) : View(ctx) {
         p.color = Color.WHITE; p.textSize = bh * 0.46f; p.typeface = bold
         cv.drawText(big, tx, base, p)
         val bw = p.measureText(big)
-        if (info.isNotEmpty()) {
+        if (!flatSplit && info.isNotEmpty()) {
             p.textSize = bh * 0.24f; p.color = Color.argb(235, 255, 255, 255); p.textAlign = Paint.Align.RIGHT
             val iw = minOf(p.measureText(info), w - tx - bw - h * 0.13f)
             if (iw > 0) cv.drawText(fit(info, iw + 1f), w - h * 0.09f, base, p)
@@ -361,6 +364,19 @@ class TileMap(ctx: Context) : View(ctx) {
         }
         p.textSize = bh * 0.22f; p.color = Color.argb(235, 255, 255, 255)
         cv.drawText(fit(if (tag.isNotEmpty() && st.isEmpty()) tag else st, w - tx - h * 0.03f), tx, bh * 0.86f, p)
+        if(flatSplit) { val parts=info.split(" · "); flatFooter(cv,w,h,parts.getOrNull(1).orEmpty(),parts.firstOrNull().orEmpty()) }
+    }
+
+    private fun flatFooter(cv: Canvas,w:Float,h:Float,time:String,distance:String) {
+        val y=h*0.86f; val bh=h-y
+        p.style=Paint.Style.FILL; p.color=Color.argb(205,12,18,25); cv.drawRect(0f,y,w,h,p)
+        p.typeface=bold; p.textAlign=Paint.Align.CENTER; p.textSize=minOf(bh*0.31f,w*0.062f)
+        p.color=Color.rgb(56,233,128); cv.drawText(if(time.isEmpty()) "—" else time,w*0.25f,y+bh*0.46f,p)
+        p.color=Color.WHITE; cv.drawText(if(distance.isEmpty()) "—" else distance,w*0.75f,y+bh*0.46f,p)
+        p.color=Color.LTGRAY; p.textSize=minOf(bh*0.16f,w*0.035f)
+        cv.drawText("Còn lại",w*0.25f,y+bh*0.78f,p); cv.drawText("Quãng đường",w*0.75f,y+bh*0.78f,p)
+        p.color=Color.argb(95,220,230,238); p.strokeWidth=1f; cv.drawLine(w/2,y+bh*0.18f,w/2,y+bh*0.82f,p)
+        p.textAlign=Paint.Align.LEFT
     }
 
     /** Bang tren cung khi dan duong: mui ten re + khoang cach + ten duong; dong duoi: con lai / gio den. */
