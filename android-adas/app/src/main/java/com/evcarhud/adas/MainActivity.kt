@@ -154,7 +154,7 @@ class MainActivity : Activity() {
 
     /** Chia doi man: trai = camera + lop ve ADAS, phai = ban do (khong keo duoc, o nhiet an). */
     private fun applySplit(w: Int) {
-        val half = w / 2
+        val half = (w*0.60f).toInt()
         overlay.setOnTouchListener(null)            // dam bao overlay nhan cham nut chip o nua trai
         overlay.onTap = null; scene?.setOnTouchListener(null)
         overlay.layoutParams = FrameLayout.LayoutParams(half, -1).also { overlay.x = 0f; overlay.y = 0f }
@@ -555,6 +555,7 @@ class MainActivity : Activity() {
                 A("Trạng thái HUD", svc?.hudStatus() ?: "dịch vụ chưa chạy", null) { },
                 A("Tìm lại HUD", "quên HUD cũ, dò lại", null) { svc?.findHudAgain(); toast("Đang tìm HUD…"); refreshSettings() },
                 T("Gửi biển tốc độ lên HUD", "biển camera đọc được (cần firmware 1.0.57)", { prefs.hudSign }, { b -> prefs.hudSign = b }, true),
+                A("Android Auto – kiểm tra USB", "Hướng dẫn thử kết nối VinFast khi đỗ xe; chưa hỗ trợ chiếu LANE", null) { aaGuide() },
                 H("Waze Mod"),
                 A("Nối thẳng Waze Mod", svc?.wazeStatus() ?: "", null) { wazeAccess() },
             ) },
@@ -653,6 +654,15 @@ class MainActivity : Activity() {
                 }
             } catch (e: Exception) { runOnUiThread { toast("Lỗi chuẩn bị log: ${e.message}") } }
         }.start()
+    }
+
+    private fun aaGuide() {
+        AlertDialog.Builder(this).setTitle("AA LAB – kiểm tra tương thích")
+            .setMessage("1. Đỗ xe, bật Android Auto trên VinFast.\n2. Cắm cáp USB dữ liệu, mở khóa điện thoại và xác nhận kết nối.\n3. Mở Waze hoặc Google Maps trên màn xe.\n4. Mở LANE trên điện thoại, kiểm tra 70mai và HUD P4 vẫn có dữ liệu.\n5. Tắt màn điện thoại khi xe đỗ, kiểm tra HUD và log; bật lại nếu mất dữ liệu.\n\nBản này chỉ kiểm tra kết nối song song, chưa có AA Bridge hoặc hiển thị LANE trên màn xe. Không cần Shizuku.")
+            .setPositiveButton("Cài đặt Android Auto") { _, _ ->
+                try { startActivity(Intent("android.settings.APPLICATION_DETAILS_SETTINGS",android.net.Uri.parse("package:com.google.android.projection.gearhead"))) }
+                catch (_: Exception) { toast("Tìm Android Auto trong Cài đặt điện thoại") }
+            }.setNegativeButton("Đóng",null).show()
     }
 
     private fun exportDiagnostic() {

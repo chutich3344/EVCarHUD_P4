@@ -70,6 +70,8 @@ class Snap(
     /** 1 dong thong so ngan luon hien (AI, xe, vach, hieu chinh, log, camera). */
     var stat = ""
     /** Bien toc do dang ap dung (camera doc), bien vua qua (anh that + bien phu), dang vuot toc do. */
+    var navDisplayLimit: Int? = null
+    var navDisplaySource: String? = null
     var limit: Int? = null
     var objs: List<SignDet.Obj>? = null   // xe/nguoi YOLOX (de ghi loai xe truoc)
     var bd: String? = null   // 30/11: day nha 2 ben duong theo ban do (JSON, RoadInfo.facades) cho canh 3D
@@ -1218,6 +1220,7 @@ class AdasService : Service() {
         }
         // uu tien: bien moi nhat giua bien camera doc va bien Waze/GOFA (HUD chuyen sang); khong co thi toc do mac dinh theo luat
         val nl = if (prefs.navLimit && (hudOk || waze?.ok == true)) navLim else null
+        if(nl!=null && now-navLimAt<30000L) { s.navDisplayLimit=nl; s.navDisplaySource=if(waze?.ok==true) "Waze" else "GOFA" }
         // luat 19/11: camera doc bien that la uu tien nhat. Doc xong so voi Waze/GOFA: trung so -> giu nguyen (van ghi nguon app);
         // khac so -> lay camera. Sau do Waze/GOFA doi so (sang duong khac) thi theo Waze/GOFA cho toi khi camera gap bien moi.
         if (nl != null && (limit == null || limit == nl || navLimAt > limitAt)) { s.limit = nl; s.limitSrc = if (waze?.ok == true) "Waze" else "GOFA" }

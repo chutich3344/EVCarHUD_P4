@@ -63,3 +63,6 @@ Based on V178 morning logs 07:24–07:59 and screenshot timestamps. Traffic scan
 
 ## V180 — diagnostic sharing + battery temperature overlay
 V179 camera/AI unchanged. Direct Android SEND intent to installed Google Drive using read-only FileProvider cache URI; generic chooser fallback if Drive absent, original SAF export retained. Drive account/folder confirmation and upload status handled by Drive; no automatic upload, OAuth token or embedded credentials. Bottom-left translucent battery temperature display from existing Snap.batt/thermal, old draggable TempPip hidden; skip when map overlaps. No CPU sensor claim. Build and device validation pending.
+
+## V183 — Digital HUD layout and AA USB compatibility guide
+V182 base. Compact distance, separate equal square AI sign/nav limit/current speed, bottom temperature/source, digital layout in 60:40 internal map split. AA guide only: parked coexistence test using official Android Auto, no projection/remote touch bridge or Shizuku. No YOLO merge (unconfirmed source), no thermal algorithm change. Existing camera/AI/HUD retained. Device verification pending.

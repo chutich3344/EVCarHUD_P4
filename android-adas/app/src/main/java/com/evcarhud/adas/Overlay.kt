@@ -135,9 +135,8 @@ class Overlay(ctx: Context) : View(ctx) {
             cv.drawText("PHANH!", width / 2f, height / 2f + 5 * u, txt)
         }
         if (pip && !calib) { drawPip(cv, sn); return }
-        if (!split && !calib) drawDigital(cv,sn,u) else drawTop(cv, sn, u)
-        if (sn != null && !calib) drawSigns(cv, sn, u)
-        if (split && sn != null && !calib && sn.tl != null) drawTLight(cv, sn, u)
+        if (!calib) drawDigital(cv,sn,width/100f) else drawTop(cv, sn, u)
+        if (sn != null && !calib) drawSigns(cv, sn, width/100f)
         sn?.dbg?.let { drawDbg(cv, it, u) }
         if (sn != null && !calib) drawWarn(cv, sn, u)
         if (!calib && showBatteryTemp) drawBatteryTemp(cv,sn,u)
@@ -322,6 +321,12 @@ class Overlay(ctx: Context) : View(ctx) {
         cv.drawText(b?.let { "${it.roundToInt()}°C" } ?: "--",box.centerX(),top+0.60f*h,txt)
         txt.color=Color.LTGRAY; txt.textSize=0.19f*h
         cv.drawText("NHIỆT ĐỘ PIN",box.centerX(),top+0.86f*h,txt)
+        val src=when { sn?.camTag?.startsWith("70Mai")==true -> "70Mai"; sn?.camTag?.startsWith("Sinjet")==true -> "Khác"; sn?.camTag?.startsWith("Phone")==true -> "Phone"; else -> "--" }
+        val sb=RectF(box.right+u,top,box.right+u+w,bottom)
+        if(avoid()?.let { RectF.intersects(it,sb) }!=true) {
+            fill.color=Color.argb(112,0,0,0); cv.drawRoundRect(sb,h*0.14f,h*0.14f,fill)
+            txt.color=Color.WHITE; txt.textSize=0.38f*h; cv.drawText(src,sb.centerX(),top+0.63f*h,txt)
+        }
     }
 
     private fun drawDigital(cv: Canvas, sn: Snap?, u: Float) {
@@ -339,14 +344,14 @@ class Overlay(ctx: Context) : View(ctx) {
         }
         val lead=sn?.leadM?.takeIf { sn.camLive && it.isFinite() }
         val lx=2f*u
-        box(lx,2.65f*h)
-        label(if(lead==null)"--" else "%.1f".format(java.util.Locale.US,lead)+" m",lx+0.18f*h,y+0.57f*h,0.46f*h,Color.WHITE,Paint.Align.LEFT)
-        label("KHOẢNG CÁCH",lx+0.18f*h,y+0.83f*h,0.15f*h,Color.LTGRAY,Paint.Align.LEFT)
+        box(lx,h)
+        label(if(lead==null)"--" else "${lead.roundToInt()} m",lx+h/2,y+0.57f*h,0.32f*h,Color.WHITE)
+        label("XE TRƯỚC",lx+h/2,y+0.83f*h,0.15f*h,Color.LTGRAY)
         val col=sn?.tl?.takeIf { sn.camLive }
         val arrows=sn?.tlGo.orEmpty().toList().filter { it in "LUR" }.distinct().take(3)
         if(col!=null || (sn?.camLive==true && arrows.isNotEmpty())) {
             val w=2.05f*h
-            val x=mid-w/2
+            val x=lx+h+u
             box(x,w)
             val cc=when(col){'R'->red;'Y'->yellow;'G'->green;else->Color.LTGRAY}
             for((i,k) in "RYG".withIndex()){
@@ -372,14 +377,31 @@ class Overlay(ctx: Context) : View(ctx) {
             }
         }
         val right=width-2f*u
-        val vx=right-0.58f*h
-        box(right-1.16f*h,1.16f*h)
+        val vx=right-h/2
+        val gap=0.6f*u
+        val limX=right-2*h-gap
+        val signX=right-3*h-2*gap
+        box(right-h,h); box(limX,h); box(signX,h)
         label(sn?.vKmh?.roundToInt()?.toString() ?: "--",vx,y+0.64f*h,0.61f*h,Color.WHITE)
         label("km/h",vx,y+0.89f*h,0.19f*h,Color.LTGRAY)
-        sn?.limit?.let { drawSpeed(cv,it,right-1.76f*h,y+h/2,h) }
+        val nav=sn?.navDisplayLimit
+        if(nav!=null) drawSpeed(cv,nav,limX+h/2,y+0.43f*h,0.74f*h)
+        else label("--",limX+h/2,y+0.53f*h,0.35f*h,Color.LTGRAY)
+        label(sn?.navDisplaySource ?: "MAP",limX+h/2,y+0.89f*h,0.14f*h,Color.LTGRAY)
+        val sg=sn?.sign?.takeIf { sn.camLive }
+        if(sg!=null) {
+            val value=sg.value
+            if(sg.cls==SignDet.SPEED && value!=null) drawSpeed(cv,value,signX+h/2,y+0.43f*h,0.74f*h)
+            else {
+                val b=icon(sg.cls) ?: sg.crop
+                val k=minOf(0.74f*h/b.width,0.74f*h/b.height)
+                val bw=b.width*k; val bh=b.height*k
+                cv.drawBitmap(b,null,RectF(signX+h/2-bw/2,y+0.43f*h-bh/2,signX+h/2+bw/2,y+0.43f*h+bh/2),bmpPaint)
+            }
+        } else label("--",signX+h/2,y+0.53f*h,0.35f*h,Color.LTGRAY)
+        label("AI",signX+h/2,y+0.89f*h,0.14f*h,Color.LTGRAY)
         val by=y+h+0.55f*u
         label("EVCarHUD LANE",lx,by+1.35f*u,1.2f*u,green,Paint.Align.LEFT)
-        label((sn?.camTag ?: "Camera")+" · "+if(sn?.camLive==true)"LIVE" else "CHỜ HÌNH",lx,by+2.95f*u,1.15f*u,if(sn?.camLive==true)green else yellow,Paint.Align.LEFT)
         label(if(sn?.hudOk==true)"HUD ●" else "HUD ○",lx,by+4.5f*u,1.15f*u,if(sn?.hudOk==true)green else Color.LTGRAY,Paint.Align.LEFT)
         if(sn!=null && sn.camLive && sn.level>=2 && sn.ttc!=null) label("TTC %.1f s".format(sn.ttc),lx,by+6f*u,1.4f*u,red,Paint.Align.LEFT)
         val gw=4.6f*u
@@ -606,7 +628,7 @@ class Overlay(ctx: Context) : View(ctx) {
         // cot doc ben phai, to hon ban dau (11u ngang); thieu cho (ban do goc che) thi thu nho dan, toi thieu bo the camera roi the bien
         val x1 = width - 2f * u; val top = if(split) 5.6f*u else 2.5f*u+minOf(9f*u,height*0.21f)
         val lim: Int? = null   // bien toc do da dua len goc trai (drawTop)
-        val sg0 = sn.sign?.takeIf { !(it.cls == SignDet.SPEED && it.value == sn.limit) }
+        val sg0: SignDet.Hit? = null // primary sign now in digital row
         val av = avoid()
         val bottom = if (av != null && av.left < x1 && av.right > x1 - 11f * u * signScale && av.top > top) av.top - 0.6f * u else height - 2f * u
         fun need(sg: SignDet.Hit?, cam: Boolean): Float = (if (lim != null) 7.5f else 0f) +
