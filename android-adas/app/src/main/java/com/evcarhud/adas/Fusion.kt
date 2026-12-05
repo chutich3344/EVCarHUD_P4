@@ -349,8 +349,9 @@ class Fusion {
         val still = vEgo < 1.0f
         // 04/12: xe vua bi xep cat ngang / nguoc chieu (< 1,5 s) khong duoc thanh xe truoc tru khi rat sat (< 6 m)
         //   (06:44:48 giao lo: xe cat ngang 10 m thanh xe truoc -> PHANH gia). Dung yen: bo vat xa > 30 m (khong lien quan).
-        val cands = live.filter { it.inPath && (it.role == ROLE_NONE || it.X < 12f) && (it.isVeh || it.X < 25f) && it.X >= 3f && it.hits >= 3 &&
-            (tMs - it.sideAt > 1500 || it.X < 6f) && !(still && it.X > 30f) }
+        fun candOk(it: Trk) = it.inPath && (it.role == ROLE_NONE || it.X < 12f) && (it.isVeh || it.X < 25f) && it.X >= 3f && it.hits >= 3 &&
+            (tMs - it.sideAt > 1500 || it.X < 6f) && !(still && it.X > 30f)
+        val cands = live.filter { candOk(it) }
         var best = cands.minByOrNull { it.X }
         // khop openpilot: vet gan cu ly + ngang openpilot nhat
         var opT: Trk? = null
@@ -366,7 +367,8 @@ class Fusion {
         }
         // tre chon muc tieu: doi xe truoc khi ung vien moi on dinh 2 lan, hoac gan hon han (chen ngang sat)
         val cur = live.firstOrNull { it.id == leadId }
-        if (cur != null && cur.inPath && best != null && best.id != cur.id) {
+        // review Codex 05/12: chi giu xe cu khi no van la ung vien hop le (vua thanh cat ngang/nguoc chieu -> bo ngay)
+        if (cur != null && candOk(cur) && best != null && best.id != cur.id) {
             if (best.X < cur.X * 0.6f || best.X < cur.X - 8f) {
                 if (candId == best.id) candN++ else { candId = best.id; candN = 1 }
                 if (candN < (if (still) 3 else 2) && best.X > 6f) best = cur

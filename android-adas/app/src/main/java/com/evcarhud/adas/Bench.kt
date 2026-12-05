@@ -30,6 +30,8 @@ object Bench {
 
     /** Huy giua chung (xe bat dau chay): nem loi nay, MainActivity bao "da dung". */
     class Aborted : RuntimeException("dừng đo vì xe đang chạy")
+    /** Chi 1 lan do tai 1 thoi diem (review Codex 05/12: 2 luong do song song, luong xong truoc tha benchHold som). */
+    val running = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /** abort(): goi giua moi cau hinh; true = xe chay lai -> dung ngay, tra may cho ADAS. */
     fun run(ctx: Context, abort: () -> Boolean = { false }, progress: (String) -> Unit): String {

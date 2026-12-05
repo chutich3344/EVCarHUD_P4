@@ -703,6 +703,7 @@ class MainActivity : Activity() {
             AlertDialog.Builder(this).setTitle("Đo hiệu năng AI").setMessage("Chỉ đo khi xe đứng yên (đang ${sp.toInt()} km/h).")
                 .setPositiveButton("Đóng", null).show(); return
         }
+        if (!Bench.running.compareAndSet(false, true)) { toast("Đang đo hiệu năng, chờ lần trước xong"); return }
         val tv = android.widget.TextView(this).apply { setTextIsSelectable(true); textSize = 13f; setPadding(32, 16, 32, 16); text = "Đang đo…" }
         val dlg = AlertDialog.Builder(this).setTitle("Đo hiệu năng AI").setView(android.widget.ScrollView(this).apply { addView(tv) })
             .setPositiveButton("Đóng", null).show()
@@ -713,7 +714,7 @@ class MainActivity : Activity() {
                 Bench.run(this, { val a = svc; a == null || !a.gpsFresh() || a.speedKmh() > 5f }) { p -> runOnUiThread { tv.text = "Đang đo: $p (ADAS tạm dừng)" } }
             } catch (e: Bench.Aborted) { "Đã dừng đo: xe bắt đầu chạy hoặc mất GPS, ADAS chạy lại." }
             catch (e: Throwable) { "Lỗi: ${e.message}" }
-            finally { s?.benchHold = false }
+            finally { s?.benchHold = false; Bench.running.set(false) }
             svc?.logLine("BENCH " + r.replace("\n", " / "))
             runOnUiThread { if (dlg.isShowing) tv.text = r }
         }.start()
