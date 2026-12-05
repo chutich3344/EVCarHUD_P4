@@ -38,6 +38,7 @@ class Fusion {
         var inPath = false; var gap = 99f; var side = 0
         var opX = Float.NaN            // cu ly openpilot khi vet nay la xe truoc openpilot
         var cutN = 0                   // so lan lien tiep dat dieu kien chen ngang
+        var cutAt = 0L                 // seenAt cua lan YOLO da dem cutN (review Codex 05/12: chi dem lan phat hien MOI)
         var sideAt = 0L                // lan cuoi bi xep cat ngang / nguoc chieu (04/12: khong cho lam xe truoc ngay sau do)
         var oAt = -99999L              // lan cuoi vet nay la xe truoc do bang openpilot (O/F)
         var kOp = 1f; var kAt = -99999L // 04/12: ti le cu ly openpilot / YOLO cua RIENG vet nay (giao lo d1: cung 1 xe lat O 18 m <-> Y 10 m)
@@ -448,7 +449,7 @@ class Fusion {
             // 03/12 07:00: xe lan ben trai cach 15-25 m bi bao nham (nhieu ngang tang theo cu ly) -> chi xet <= 20 m,
             // nguong toc do ngang tang theo cu ly, va tam hop phai chay tren anh ve phia hanh lang
             val pxIn = -t.side * (t.dx1 + t.dx2) / 2 > 0.01f
-            if (t.X <= 20f && t.gap < 1.0f && vc > 0.4f + 0.03f * t.X && tte < 1.2f && pxIn) { t.cutN++; if (t.cutN >= 2 && (cut == null || t.X < cut.X)) cut = t } else t.cutN = 0
+            if (t.X <= 20f && t.gap < 1.0f && vc > 0.4f + 0.03f * t.X && tte < 1.2f && pxIn) { if (t.seenAt != t.cutAt) { t.cutN++; t.cutAt = t.seenAt }; if (t.cutN >= 2 && (cut == null || t.X < cut.X)) cut = t } else t.cutN = 0
         }
         if (cut != null) { if (cut.id != cutId) { nCut++; r.events += "chen-ngang " }; cutId = cut.id; cutUntil = tMs + 1000 }
         r.cutIn = (cut ?: live.firstOrNull { it.id == cutId && tMs < cutUntil && !it.inPath })?.snap()
@@ -545,6 +546,7 @@ class Fcw(private val legacy: Boolean) {
             val t3 = when (sens) { 0 -> 1.8f; 2 -> 1.2f; else -> 1.5f }
             if (v > 15 && tt != null && tt < t2 && vrel < -2f) level = 2
             if (v > 15 && tt != null && tt < t3 && vrel < -3f && leadM < 2f * Op.safeDist(v)) level = 3
+            if (v > 5 && leadM >= Op.safeDist(v)) legalSince = 0L   // review Codex 05/12: do thay du khoang cach -> dem 3 s lai tu dau
             val legalOnly = level == 1; lo = legalOnly && !cutIn   // chi thieu khoang cach toi thieu (Op.safeDist: TT38/1 giay), chua co nguy co TTC
             if (!legacy) {
                 // tac duong / bo cham (< 25 km/h): khoang cach ngan la binh thuong -> khong vang lien tuc;
