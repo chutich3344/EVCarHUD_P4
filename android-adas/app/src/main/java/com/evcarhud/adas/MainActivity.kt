@@ -503,7 +503,7 @@ class MainActivity : Activity() {
     private fun onOff(b: Boolean) = if (b) "bật" else "tắt"
 
     private fun settingCats(): List<SettingsView.Cat> {
-        return listOf(
+        return listOfNotNull(
             SettingsView.Cat("canh", "Cảnh báo", { if (prefs.beep) "ting · ${if (prefs.signs) "biển" else "tắt biển"}" else "im lặng" }) { listOf(
                 T("Tiếng ting cảnh báo", "lệch làn, xe trước quá gần, vượt tốc độ", { prefs.beep }, { b -> prefs.beep = b; if (b) svc?.beeper?.test() }, false),
                 S("Âm lượng", null, listOf("Nhỏ", "Vừa", "To"), { prefs.vol }, { k -> prefs.vol = k; svc?.beeper?.setVolume(k); svc?.beeper?.test() }, true),
@@ -561,7 +561,8 @@ class MainActivity : Activity() {
                 H("Waze Mod"),
                 A("Nối thẳng Waze Mod", svc?.wazeStatus() ?: "", null) { wazeAccess() },
             ) },
-            SettingsView.Cat("dan", "Dẫn đường", { if (Nav.active) "đang dẫn" else if (prefs.hereKey.isEmpty()) "OSRM" else "HERE" }) { listOfNotNull(
+            // 05/12 (chu du an chon An): muc Dan duong chi hien khi dang dan (de con nut Ket thuc), dan duong dung Waze/GOFA
+            if (!Nav.active) null else SettingsView.Cat("dan", "Dẫn đường", { if (Nav.active) "đang dẫn" else if (prefs.hereKey.isEmpty()) "OSRM" else "HERE" }) { listOfNotNull(
                 if (Nav.active) A("Kết thúc dẫn đường", Nav.dest?.name, null) { Nav.stop(); refreshSettings() } else null,
                 A("Cách dùng", "mở trạm từ app EVCarHUD Charge, hoặc chia sẻ link HERE WeGo / Google Maps vào app này", null) { },
                 A("Khoá HERE (tính đường)", if (prefs.hereKey.isEmpty()) "chưa có, đang dùng OSRM" else "đã lưu …" + prefs.hereKey.takeLast(4), null) { hereKeyDialog() },
