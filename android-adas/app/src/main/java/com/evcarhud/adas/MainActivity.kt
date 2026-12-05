@@ -534,6 +534,9 @@ class MainActivity : Activity() {
                 S("Nguồn bản đồ", null, listOf("Google tối", "OpenStreetMap"), { if (prefs.mapSrc == "osm") 1 else 0 }, { k -> prefs.mapSrc = if (k == 1) "osm" else "google"; map.source = prefs.mapSrc }, false),
                 T("Bản đồ Google tự sáng/tối (ngày/đêm)", "ngày hiện bản đồ sáng, đêm đổi sang nền tối theo giờ mặt trời · chỉ với nguồn Google", { prefs.mapAuto }, { b -> prefs.mapAuto = b; map.autoDayNight = b }, true),
                 S("Cỡ số khoảng cách + biển", "biển tốc độ, biển báo, camera", listOf("Nhỏ", "Vừa", "To", "Rất to"), { prefs.signSize }, { k -> prefs.signSize = k; overlay.signScale = SIGN_SCALE[k]; overlay.invalidate() }, true),
+                S("Nguồn dẫn đường (bản đồ + màn xe Android Auto)", "Waze/Google Maps chạy nền: LANE vẽ bảng rẽ của app đó · Google Maps cần quyền đọc thông báo", listOf("Tự động", "LANE", "Waze", "Google Maps"),
+                    { listOf("auto", "lane", "waze", "gmaps").indexOf(prefs.navSrc).coerceAtLeast(0) },
+                    { k -> prefs.navSrc = listOf("auto", "lane", "waze", "gmaps")[k]; if (k == 3 || k == 0) gmapsAccess() }, true),
                 T("Ô nhiệt độ máy", null, { prefs.showTemp }, { b -> prefs.showTemp = b; showPips() }, false),
                 T("Vạch làn kéo xuống đáy màn", "tắt = cắt ở mép taplo", { prefs.overHood }, { b -> prefs.overHood = b; overlay.overHood = b; overlay.invalidate() }, false),
             ) },
@@ -708,6 +711,14 @@ class MainActivity : Activity() {
     }
 
     private fun mapName(k: String) = when (k) { "osm" -> "OpenStreetMap"; else -> "Google (thử nghiệm, nền tối)" }
+
+    /** 05/12: xin quyen doc thong bao (chi duong Google Maps) neu chua co. */
+    private fun gmapsAccess() {
+        val ok = android.provider.Settings.Secure.getString(contentResolver, "enabled_notification_listeners")?.contains(packageName) == true
+        if (ok) return
+        toast("Bật \"EVCarHUD LANE · dẫn đường Google Maps\" để đọc chỉ đường của Google Maps")
+        try { startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (_: Exception) {}
+    }
 
     companion object {
         val VIEWS3D = listOf("chase", "high", "low", "fsd")

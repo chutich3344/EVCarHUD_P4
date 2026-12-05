@@ -144,20 +144,28 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs) : Surfac
         map?.let { if (it.visibility == View.VISIBLE) it.update(sn) }
     }
 
-    /** Giong MainActivity: 1 man = camera toan man + ban do o goc phai duoi; chia doi = camera trai | ban do phai. */
+    /** Giong MainActivity: 1 man = camera toan man + ban do o goc phai duoi; chia doi = camera | ban do.
+     *  05/12: man VinFast chi cho Android Auto phan BEN PHAI (khung gan vuong ~1,4:1, ben trai la thong tin xe)
+     *  -> khung hep (rong/cao < 1,8) chia TREN/DUOI: camera tren ~2,2:1 (giong man dien thoai ngang), ban do duoi. */
     private fun layoutViews() {
         val ov = overlay ?: return; val mp = map ?: return
-        if (w <= 0) return
+        if (w <= 0 || h <= 0) return
         ov.split = split
-        if (split) {
+        val narrow = w.toFloat() / h < 1.8f
+        if (split && narrow) {
+            val camH = minOf((w / 2.2f).toInt(), (h * 0.66f).toInt())
+            ov.layoutParams = FrameLayout.LayoutParams(-1, camH); ov.x = 0f; ov.y = 0f
+            mp.layoutParams = FrameLayout.LayoutParams(-1, h - camH); mp.x = 0f; mp.y = camH.toFloat()
+            mp.visibility = View.VISIBLE
+        } else if (split) {
             val half = w / 2
-            ov.layoutParams = FrameLayout.LayoutParams(half, -1); ov.x = 0f
+            ov.layoutParams = FrameLayout.LayoutParams(half, -1); ov.x = 0f; ov.y = 0f
             mp.layoutParams = FrameLayout.LayoutParams(w - half, -1); mp.x = half.toFloat(); mp.y = 0f
             mp.visibility = View.VISIBLE
         } else {
-            val u = w / 100f
-            ov.layoutParams = FrameLayout.LayoutParams(-1, -1); ov.x = 0f
-            val mw = (26 * u).toInt(); val mh = (19.5f * u).toInt()
+            val u = minOf(w.toFloat(), h * 1.78f) / 100f   // khung hep: PiP theo chieu cao, khong qua to
+            ov.layoutParams = FrameLayout.LayoutParams(-1, -1); ov.x = 0f; ov.y = 0f
+            val mw = (30 * u).toInt(); val mh = (22f * u).toInt()
             mp.layoutParams = FrameLayout.LayoutParams(mw, mh)
             mp.x = w - mw - 1.8f * u; mp.y = h - mh - 1.8f * u
             mp.visibility = if (prefs.showMap) View.VISIBLE else View.GONE

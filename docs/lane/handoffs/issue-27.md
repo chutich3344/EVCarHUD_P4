@@ -8,6 +8,11 @@ Base: lane/integration 82f8514. Trạng thái: code xong, CHƯA biên dịch (cl
 - `AdasService`: `showing = uiVisible || CarBus.active` thay `uiVisible` ở các chỗ cần giao diện (ảnh xem, VehDet 3D, policy, publishScene, đóng camera). `prevFan` chia 1 ảnh cho cả điện thoại và màn xe. Snap gọi thêm `CarBus.snap`.
 - build.gradle: `androidx.car.app:app:1.7.0`. Manifest: service + quyền `NAVIGATION_TEMPLATES`, `ACCESS_SURFACE`, meta-data `automotive_app_desc`, `minCarApiLevel 1`.
 
+## Bổ sung 05/12 (chiều)
+- **VinFast chỉ cho Android Auto khung bên phải** (~1,4:1, trái là thông tin xe): `CarSurface.layoutViews()` khung hẹp (rộng/cao < 1,8) chia TRÊN camera (~2,2:1 như màn ĐT ngang) / DƯỚI bản đồ; PiP 1 màn tính theo chiều cao.
+- **Nguồn dẫn đường** (Cài đặt → Hiển thị, `Prefs.navSrc` auto/lane/waze/gmaps → `WazeNav.pick`): Waze qua Waze Mod (có sẵn), Google Maps qua `car/GmapsNotif.kt` (NotificationListenerService đọc thông báo dẫn đường Maps → `WazeNav.fromMaps`, mã rẽ HLP từ chữ "Rẽ phải/Chếch trái/Quay đầu/Vòng xuyến…"). Không nhúng được hình bản đồ Google/Waze, chỉ bảng rẽ + số liệu. MainActivity: 1 dòng Seg + `gmapsAccess()` (mở quyền đọc thông báo) — **ChatGPT review**.
+- Cách đọc thông báo Maps là suy đoán định dạng (title = số mét, text = hướng + tên đường, subText = phút · km · giờ đến); cần log thật để chỉnh.
+
 ## Cài thử trên xe
 Android Auto (điện thoại) → Cài đặt → chạm "Phiên bản" 10 lần → ⋮ → Cài đặt nhà phát triển → bật "Nguồn không xác định" → cắm xe → mở launcher Android Auto chọn LANE. Nên mở LANE trên điện thoại trước (Android 14+ có thể chặn bật camera từ nền).
 
