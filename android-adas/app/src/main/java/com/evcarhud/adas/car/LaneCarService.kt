@@ -229,8 +229,25 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
 
     /** Cham tren man xe (Android Auto gui toa do): nut ◫ ⚙ cua thanh so lieu. */
     override fun onClick(x: Float, y: Float) {
+        val wv = web
+        if (wv != null && wv.visibility == View.VISIBLE && x >= wv.x && x < wv.x + wv.width && y >= wv.y && y < wv.y + wv.height) {
+            tapWeb(wv, x - wv.x, y - wv.y); return
+        }
         val cp = camPane ?: return; val hb = hud ?: return
         if (cp.visibility == View.VISIBLE) hb.click(x - cp.x, y - cp.y)
+    }
+
+    /** 05/12 Kevin: YouTube mac dinh m.youtube.com, cham/vuot ngay tren man xe (Android Auto chi gui cham + cuon, KHONG co ban phim: go tim tren dien thoai). */
+    private fun tapWeb(wv: android.webkit.WebView, x: Float, y: Float) {
+        val t = android.os.SystemClock.uptimeMillis()
+        val d = android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, x, y, 0)
+        val u = android.view.MotionEvent.obtain(t, t + 60, android.view.MotionEvent.ACTION_UP, x, y, 0)
+        wv.dispatchTouchEvent(d); wv.dispatchTouchEvent(u); d.recycle(); u.recycle()
+    }
+
+    override fun onScroll(distanceX: Float, distanceY: Float) {
+        val wv = web ?: return
+        if (wv.visibility == View.VISIBLE) wv.scrollBy(distanceX.toInt(), distanceY.toInt())
     }
 
     fun release() {

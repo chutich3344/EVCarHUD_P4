@@ -58,11 +58,11 @@ class RemoteActivity : Activity() {
         }
         section("YouTube")
         val ed = EditText(this).apply {
-            hint = "Dán link hoặc gõ từ khoá"; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); textSize = 17f
+            hint = "Tìm trên YouTube (gõ ở đây, màn xe không có bàn phím)"; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); textSize = 17f
             background = box(Color.rgb(28, 33, 42), Color.rgb(60, 66, 80)); setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         body.addView(ed, lp(top = 6))
-        body.addView(button("Mở trên màn xe") {
+        body.addView(button("Tìm / mở trên màn xe") {
             val t = ed.text.toString().trim()
             if (t.isEmpty()) return@button
             val url = if (t.startsWith("http")) t else "https://m.youtube.com/results?search_query=" + Uri.encode(t)
