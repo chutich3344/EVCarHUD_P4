@@ -83,5 +83,5 @@ Continuous camera gradient, fixed top brand/distance/AI/nav/current speed. Botto
 - Ô MAP (biển Waze/GOFA) trên Digital HUD: bỏ hết hạn 30 s tính từ lúc ĐỔI số (`navLimAt`). HUD P4 (ble_link.c C1) và Waze Data API chỉ gửi khi đổi,
   nên ô MAP tắt sau 30 s dù GOFA vẫn có biển (log 05/12: BIEN HUD 60 lúc 15:14:53 → ô trống 15:15:23–15:28:30). Ô giữ theo kết nối nguồn
   (hudOk/Waze ok), nguồn gửi 0 thì xoá. AdasService (dùng chung): chỉ 1 dòng trong hàm dựng Snap, cần ChatGPT review.
-- Cài đặt: dòng "Kêu khi vượt tốc độ" (4 nút + nhãn MỚI) bị ép cột chữ, nhãn MỚI bóp thành sọc dọc → hàng nút nhiều lựa chọn (>= 4) hoặc có MỚI xuống dưới tiêu đề (SettingsView, phần UI ChatGPT, cần review).
+- Cài đặt: dòng "Kêu khi vượt tốc độ" (4 nút + nhãn MỚI) bị ép cột chữ, nhãn MỚI bóp thành sọc dọc → giữ hàng nút NGANG HÀNG tiêu đề (chủ dự án chọn), tiêu đề có weight trong hàng wrap (chỉ tiêu đề co/xuống dòng), MỚI 1 dòng giữ cỡ, 4 nút đệm 15 thay 20 (SettingsView, UI ChatGPT, cần review).
 - Log: thêm dòng `AI TU KIEM <cài đặt> -> <backend> · <kết quả tự kiểm NPU>` khi nạp mô hình (trước chỉ xem được trong Kỹ thuật → Số liệu AI).
