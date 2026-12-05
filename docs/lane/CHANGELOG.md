@@ -1,3 +1,5 @@
 # Changelog
 V160 — 03/12/2026: integration baseline, see [handoff](HANDOFF.md) and [historical CORE changelog](../LANE_CORE_CHANGELOG.md).
 Next: unified workflow, branch/issue coordination, no Android source changes in setup commit.
+
+05/12/2026 — Issue #27 (Claude): Android Auto hiện layout LANE trên màn xe (car/LaneCarService, CarBus; AdasService showing/prevFan; Car App 1.7.0). Chưa build. [Bàn giao](handoffs/issue-27.md).
