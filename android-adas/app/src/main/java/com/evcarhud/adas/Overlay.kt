@@ -48,8 +48,8 @@ class Overlay(ctx: Context) : View(ctx) {
     /** Trang thai chia doi hien tai (de to mau nut). */
     var split = false
         set(v) { field = v; invalidate() }
-    /** 05/12 Android Auto (car/LaneCarService): khung camera tren man xe hep (VinFast 6/4) -> phong thanh so lieu/bien to hon. 1 = nhu cu. */
-    var uScale = 1f
+    /** 05/12: false = khong ve thanh so lieu/chip/cot bien cu (thanh moi HudBar ve de len). Mac dinh true nhu cu. */
+    var bars = true
         set(v) { field = v; invalidate() }
     /** 23/11: camera dang la cua so nho (PiP) tren man 3D toan man -> chi ve hinh + vach, KHONG ve so/chip/nut
      *  (truoc day ve ca cum HUD theo co PiP nen teo, bam khong duoc). Nut Cai dat do MainActivity ve rieng co to. */
@@ -110,7 +110,7 @@ class Overlay(ctx: Context) : View(ctx) {
         snap?.cam?.let { if (it.w > 0) { imgW = it.w; imgH = it.h } }   // cam guong: kich thuoc biet sau khi luong len
         layoutScale()
         // chia doi: don vi theo ca man (80%) de chu + nut khong teo con nua (truoc day u = nua man / 100)
-        val u = (if (split) width * 2 / 100f * 0.8f else width / 100f) * uScale
+        val u = if (split) width * 2 / 100f * 0.8f else width / 100f
         frame?.let { dst.set(ox, oy, ox + imgW * s, oy + imgH * s); cv.drawBitmap(it, null, dst, bmpPaint) }
         val sn = snap
         val o = sn?.out
@@ -136,9 +136,11 @@ class Overlay(ctx: Context) : View(ctx) {
             cv.drawText("PHANH!", width / 2f, height / 2f + 5 * u, txt)
         }
         if (pip && !calib) { drawPip(cv, sn); return }
-        if (!split && !calib) drawDigital(cv,sn,u) else drawTop(cv, sn, u)
-        if (sn != null && !calib) drawSigns(cv, sn, u)
-        if (split && sn != null && !calib && sn.tl != null) drawTLight(cv, sn, u)
+        if (bars || calib) {
+            if (!split && !calib) drawDigital(cv,sn,u) else drawTop(cv, sn, u)
+            if (split && sn != null && !calib && sn.tl != null) drawTLight(cv, sn, u)
+        } else { gearRect.setEmpty(); gearHit.setEmpty(); splitRect.setEmpty(); splitHit.setEmpty() }
+        if (sn != null && !calib) drawSigns(cv, sn, u)   // cot bien vua qua / camera phat nguoi: giu ca khi dung thanh moi
         sn?.dbg?.let { drawDbg(cv, it, u) }
         if (sn != null && !calib) drawWarn(cv, sn, u)
         if (calib) drawCalib(cv, u)   // thong bao (msg) da ve o giua-tren trong drawTop, bo pill trung o duoi

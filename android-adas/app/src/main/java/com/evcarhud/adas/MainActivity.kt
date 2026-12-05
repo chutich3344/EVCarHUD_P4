@@ -28,6 +28,15 @@ class MainActivity : Activity() {
     private lateinit var prefs: Prefs
     private lateinit var root: FrameLayout
     private lateinit var overlay: Overlay
+    /** 05/12 thanh so lieu moi (Kevin chot, chung voi man xe Android Auto). */
+    private lateinit var hud: com.evcarhud.adas.car.HudBar
+    /** 05/12 Android Auto: theo doi noi xe de hoi "Dung man hinh xe / tren dien thoai". */
+    private var carConn: androidx.car.app.connection.CarConnection? = null
+    private var carAsked = false
+    private val carObs = androidx.lifecycle.Observer<Int> { t ->
+        if (t == androidx.car.app.connection.CarConnection.CONNECTION_TYPE_PROJECTION) { if (!carAsked) { carAsked = true; com.evcarhud.adas.car.RemoteActivity.ask(this) } }
+        else if (t == androidx.car.app.connection.CarConnection.CONNECTION_TYPE_NOT_CONNECTED) carAsked = false
+    }
     private lateinit var temp: TempPip
     private lateinit var map: TileMap
     private var svc: AdasService? = null
@@ -42,7 +51,7 @@ class MainActivity : Activity() {
             val s = (b as AdasService.LocalBinder).service
             svc = s
             s.camInfo()?.let { overlay.imgW = it.size.width; overlay.imgH = it.size.height }
-            s.onSnap = { sn -> if (!sn.camLive) overlay.frame = null; overlay.snap = sn; temp.snap = sn; if (map.visibility == View.VISIBLE) map.update(sn); scene?.update(sn) }
+            s.onSnap = { sn -> if (!sn.camLive) overlay.frame = null; overlay.snap = sn; hud.snap = sn; hud.visibility = if (overlay.pip || overlay.calib || overlay.visibility != View.VISIBLE) View.GONE else View.VISIBLE; temp.snap = sn; if (map.visibility == View.VISIBLE) map.update(sn); scene?.update(sn) }
             s.onPreview = { bm -> overlay.frame = bm; scene?.camFrame(bm) }
             s.uiVisible = started
             s.scene3d = scene?.visibility == View.VISIBLE
@@ -65,6 +74,16 @@ class MainActivity : Activity() {
         temp = TempPip(this)
         map = TileMap(this).apply { source = prefs.mapSrc; autoDayNight = prefs.mapAuto }
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        // 05/12: thanh so lieu moi ve de len camera; Overlay khong ve thanh cu. Theo dung khung camera (toan man / nua trai khi chia doi).
+        overlay.bars = false
+        hud = com.evcarhud.adas.car.HudBar(this)
+        root.addView(hud, FrameLayout.LayoutParams(-1, -1))
+        overlay.addOnLayoutChangeListener { v, l, t, r, b, _, _, _, _ ->
+            val lp = hud.layoutParams
+            if (lp.width != r - l || lp.height != b - t || hud.x != v.x || hud.y != v.y) {
+                hud.layoutParams = FrameLayout.LayoutParams(r - l, b - t); hud.x = v.x; hud.y = v.y
+            }
+        }
         root.addView(temp, FrameLayout.LayoutParams(1, 1))
         root.addView(map, FrameLayout.LayoutParams(1, 1))
         btn3d = android.widget.TextView(this).apply {
@@ -86,6 +105,9 @@ class MainActivity : Activity() {
             if (r - l != orr - ol || btm - t != ob - ot) sizePips(r - l)
         }
         overlay.onGear = { settings() }
+        hud.onGear = { settings() }
+        hud.onSplit = { overlay.onSplit() }
+        try { carConn = androidx.car.app.connection.CarConnection(this).also { it.type.observeForever(carObs) } } catch (_: Throwable) {}
         overlay.split = prefs.splitScreen
         overlay.onSplit = { prefs.splitScreen = !prefs.splitScreen; overlay.split = prefs.splitScreen; sizePips(root.width); toast(if (prefs.splitScreen) "Chia đôi màn: trái camera, phải bản đồ" else "Toàn màn camera") }
         overlay.onLead = { x, y, w -> svc?.leadHint(x, y, w) }
@@ -282,6 +304,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        try { carConn?.type?.removeObserver(carObs) } catch (_: Throwable) {}
         svc?.onSnap = null
         svc?.onPreview = null
         startupDialog?.dismiss()

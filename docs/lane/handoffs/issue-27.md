@@ -15,6 +15,13 @@ Base: lane/integration 82f8514. Trạng thái: code xong, CHƯA biên dịch (cl
 
 - Kevin 05/12: thanh trong suốt trên cùng to hơn để biển/số to → `Overlay.uScale` (MỚI, mặc định 1, **ChatGPT review vì Overlay/Digital HUD là phần ChatGPT**): nhân đơn vị u; màn xe đặt 1–1,45 theo tỉ lệ khung camera (780x880 → ~1,4, thanh Digital HUD cao ~98 px vừa ngang 780). Màn xe luôn `split=false` (khung camera là view riêng, cam phủ kín).
 
+## Bố cục mới Kevin chốt 05/12 (tối) — CẢ điện thoại và màn xe
+- `car/HudBar.kt`: thanh trên (XE TRƯỚC | biển AI = camera đọc | biển MAP = Waze/GOFA/bản đồ | km/h), chip HUD/GOFA/WAZE dưới ô xe trước, thanh dưới (nhiệt độ pin | nguồn cam | đèn + giây | ◫ ⚙). Màn xe 1 màn có thẻ rẽ nhỏ (WazeNav: Waze/Google Maps).
+- `Overlay.bars` (MỚI, mặc định true; **ChatGPT review**): false = không vẽ thanh Digital HUD/drawTop cũ (vẫn vẽ cột biển, cảnh báo, hiệu chỉnh). MainActivity đặt false + thêm HudBar theo khung overlay. Đã gỡ `uScale` làm trước đó.
+- `Snap.limCam/limNav/limNavSrc` (AdasService.signSnap) tách biển AI và MAP.
+- Màn xe: `CarLayout` (prefs carLayout 64/46/1, carA/carB = cam/map/yt, ytUrl); YouTube = WebView m.youtube.com (chạy cả khi xe đi, Kevin yêu cầu). Chạm màn xe → `onClick` → nút ◫ ⚙ của HudBar.
+- Điện thoại: `CarConnection` → popup "Dùng màn hình xe / Sử dụng trên điện thoại"; chọn xe → `car/RemoteActivity` (bố cục, nội dung từng ô, nguồn dẫn đường, link/tìm YouTube). Google không cho app tự mở trên màn xe: lần đầu chạm LANE trong Android Auto.
+
 ## Cài thử trên xe
 Android Auto (điện thoại) → Cài đặt → chạm "Phiên bản" 10 lần → ⋮ → Cài đặt nhà phát triển → bật "Nguồn không xác định" → cắm xe → mở launcher Android Auto chọn LANE. Nên mở LANE trên điện thoại trước (Android 14+ có thể chặn bật camera từ nền).
 

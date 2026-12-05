@@ -96,6 +96,10 @@ class Snap(
     var tlLamps: List<TLight.Lamp>? = null
     /** Huong duoc di theo mui ten xanh ("U" di thang, "L" re trai, "R" re phai; "" = khong co). */
     var tlGo = ""
+    /** 05/12 thanh so lieu moi (HudBar): bien camera doc (AI) va bien theo app/ban do (MAP) tach rieng + ten nguon. */
+    var limCam: Int? = null
+    var limNav: Int? = null
+    var limNavSrc: String? = null
 }
 
 /**
@@ -1217,6 +1221,9 @@ class AdasService : Service() {
         // khac so -> lay camera. Sau do Waze/GOFA doi so (sang duong khac) thi theo Waze/GOFA cho toi khi camera gap bien moi.
         if (nl != null && (limit == null || limit == nl || navLimAt > limitAt)) { s.limit = nl; s.limitSrc = if (waze?.ok == true) "Waze" else "GOFA" }
         if (s.limit == null && prefs.defLimit && gpsAt > 0) road?.cur?.let { d -> if (d.kmh != null) { s.limit = d.kmh; s.limitWhy = d.why } }
+        s.limCam = limit
+        if (nl != null) { s.limNav = nl; s.limNavSrc = if (waze?.ok == true) "WAZE" else "GOFA" }
+        else if (prefs.defLimit && gpsAt > 0) road?.cur?.kmh?.let { s.limNav = it; s.limNavSrc = "MAP" }
         if (lastSign != null && now - lastSignAt <= 8000) s.sign = lastSign
         if (prefs.tlight && s.camLive) { if(tlTrack.col != null && now-tlTrack.seenAt<tlTrack.holdMs) { s.tl=tlTrack.col; s.tlSec=tlTrack.cur(now) }; if(now-tlResAt<1200) { s.tlGo=tlTrack.go; s.tlLamps=tlTrack.lamps } }
         val lim = s.limit

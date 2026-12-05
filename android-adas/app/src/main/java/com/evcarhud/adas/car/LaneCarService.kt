@@ -55,15 +55,12 @@ class LaneSession : Session() {
 
 class LaneCarScreen(ctx: CarContext) : Screen(ctx) {
     private val prefs = Prefs(ctx)
-    private val surf = CarSurface(ctx, prefs)
-    /** Man xe chia doi rieng (khong doi cai dat chia doi cua dien thoai). Mac dinh theo dien thoai. */
-    private var split = prefs.splitScreen
+    private val surf = CarSurface(ctx, prefs) { invalidate() }
 
     init {
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onCreate(owner: LifecycleOwner) {
                 ctx.getCarService(AppManager::class.java).setSurfaceCallback(surf)
-                surf.split = split
             }
             override fun onDestroy(owner: LifecycleOwner) {
                 try { ctx.getCarService(AppManager::class.java).setSurfaceCallback(null) } catch (_: Throwable) {}
@@ -73,29 +70,55 @@ class LaneCarScreen(ctx: CarContext) : Screen(ctx) {
     }
 
     override fun onGetTemplate(): Template {
-        val splitBtn = Action.Builder().setTitle(if (split) "1 màn" else "Chia đôi").setOnClickListener {
-            split = !split; surf.split = split; invalidate()
+        val one = CarLayout.mode(prefs) == "1"
+        val splitBtn = Action.Builder().setTitle(if (one) "Chia 6/4" else "1 màn").setOnClickListener {
+            CarLayout.toggle(prefs); invalidate()
         }.build()
         val strip = ActionStrip.Builder().addAction(splitBtn).build()
         return NavigationTemplate.Builder().setActionStrip(strip).build()
     }
 }
 
+/** 05/12 bo cuc man xe (Kevin chot): 6/4, 4/6 hoac 1 man; moi o chon noi dung cam / map / yt. Dien thoai (RemoteActivity) chinh. */
+object CarLayout {
+    const val K_MODE = "carLayout"; const val K_A = "carA"; const val K_B = "carB"; const val K_YT = "ytUrl"; const val K_LAST = "carLast"
+    private fun sp(p: Prefs) = p.raw
+    fun mode(p: Prefs) = sp(p).getString(K_MODE, "64") ?: "64"
+    fun slotA(p: Prefs) = sp(p).getString(K_A, "cam") ?: "cam"
+    fun slotB(p: Prefs) = sp(p).getString(K_B, "map") ?: "map"
+    fun ytUrl(p: Prefs) = sp(p).getString(K_YT, "https://m.youtube.com") ?: "https://m.youtube.com"
+    fun set(p: Prefs, k: String, v: String) = sp(p).edit().putString(k, v).apply()
+    /** Nut ◫ / nut tren man xe: chia <-> 1 man (nho kieu chia cu 6/4 hay 4/6). */
+    fun toggle(p: Prefs) {
+        val m = mode(p)
+        if (m == "1") set(p, K_MODE, sp(p).getString(K_LAST, "64") ?: "64") else { set(p, K_LAST, m); set(p, K_MODE, "1") }
+    }
+}
+
 /** Ve layout LANE len Surface cua man xe. */
-class CarSurface(private val car: CarContext, private val prefs: Prefs) : SurfaceCallback {
+class CarSurface(private val car: CarContext, private val prefs: Prefs, private val onModeChanged: () -> Unit) : SurfaceCallback {
     private var vd: VirtualDisplay? = null
     private var pres: Presentation? = null
+    private var camPane: FrameLayout? = null
     private var overlay: Overlay? = null
+    private var hud: HudBar? = null
     private var map: TileMap? = null
+    private var web: android.webkit.WebView? = null
+    private var root: FrameLayout? = null
     private var hint: TextView? = null
     private var svc: AdasService? = null
     private var bound = false
     private var w = 0
     private var h = 0
-    private var lastSnapAt = 0L
+    /** Vung Android Auto bao la nhin thay (tru thanh menu/nut cua xe). Rong = ca Surface. */
+    private val vis = android.graphics.Rect()
 
-    var split = false
-        set(v) { field = v; layoutViews() }
+    private val prefL = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, k ->
+        when (k) {
+            CarLayout.K_MODE, CarLayout.K_A, CarLayout.K_B -> { layoutViews(); onModeChanged() }
+            CarLayout.K_YT -> web?.loadUrl(CarLayout.ytUrl(prefs))
+        }
+    }
 
     private val conn = object : ServiceConnection {
         override fun onServiceConnected(n: ComponentName?, b: IBinder?) {
@@ -115,19 +138,23 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs) : Surfac
         val d = dm.createVirtualDisplay("LANE-car", w, h, c.dpi, s, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
         vd = d
         val p = Presentation(car, d.display)
-        val root = FrameLayout(p.context).apply { setBackgroundColor(0xff0b0e13.toInt()) }
-        val ov = Overlay(p.context).also { it.overHood = prefs.overHood; it.signScale = SIGN_SCALE[prefs.signSize.coerceIn(0, 3)] }
-        val mp = TileMap(p.context).apply { source = prefs.mapSrc; autoDayNight = prefs.mapAuto }
-        val ht = TextView(p.context).apply {
+        val ctx = p.context
+        val rt = FrameLayout(ctx).apply { setBackgroundColor(0xff0b0e13.toInt()) }
+        val ov = Overlay(ctx).also { it.overHood = prefs.overHood; it.signScale = SIGN_SCALE[prefs.signSize.coerceIn(0, 3)]; it.bars = false }
+        val hb = HudBar(ctx).also { it.onSplit = { CarLayout.toggle(prefs) }; it.onGear = { toast("Chỉnh cài đặt trên điện thoại") } }
+        val cp = FrameLayout(ctx).apply { addView(ov, FrameLayout.LayoutParams(-1, -1)); addView(hb, FrameLayout.LayoutParams(-1, -1)) }
+        val mp = TileMap(ctx).apply { source = prefs.mapSrc; autoDayNight = prefs.mapAuto }
+        val ht = TextView(ctx).apply {
             setTextColor(0xffffffff.toInt()); textSize = 22f; setPadding(40, 40, 40, 40)
             text = "Mở app LANE trên điện thoại để bật camera / AI"
         }
-        root.addView(ov, FrameLayout.LayoutParams(-1, -1))
-        root.addView(mp, FrameLayout.LayoutParams(1, 1))
-        root.addView(ht, FrameLayout.LayoutParams(-2, -2).apply { gravity = android.view.Gravity.CENTER })
-        p.setContentView(root)
+        rt.addView(cp, FrameLayout.LayoutParams(1, 1))
+        rt.addView(mp, FrameLayout.LayoutParams(1, 1))
+        rt.addView(ht, FrameLayout.LayoutParams(-2, -2).apply { gravity = android.view.Gravity.CENTER })
+        p.setContentView(rt)
         try { p.show() } catch (e: Throwable) { Log.w(TAG, "presentation", e); release(); return }
-        pres = p; overlay = ov; map = mp; hint = ht
+        pres = p; root = rt; camPane = cp; overlay = ov; hud = hb; map = mp; hint = ht
+        prefs.raw.registerOnSharedPreferenceChangeListener(prefL)
         layoutViews()
         CarBus.onSnap = { sn -> onSnap(sn) }
         CarBus.onPreview = { bm -> overlay?.frame = bm }
@@ -135,50 +162,58 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs) : Surfac
         bindService()
     }
 
+    private fun toast(t: String) = try { androidx.car.app.CarToast.makeText(car, t, androidx.car.app.CarToast.LENGTH_SHORT).show() } catch (_: Throwable) {}
+
     private fun onSnap(sn: Snap) {
         val ov = overlay ?: return
-        lastSnapAt = System.currentTimeMillis()
         hint?.visibility = View.GONE
         if (!sn.camLive) ov.frame = null
-        ov.snap = sn
+        ov.snap = sn; hud?.snap = sn
         map?.let { if (it.visibility == View.VISIBLE) it.update(sn) }
     }
 
-    /** Vung Android Auto bao la nhin thay (tru thanh menu/nut cua xe). Rong = ca Surface. */
-    private val vis = android.graphics.Rect()
+    /** YouTube (WebView) chi tao khi co o chon "yt". Tieng phat qua Android Auto nhu nhac. */
+    private fun webView(): android.webkit.WebView? {
+        web?.let { return it }
+        val rt = root ?: return null
+        val wv = try { android.webkit.WebView(rt.context) } catch (e: Throwable) { Log.w(TAG, "webview", e); return null }
+        wv.settings.javaScriptEnabled = true
+        wv.settings.domStorageEnabled = true
+        wv.settings.mediaPlaybackRequiresUserGesture = false
+        wv.webViewClient = android.webkit.WebViewClient()
+        wv.webChromeClient = android.webkit.WebChromeClient()
+        wv.setBackgroundColor(0xff000000.toInt())
+        rt.addView(wv, FrameLayout.LayoutParams(1, 1))
+        wv.loadUrl(CarLayout.ytUrl(prefs))
+        web = wv
+        return wv
+    }
 
-    /** Giong MainActivity: 1 man = camera toan man + ban do o goc phai duoi; chia doi = camera trai | ban do phai.
-     *  05/12 Kevin: man VinFast chi cho Android Auto phan BEN PHAI, trong do chia TRAI/PHAI 6/4
-     *  (camera 60% | ban do 40%), duoi van con thanh menu cua xe -> chi ve trong vung nhin thay (onVisibleAreaChanged). */
+    private fun viewFor(kind: String): View? = when (kind) { "map" -> map; "yt" -> webView(); else -> camPane }
+
+    /** Bo cuc: 6/4 = o A trai 60% | o B phai 40%; 4/6 nguoc lai; 1 = o A ca khung. Chi ve trong vung nhin thay (chua thanh menu xe). */
     private fun layoutViews() {
-        val ov = overlay ?: return; val mp = map ?: return
+        val cp = camPane ?: return; val mp = map ?: return; val hb = hud ?: return
         if (w <= 0 || h <= 0) return
-        // man xe: khung camera la view rieng -> luon ve kieu toan khung (thanh Digital HUD, cam phu kin), khong dung che do chia doi cua Overlay
-        ov.split = false
         val r = if (vis.width() > 0 && vis.height() > 0) android.graphics.Rect(vis) else android.graphics.Rect(0, 0, w, h)
         val vw = r.width(); val vh = r.height()
-        if (split) {
-            val camW = (vw * 0.6f).toInt()
-            ov.layoutParams = FrameLayout.LayoutParams(camW, vh); ov.x = r.left.toFloat(); ov.y = r.top.toFloat()
-            // Kevin 05/12: thanh trong suot tren cung keo xuong, bien/so to hon. Thanh Digital HUD can ~7,3 x cao thanh theo chieu ngang
-            // -> phong toi da 1,45 lan khi khung cao hon rong (780x880 -> ~1,4), khung rong giu 1.
-            ov.uScale = (vh.toFloat() / camW * 1.25f).coerceIn(1f, 1.45f)
-            // Kevin 05/12: mep duoi thanh trong suot ben camera NGANG mep bang re ben ban do (cung cong thuc drawDigital: y=1,5u, cao=min(9u, 21% cao))
-            val u = camW / 100f * ov.uScale
-            mp.bannerPx = 1.5f * u + minOf(9f * u, vh * 0.21f) + 0.5f * u
-            mp.layoutParams = FrameLayout.LayoutParams(vw - camW, vh); mp.x = (r.left + camW).toFloat(); mp.y = r.top.toFloat()
-            mp.visibility = View.VISIBLE
-        } else {
-            val u = minOf(vw.toFloat(), vh * 1.78f) / 100f   // khung hep: PiP theo chieu cao, khong qua to
-            ov.layoutParams = FrameLayout.LayoutParams(vw, vh); ov.x = r.left.toFloat(); ov.y = r.top.toFloat()
-            ov.uScale = 1f
-            mp.bannerPx = 0f
-            val mw = (30 * u).toInt(); val mh = (22f * u).toInt()
-            mp.layoutParams = FrameLayout.LayoutParams(mw, mh)
-            mp.x = r.right - mw - 1.8f * u; mp.y = r.bottom - mh - 1.8f * u
-            mp.visibility = if (prefs.showMap) View.VISIBLE else View.GONE
+        val mode = CarLayout.mode(prefs)
+        val a = CarLayout.slotA(prefs); val b = if (mode == "1") "" else CarLayout.slotB(prefs).let { if (it == a) (if (a == "map") "cam" else "map") else it }
+        val all = listOfNotNull(cp, mp, web)
+        all.forEach { it.visibility = View.GONE }
+        val wa = when (mode) { "1" -> vw; "46" -> (vw * 0.4f).toInt(); else -> (vw * 0.6f).toInt() }
+        fun place(v: View?, x: Int, ww: Int) {
+            v ?: return
+            v.layoutParams = FrameLayout.LayoutParams(ww, vh); v.x = (r.left + x).toFloat(); v.y = r.top.toFloat(); v.visibility = View.VISIBLE; v.requestLayout()
         }
-        ov.requestLayout(); mp.requestLayout()
+        place(viewFor(a), 0, wa)
+        if (b.isNotEmpty()) place(viewFor(b), wa, vw - wa)
+        // thanh so lieu: the re nho khi 1 man (khong co o ban do)
+        hb.navCard = mode == "1" || (a != "map" && b != "map")
+        // ban do: bang re ngang mep thanh tren ben camera
+        val camW = if (a == "cam") wa else if (b == "cam") vw - wa else 0
+        mp.bannerPx = if (camW > 0) hb.topH(camW, vh) else 0f
+        if (web != null && a != "yt" && b != "yt") web?.onPause() else web?.onResume()
     }
 
     private fun bindService() {
@@ -192,10 +227,19 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs) : Surfac
     override fun onStableAreaChanged(stableArea: android.graphics.Rect) {}
     override fun onSurfaceDestroyed(c: SurfaceContainer) { release() }
 
+    /** Cham tren man xe (Android Auto gui toa do): nut ◫ ⚙ cua thanh so lieu. */
+    override fun onClick(x: Float, y: Float) {
+        val cp = camPane ?: return; val hb = hud ?: return
+        if (cp.visibility == View.VISIBLE) hb.click(x - cp.x, y - cp.y)
+    }
+
     fun release() {
         CarBus.active = false; CarBus.onSnap = null; CarBus.onPreview = null
+        try { prefs.raw.unregisterOnSharedPreferenceChangeListener(prefL) } catch (_: Throwable) {}
+        try { web?.destroy() } catch (_: Throwable) {}
+        web = null
         try { pres?.dismiss() } catch (_: Throwable) {}
-        pres = null; overlay = null; map = null; hint = null
+        pres = null; root = null; camPane = null; overlay = null; hud = null; map = null; hint = null
         try { vd?.release() } catch (_: Throwable) {}
         vd = null
         svc?.let { it.uiVisible = it.uiVisible }   // man xe tat -> tinh lai co can camera

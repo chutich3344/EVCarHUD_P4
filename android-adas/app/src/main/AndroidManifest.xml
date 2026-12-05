@@ -88,6 +88,12 @@
                 <category android:name="androidx.car.app.category.NAVIGATION" />
             </intent-filter>
         </service>
+        <!-- 05/12: dien thoai thanh remote khi dung man hinh xe Android Auto -->
+        <activity
+            android:name=".car.RemoteActivity"
+            android:exported="false"
+            android:label="LANE · màn hình xe"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
         <!-- 05/12: doc chi duong Google Maps (thong bao) cho ban do LANE / man phu Android Auto -->
         <service
             android:name=".car.GmapsNotif"
