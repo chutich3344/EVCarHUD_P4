@@ -153,17 +153,22 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs) : Surfac
     private fun layoutViews() {
         val ov = overlay ?: return; val mp = map ?: return
         if (w <= 0 || h <= 0) return
-        ov.split = split
+        // man xe: khung camera la view rieng -> luon ve kieu toan khung (thanh Digital HUD, cam phu kin), khong dung che do chia doi cua Overlay
+        ov.split = false
         val r = if (vis.width() > 0 && vis.height() > 0) android.graphics.Rect(vis) else android.graphics.Rect(0, 0, w, h)
         val vw = r.width(); val vh = r.height()
         if (split) {
             val camW = (vw * 0.6f).toInt()
             ov.layoutParams = FrameLayout.LayoutParams(camW, vh); ov.x = r.left.toFloat(); ov.y = r.top.toFloat()
+            // Kevin 05/12: thanh trong suot tren cung keo xuong, bien/so to hon. Thanh Digital HUD can ~7,3 x cao thanh theo chieu ngang
+            // -> phong toi da 1,45 lan khi khung cao hon rong (780x880 -> ~1,4), khung rong giu 1.
+            ov.uScale = (vh.toFloat() / camW * 1.25f).coerceIn(1f, 1.45f)
             mp.layoutParams = FrameLayout.LayoutParams(vw - camW, vh); mp.x = (r.left + camW).toFloat(); mp.y = r.top.toFloat()
             mp.visibility = View.VISIBLE
         } else {
             val u = minOf(vw.toFloat(), vh * 1.78f) / 100f   // khung hep: PiP theo chieu cao, khong qua to
             ov.layoutParams = FrameLayout.LayoutParams(vw, vh); ov.x = r.left.toFloat(); ov.y = r.top.toFloat()
+            ov.uScale = 1f
             val mw = (30 * u).toInt(); val mh = (22f * u).toInt()
             mp.layoutParams = FrameLayout.LayoutParams(mw, mh)
             mp.x = r.right - mw - 1.8f * u; mp.y = r.bottom - mh - 1.8f * u

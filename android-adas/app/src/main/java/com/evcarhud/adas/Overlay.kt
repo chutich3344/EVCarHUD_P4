@@ -48,6 +48,9 @@ class Overlay(ctx: Context) : View(ctx) {
     /** Trang thai chia doi hien tai (de to mau nut). */
     var split = false
         set(v) { field = v; invalidate() }
+    /** 05/12 Android Auto (car/LaneCarService): khung camera tren man xe hep (VinFast 6/4) -> phong thanh so lieu/bien to hon. 1 = nhu cu. */
+    var uScale = 1f
+        set(v) { field = v; invalidate() }
     /** 23/11: camera dang la cua so nho (PiP) tren man 3D toan man -> chi ve hinh + vach, KHONG ve so/chip/nut
      *  (truoc day ve ca cum HUD theo co PiP nen teo, bam khong duoc). Nut Cai dat do MainActivity ve rieng co to. */
     var pip = false
@@ -107,7 +110,7 @@ class Overlay(ctx: Context) : View(ctx) {
         snap?.cam?.let { if (it.w > 0) { imgW = it.w; imgH = it.h } }   // cam guong: kich thuoc biet sau khi luong len
         layoutScale()
         // chia doi: don vi theo ca man (80%) de chu + nut khong teo con nua (truoc day u = nua man / 100)
-        val u = if (split) width * 2 / 100f * 0.8f else width / 100f
+        val u = (if (split) width * 2 / 100f * 0.8f else width / 100f) * uScale
         frame?.let { dst.set(ox, oy, ox + imgW * s, oy + imgH * s); cv.drawBitmap(it, null, dst, bmpPaint) }
         val sn = snap
         val o = sn?.out
