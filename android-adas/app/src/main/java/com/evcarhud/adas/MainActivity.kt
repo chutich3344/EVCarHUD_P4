@@ -160,7 +160,9 @@ class MainActivity : Activity() {
         place3dBtn(w)
         overlay.pip = false; btnGear.visibility = View.GONE   // applyScene bat lai khi 3D toan man
         if (prefs.scene3d == 1 && !overlay.calib) { applyScene(w); return }
-        if (prefs.splitScreen) { applySplit(w); return }
+        // 06/12: mo trong o hep/vuong (vd o trai Cavio tren man xe) -> khong chia doi, khong PiP ban do: chi cam + thanh so lieu
+        overlay.split = prefs.splitScreen && !narrow
+        if (prefs.splitScreen && !narrow) { applySplit(w); return }
         map.flatSplit = false
         val u = w / 100f
         overlay.onTap = null; scene?.setOnTouchListener(null)
@@ -279,13 +281,16 @@ class MainActivity : Activity() {
         sizePips(root.width)
     }
 
+    /** Cua so hep/gan vuong (o cua Cavio/chia man): rong < 1,3 x cao. */
+    private val narrow get() = root.width > 0 && root.height > 0 && root.width < root.height * 1.3f
+
     private fun showPips() {
         if (prefs.scene3d == 1 && !overlay.calib) { applyScene(root.width); return }
         overlay.pip = false; btnGear.visibility = View.GONE
         // dang chinh tay diem tu trong che do 3D toan man: tra camera ve toan man de keo
         if (prefs.scene3d == 1 && overlay.calib) { hideScene(); if (!prefs.splitScreen && overlay.layoutParams.width != -1) { sizePips(root.width); return } }
-        if (prefs.splitScreen) { applySplit(root.width); return }
-        val c = overlay.calib || prefs.hidePip      // hidePip = tat nhanh het cua so noi
+        if (prefs.splitScreen && !narrow) { applySplit(root.width); return }
+        val c = overlay.calib || prefs.hidePip || narrow      // hidePip = tat nhanh het cua so noi
         temp.visibility = View.GONE
         map.visibility = if (prefs.showMap && !c) View.VISIBLE else View.GONE
         // canh 3D thay ban do (khong chia doi): nam dung o cua so ban do
