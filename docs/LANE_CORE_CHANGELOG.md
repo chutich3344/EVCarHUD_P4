@@ -69,3 +69,21 @@ V182 base. Compact distance, separate equal square AI sign/nav limit/current spe
 
 ## Flat transparent UI revision (after V196)
 Continuous camera gradient, fixed top brand/distance/AI/nav/current speed. Bottom aligned 14% with temperature/source/traffic signal/arrows and controls. Flat split 63:37 from reference, no white rounded border, GPS title fit, real navigation remaining time/distance footer. Existing AI/camera/FCW/HUD retained; no external app embedding or AA projection. Device verification pending.
+
+## Claude — sửa ghép đèn giữa các lần quét (05/12, sau V197)
+- Log xe 05/12 14:58–15:47 (lan-core 0.1.197, Drive LANE_DIAGNOSTICS): ~22 lần "chọn" màu, đèn chỉ HIỆN 1 lần (15:14 đỏ).
+  Nguyên nhân: `Track.assoc` đòi tỉ lệ cỡ hộp >= 0,5 và tâm lệch <= 0,55 bề ngang; đèn xa 1–2% khung to dần và trôi 2–3 bề ngang
+  giữa 2 lần quét (~1 s khi máy nóng mức 1) → mỗi lần quét thành ID mới, `pendingId` đổi nên `candN` về 0, không đủ 2–3 lần khớp.
+  Ngoài ra hụt 1 lần quét (>1 s) cũng xoá đếm xác nhận.
+- Sửa (chỉ TLight.Track): Node nhớ màu; thêm nhánh ghép nới (cỡ >= 0,4, tâm <= max(2,5 bề ngang, 4% khung) ngang, <= max(1,5 bề cao, 3%) dọc)
+  CHỈ khi cùng màu, điểm thấp hơn ghép IoU/gần để không cướp vết khác. Hụt quét chưa xoá đếm trong 2 s (trước 1 s), đổi ID sau 2,5 s.
+  Không đổi số lần xác nhận (đỏ/vàng 2, xanh 3), ngưỡng màu, giữ thẻ, T1/T2, Camera, Overlay.
+- Chạy lại trên log bằng android-adas/tools/tlreplay: đèn đỏ 15:14 hiện sớm hơn 3 s (4 → 6 lần quét hiện); các lần còn lại là
+  thấy đèn 1 lần lẻ (colorReject ~90% hộp sau NMS, quét ~1/s) nên chưa hiện — cần video 70mai để sửa phần màu. Chưa test xe.
+- Ô MAP (biển Waze/GOFA) trên Digital HUD: bỏ hết hạn 30 s tính từ lúc ĐỔI số (`navLimAt`). HUD P4 (ble_link.c C1) và Waze Data API chỉ gửi khi đổi,
+  nên ô MAP tắt sau 30 s dù GOFA vẫn có biển (log 05/12: BIEN HUD 60 lúc 15:14:53 → ô trống 15:15:23–15:28:30). Ô giữ theo kết nối nguồn
+  (hudOk/Waze ok), nguồn gửi 0 thì xoá. AdasService (dùng chung): chỉ 1 dòng trong hàm dựng Snap, cần ChatGPT review.
+- Cài đặt: dòng "Kêu khi vượt tốc độ" (4 nút + nhãn MỚI) bị ép cột chữ, nhãn MỚI bóp thành sọc dọc → giữ hàng nút NGANG HÀNG tiêu đề (chủ dự án chọn), tiêu đề có weight trong hàng wrap (chỉ tiêu đề co/xuống dòng), MỚI 1 dòng giữ cỡ, 4 nút đệm 15 thay 20 (SettingsView, UI ChatGPT, cần review).
+- Log: thêm dòng `AI TU KIEM <cài đặt> -> <backend> · <kết quả tự kiểm NPU>` khi nạp mô hình (trước chỉ xem được trong Kỹ thuật → Số liệu AI).
+- Cài đặt gọn (chủ dự án yêu cầu bỏ mục chưa làm/hoãn): ẩn "Mẫu xe 3D của mình" (3D đang ẩn, nút 3D GONE) và "Android Auto – kiểm tra USB" (chỉ là hướng dẫn, LANE chưa có màn Android Auto). Giữ nguyên hàm egoModelDialog()/aaGuide() để bật lại.
+- Ẩn mục Cài đặt "Dẫn đường" (vạch tuyến PiP, khoá HERE) theo chủ dự án; chỉ hiện khi đang dẫn (còn nút Kết thúc). Code Route/ShareLink giữ nguyên.

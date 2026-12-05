@@ -285,6 +285,8 @@ class AdasService : Service() {
             try {
                 model = OpModel(this, prefs.accel)
                 loadMsg = ""
+                // 05/12: ghi ket qua tu kiem NPU vao log (truoc chi hien trong Chan doan AI) -> biet vi sao Tu dong (NPU) lai chay CPU
+                model?.let { m -> clog?.line("AI TU KIEM ${prefs.accel} -> ${m.backend} · ${m.selfTest}") }
             } catch (e: Throwable) {
                 Log.e(TAG, "model", e); loadMsg = "Lỗi mô hình: ${e.message}"
             }
@@ -1220,7 +1222,10 @@ class AdasService : Service() {
         }
         // uu tien: bien moi nhat giua bien camera doc va bien Waze/GOFA (HUD chuyen sang); khong co thi toc do mac dinh theo luat
         val nl = if (prefs.navLimit && (hudOk || waze?.ok == true)) navLim else null
-        if(nl!=null && now-navLimAt<30000L) { s.navDisplayLimit=nl; s.navDisplaySource=if(waze?.ok==true) "Waze" else "GOFA" }
+        // 05/12 (log 0.1.197, GOFA): HUD/Waze chi gui khi DOI so -> navLimAt la luc doi, khong phai luc nhan cuoi.
+        // Het han 30 s lam o MAP tat sau 30 s du GOFA van con bien (15:15-15:28 trong log). Giu theo ket noi nguon
+        // (hudOk / Waze ok) va so 0 tu nguon de xoa, khong het han theo thoi gian.
+        if(nl!=null) { s.navDisplayLimit=nl; s.navDisplaySource=if(waze?.ok==true) "Waze" else "GOFA" }
         // luat 19/11: camera doc bien that la uu tien nhat. Doc xong so voi Waze/GOFA: trung so -> giu nguyen (van ghi nguon app);
         // khac so -> lay camera. Sau do Waze/GOFA doi so (sang duong khac) thi theo Waze/GOFA cho toi khi camera gap bien moi.
         if (nl != null && (limit == null || limit == nl || navLimAt > limitAt)) { s.limit = nl; s.limitSrc = if (waze?.ok == true) "Waze" else "GOFA" }
