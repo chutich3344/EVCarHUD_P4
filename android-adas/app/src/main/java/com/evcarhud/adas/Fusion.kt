@@ -382,7 +382,7 @@ class Fusion {
             leadId = newId; leadSince = tMs; candId = -1; candN = 0
         }
         // cu ly: uu tien openpilot khi khop; YOLO thay xe gan hon ro rang (xe may chen, openpilot sot) thi theo YOLO
-        var dist: Float? = null; var src = '-'
+        var dist: Float? = null; var src = '-'; var yProp = false
         if (opT != null) { matchId = opT.id; matchAt = tMs }
         if (best != null) {
             // YOLO da hieu chinh theo ti le openpilot cua chinh vet nay (con moi < 8 s), khong thi YOLO tho
@@ -394,6 +394,7 @@ class Fusion {
                     (abs((best.yl + best.yr) / 2 - o.leadY) < 1.0f && best.bumper() > 0.5f * o.leadX))) { dist = o.leadX; src = 'O' }
             else {
                 // YOLO gan hon openpilot (xe may chen sat, openpilot sot): phai thay 2 lan lien tiep moi lay
+                yProp = true
                 if (yCandId == best.id) yCandN++ else { yCandId = best.id; yCandN = 1 }
                 // cung vet vua do bang openpilot (< 2 s) ma YOLO bong ngan lai ~1/2 (giao lo d1 13,6 -> 7,7 m): YOLO hop sai -> can 1 s on dinh
                 val need = if (tMs - best.oAt < 2000) 6 else if (still) 3 else 2
@@ -401,7 +402,8 @@ class Fusion {
                 else if (opOk) { dist = o!!.leadX; src = 'O' }
             }
         } else if (opOk) { dist = o!!.leadX; src = 'O' }
-        if (src != 'Y' && best?.id != yCandId) yCandN = 0
+        // review Codex 05/12: chuoi YOLO-gan-hon bi ngat (nhip nay khong de xuat Y) -> dem lai tu dau, khong cong don lan roi rac
+        if (!yProp) yCandN = 0
         if (best != null && (src == 'O' || src == 'F')) best.oAt = tMs
         var held = false                 // nhip nay chi GIU cu ly cu (khong co do that moi)
         // openpilot nhay cu ly (38 -> 58 m trong 0,2 s) ma YOLO khong xac nhan: chi nhan khi lap lai 2 lan (0,4 s)
