@@ -179,6 +179,9 @@ object Op {
         val laneProb = FloatArray(4)
         val edgeY = Array(2) { FloatArray(N) }
         val edgeZ = Array(2) { FloatArray(N) }
+        /** CORE 2D: do lech chuan ngang (m) cua vach / mep duong -> chi ve doan tin cay. */
+        val laneStd = Array(4) { FloatArray(N) }
+        val edgeStd = Array(2) { FloatArray(N) }
         var leadProb = 0f
         var leadX = 0f
         var leadY = 0f
@@ -203,10 +206,12 @@ object Op {
                 r.laneZ[i][k] = o[LANE + i * N * 2 + k * 2 + 1]
             }
             r.laneProb[i] = sigmoid(o[LANE_PROB + i * 2 + 1])
+            for (k in 0 until N) r.laneStd[i][k] = exp(o[LANE + 4 * N * 2 + i * N * 2 + k * 2].toDouble().coerceIn(-10.0, 5.0)).toFloat()
         }
         for (i in 0..1) for (k in 0 until N) {
             r.edgeY[i][k] = o[EDGE + i * N * 2 + k * 2]
             r.edgeZ[i][k] = o[EDGE + i * N * 2 + k * 2 + 1]
+            r.edgeStd[i][k] = exp(o[EDGE + 2 * N * 2 + i * N * 2 + k * 2].toDouble().coerceIn(-10.0, 5.0)).toFloat()
         }
         r.leadProb = sigmoid(o[LEAD_PROB])
         r.leadX = o[LEAD]; r.leadY = o[LEAD + 1]; r.leadV = o[LEAD + 2]
