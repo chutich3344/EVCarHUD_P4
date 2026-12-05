@@ -67,6 +67,21 @@ jobs:
           echo "SHORT=$SHORT" >> "$GITHUB_ENV"
           echo "SHA=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
 
+      - name: Verify APK signatures and integrity
+        working-directory: .
+        run: |
+          set -euo pipefail
+          APK="lan-$SHORT.apk"
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK not found}}"
+          APKSIGNER=$(find "$SDK/build-tools" -name apksigner -type f | sort -V | tail -1)
+          test -x "$APKSIGNER"
+          unzip -tq "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee /tmp/lan-signatures.txt
+          grep -q 'Verified using v1 scheme (JAR signing): true' /tmp/lan-signatures.txt
+          grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' /tmp/lan-signatures.txt
+          sha256sum "$APK" > "$APK.sha256"
+          sha256sum -c "$APK.sha256"
+
       - uses: actions/upload-artifact@v4
         with:
           name: lan-${{ env.SHORT }}
@@ -82,7 +97,11 @@ jobs:
           elif [ "$GITHUB_REF_NAME" = "claude/project-thread-gkxbgj" ]; then TAG=app-lan-3d-thu
           elif [ "$GITHUB_REF_NAME" = "chatgpt/lane-core" ]; then TAG=app-lan-core-thu
           else TAG=app-lan-pip-thu; fi
+          sha256sum -c "lan-$SHORT.apk.sha256"
           gh release delete $TAG --yes --cleanup-tag || true
           gh release create $TAG "lan-$SHORT.apk" --target "$GITHUB_SHA" \
             --title "App EVCarHUD Làn $SHORT" \
             --notes "APK thử, build tự động từ commit $SHA (nhánh ${GITHUB_REF_NAME}). Mô hình openpilot v0.10.3 (MIT, comma.ai)." --prerelease
+          mkdir -p /tmp/lan-release-verify
+          gh release download "$TAG" --pattern "lan-$SHORT.apk" --dir /tmp/lan-release-verify
+          cmp "lan-$SHORT.apk" "/tmp/lan-release-verify/lan-$SHORT.apk" || { gh release delete "$TAG" --yes --cleanup-tag; exit 1; }
