@@ -694,6 +694,11 @@ class MainActivity : Activity() {
     private fun benchAi() {
         // khong do khi dang chay: Bench chiem het CPU/NPU ~1 phut, khong duoc tranh may voi canh bao ADAS
         val sp = svc?.speedKmh() ?: 0f
+        // review Codex 05/12: khi do, AI tam dung -> pose dong bang; chi tin GPS con moi lam nguon huy
+        if (svc?.gpsFresh() != true) {
+            AlertDialog.Builder(this).setTitle("Đo hiệu năng AI").setMessage("Cần có GPS để đo (dùng GPS để tự dừng đo khi xe chạy).")
+                .setPositiveButton("Đóng", null).show(); return
+        }
         if (sp > 3f) {
             AlertDialog.Builder(this).setTitle("Đo hiệu năng AI").setMessage("Chỉ đo khi xe đứng yên (đang ${sp.toInt()} km/h).")
                 .setPositiveButton("Đóng", null).show(); return
@@ -705,8 +710,8 @@ class MainActivity : Activity() {
         s?.benchHold = true   // tam dung openpilot + YOLO xe trong luc do (canh bao tat, xe dang dung)
         Thread {
             val r = try {
-                Bench.run(this, { (svc?.speedKmh() ?: 0f) > 5f }) { p -> runOnUiThread { tv.text = "Đang đo: $p (ADAS tạm dừng)" } }
-            } catch (e: Bench.Aborted) { "Đã dừng đo: xe bắt đầu chạy, ADAS chạy lại." }
+                Bench.run(this, { val a = svc; a == null || !a.gpsFresh() || a.speedKmh() > 5f }) { p -> runOnUiThread { tv.text = "Đang đo: $p (ADAS tạm dừng)" } }
+            } catch (e: Bench.Aborted) { "Đã dừng đo: xe bắt đầu chạy hoặc mất GPS, ADAS chạy lại." }
             catch (e: Throwable) { "Lỗi: ${e.message}" }
             finally { s?.benchHold = false }
             svc?.logLine("BENCH " + r.replace("\n", " / "))

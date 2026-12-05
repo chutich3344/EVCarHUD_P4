@@ -236,6 +236,8 @@ class AdasService : Service() {
 
     /** Toc do hien tai km/h (GPS neu moi, khong thi pose openpilot) - cho MainActivity kiem tra truoc khi do Bench. */
     fun speedKmh(): Float = if (SystemClock.elapsedRealtime() - gpsAt < 3000 && gpsKmh >= 0) gpsKmh else maxOf(0f, poseKmh)
+    /** GPS con moi (< 3 s): nguon toc do doc lap voi AI (pose dung cap nhat khi benchHold). */
+    fun gpsFresh(): Boolean = SystemClock.elapsedRealtime() - gpsAt < 3000 && gpsKmh >= 0
     @Volatile private var vehAt = 0L          // moc khung cua lan YOLO moi nhat
     private var vehN = 0; private var vehNAt = 0L; @Volatile private var vehHz = 0
     private var ageSum = 0L; private var ageN = 0; private var staleN = 0; private var ageMax = 0L

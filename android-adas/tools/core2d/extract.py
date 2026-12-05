@@ -75,7 +75,7 @@ def r3(a): return [round(float(x), 3) for x in a]
 cmd = ['ffmpeg', '-v', 'error', '-i', vid, '-vf', f'fps={FPS},scale={W}:{H}', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-']
 dec = subprocess.Popen(cmd, stdout=subprocess.PIPE, bufsize=W * H * 3 * 4)
 hm, hb = [], []
-feat_q = np.zeros((NF * 4, 512), np.float32)
+feat_q = np.zeros((NF, 512), np.float32)   # 1 mau / khung op 5 Hz = cach 200 ms nhu AdasService.infer()
 steps = []
 n = 0; t0 = time.time()
 while True:
@@ -106,9 +106,8 @@ while True:
             dp = raw['desire_pred'][0].reshape(4, 8)[0]; dp = np.exp(dp - dp.max()); dp /= dp.sum()
             feat_q[:-1] = feat_q[1:]; feat_q[-1] = raw['hidden_state'][0]
             plan = None
-            if n > NF * 4 * 4:
-                idx = np.arange(-1, -feat_q.shape[0] - 1, -4)[::-1]
-                po = pol.run({'features_buffer': feat_q[idx][None], 'desire_pulse': np.zeros((1, NF, 8), np.float32),
+            if n > NF * 4:
+                po = pol.run({'features_buffer': feat_q[None], 'desire_pulse': np.zeros((1, NF, 8), np.float32),
                               'traffic_convention': np.array([[1., 0.]], np.float32)})
                 pr = po['plan'].reshape(1, -1)
                 pl = parse_mdn(pr, 0, 0, (33, 15))
