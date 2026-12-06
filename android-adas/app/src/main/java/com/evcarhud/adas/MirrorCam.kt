@@ -129,6 +129,16 @@ class MirrorCam(
         metricAt=now
         val d=decodedCount.getAndSet(0);val n=deliveredCount.getAndSet(0)
         val drop=droppedCount.getAndSet(0);val q=queueSum.getAndSet(0);val w=workSum.getAndSet(0);val g=grabSum.getAndSet(0)
+        // 06/12 (Issue #27) do tre that 70mai: RTCP SR cho gio tuyet doi cua khung (start_time_realtime, us epoch).
+        // tre ~= gio DT - (rt + ts - st). Gio cam co the lech gio DT (lech co dinh) -> so sanh giua cac ban/cau hinh.
+        if (is70) try {
+            val oc = grabber?.formatContext
+            if (oc != null && ptsLast != Long.MIN_VALUE) {
+                val rt = oc.start_time_realtime(); val st = oc.start_time()
+                if (rt > 0) log("TRE70 ~${(System.currentTimeMillis() * 1000L - (rt + ptsLast - (if (st > 0) st else 0L))) / 1000}ms rt=$rt st=$st ts=$ptsLast")
+                else log("TRE70 chua co RTCP (rt=$rt)")
+            }
+        } catch (_: Throwable) {}
         log("RT154 decode=${d*1000/span}fps dispatch=${n*1000/span}fps drop=$drop queueAvg=${q/maxOf(1L,n)}ms dispatchAvg=${w/maxOf(1L,n)}ms grabAvg=${g/maxOf(1L,d)}ms ptsDrift=${ptsDriftMs}ms")
     }
 

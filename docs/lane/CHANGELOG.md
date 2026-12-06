@@ -13,3 +13,4 @@ Next: unified workflow, branch/issue coordination, no Android source changes in 
 - 06/12 (Issue #27): Mai70Cam bo goi ton dong luc mo luong (doc <10 ms) roi bat dau tu keyframe ke tiep — video 14:11 do tre ~3 s (MirrorCam, log RT154 giai ma 29-30 khung/s ptsDrift ~0 → tre co dinh tu luc mo, khong phai giai ma cham).
 - 06/12: Kevin bat Giai ma nhanh -> den + vang app (khong co dau vet, nghi loi native). Them dau 'trying' (mai70_engine): lan sau mo app tu tat cong tac, ve FFmpeg.
 - 06/12: MirrorCam (70mai) bo goi ton dong luc mo (doc <10 ms, toi da 2,5 s) + log so goi bo — kiem tre 3 s co nam o bo dem UDP 1 MB khong. Sua file Camera Engine theo yeu cau chu du an (Kevin), bao ChatGPT o Issue #27.
+- 06/12: MirrorCam 70mai log TRE70 (tre that theo RTCP start_time_realtime) moi 5 s cung RT154.
