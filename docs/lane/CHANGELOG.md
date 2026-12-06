@@ -17,4 +17,4 @@ Next: unified workflow, branch/issue coordination, no Android source changes in 
 - 06/12: MirrorCam 70mai giai ma thread_type=slice + flags=low_delay (bo tre frame-threading ~0,27 s).
 - 06/12: popup 'Da noi Android Auto' chi hien 1 lan (co chung ca app, MainActivity bi tao lai -> 2 popup); WebView YouTube chan link khong phai http(s) (bam 'mo bang ung dung' bi treo); remote them nut Quay lai / Tai lai / Trang chu YouTube.
 - 06/12 (Claude, Issue #27): man xe 1 man YouTube -> bong bong ADAS trong suot co dinh goc phai tren (car/Bubble.kt): km/h | bien | xe truoc | re; thay den giu km/h + den/giay; den xanh luc dung 'DI'; canh bao va cham phu do + dung video; cham bong bong -> camera. Cong tac carBubble (mac dinh bat).
-- 06/12 (Claude, Issue #27): remote 6/4·4/6 không cho 2 ô cùng nội dung (vd 2 Camera) → hộp thoại báo chọn lại; từ 1 màn sang chia mà trùng thì tự đổi ô phải + báo.
+- 06/12 (Claude, Issue #27): remote 6/4·4/6 không cho 2 ô cùng nội dung (vd 2 Camera) → nút trùng ở ô kia hiện mờ, không chọn được (còn hộp thoại dự phòng); từ 1 màn sang chia mà trùng thì tự đổi ô phải + báo.

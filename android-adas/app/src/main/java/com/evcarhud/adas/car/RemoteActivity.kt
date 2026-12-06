@@ -54,10 +54,10 @@ class RemoteActivity : Activity() {
         }
         val kinds = listOf("cam" to "Camera", "map" to "Bản đồ", "yt" to "YouTube")
         section(if (mode == "1") "Nội dung" else "Ô trái (${if (mode == "46") "40%" else "60%"})")
-        seg(kinds, CarLayout.slotA(prefs)) { if (mode == "1" || okPick(it, CarLayout.slotB(prefs), "phải")) { CarLayout.set(prefs, CarLayout.K_A, it); build() } }
+        seg(kinds, CarLayout.slotA(prefs), if (mode == "1") null else CarLayout.slotB(prefs)) { if (mode == "1" || okPick(it, CarLayout.slotB(prefs), "phải")) { CarLayout.set(prefs, CarLayout.K_A, it); build() } }
         if (mode != "1") {
             section("Ô phải (${if (mode == "46") "60%" else "40%"})")
-            seg(kinds, CarLayout.slotB(prefs)) { if (okPick(it, CarLayout.slotA(prefs), "trái")) { CarLayout.set(prefs, CarLayout.K_B, it); build() } }
+            seg(kinds, CarLayout.slotB(prefs), CarLayout.slotA(prefs)) { if (okPick(it, CarLayout.slotA(prefs), "trái")) { CarLayout.set(prefs, CarLayout.K_B, it); build() } }
         }
         section("Nguồn dẫn đường (ô Bản đồ)")
         seg(listOf("auto" to "Tự động", "lane" to "LANE", "waze" to "Waze", "gmaps" to "Google Maps"), prefs.navSrc) {
@@ -113,7 +113,8 @@ class RemoteActivity : Activity() {
         try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (_: Exception) {}
     }
 
-    private fun seg(opts: List<Pair<String, String>>, cur: String, pick: (String) -> Unit) {
+    /** off = lua chon dang dung o o kia (06/12 Kevin): ve mo, cham khong chon duoc. */
+    private fun seg(opts: List<Pair<String, String>>, cur: String, off: String? = null, pick: (String) -> Unit) {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         for ((k, label) in opts) {
             val on = k == cur
@@ -121,7 +122,10 @@ class RemoteActivity : Activity() {
                 text = label; textSize = 16f; gravity = Gravity.CENTER; setPadding(dp(6), dp(12), dp(6), dp(12))
                 setTextColor(if (on) Color.BLACK else Color.WHITE)
                 background = box(if (on) green else Color.rgb(28, 33, 42), if (on) green else Color.rgb(60, 66, 80))
-                setOnClickListener { pick(k) }
+                if (k == off && !on) {
+                    alpha = 0.3f
+                    setOnClickListener { Toast.makeText(this@RemoteActivity, "Ô kia đang hiện $label", Toast.LENGTH_SHORT).show() }
+                } else setOnClickListener { pick(k) }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
         }
         body.addView(row, lp(top = 6))
