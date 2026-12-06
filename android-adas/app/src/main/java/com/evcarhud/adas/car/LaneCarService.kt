@@ -81,13 +81,15 @@ class LaneCarScreen(ctx: CarContext) : Screen(ctx) {
 
 /** 05/12 bo cuc man xe (Kevin chot): 6/4, 4/6 hoac 1 man; moi o chon noi dung cam / map / yt. Dien thoai (RemoteActivity) chinh. */
 object CarLayout {
-    const val K_MODE = "carLayout"; const val K_A = "carA"; const val K_B = "carB"; const val K_YT = "ytUrl"; const val K_LAST = "carLast"; const val K_YTCMD = "ytCmd"
+    const val K_MODE = "carLayout"; const val K_A = "carA"; const val K_B = "carB"; const val K_YT = "ytUrl"; const val K_LAST = "carLast"; const val K_YTCMD = "ytCmd"; const val K_BUBBLE = "carBubble"
     private fun sp(p: Prefs) = p.raw
     fun mode(p: Prefs) = sp(p).getString(K_MODE, "64") ?: "64"
     fun slotA(p: Prefs) = sp(p).getString(K_A, "cam") ?: "cam"
     fun slotB(p: Prefs) = sp(p).getString(K_B, "map") ?: "map"
     fun ytUrl(p: Prefs) = sp(p).getString(K_YT, "https://m.youtube.com") ?: "https://m.youtube.com"
     fun set(p: Prefs, k: String, v: String) = sp(p).edit().putString(k, v).apply()
+    /** 06/12 bong bong ADAS khi 1 man YouTube (mac dinh bat, tat tren remote). */
+    fun bubble(p: Prefs) = sp(p).getBoolean(K_BUBBLE, true)
     /** Nut ◫ / nut tren man xe: chia <-> 1 man (nho kieu chia cu 6/4 hay 4/6). */
     fun toggle(p: Prefs) {
         val m = mode(p)
@@ -106,6 +108,8 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
     private var web: android.webkit.WebView? = null
     private var root: FrameLayout? = null
     private var hint: TextView? = null
+    private var bubble: Bubble? = null
+    private var wasDanger = false
     private var svc: AdasService? = null
     private var bound = false
     private var w = 0
@@ -118,7 +122,7 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
 
     private val prefL = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, k ->
         when (k) {
-            CarLayout.K_MODE, CarLayout.K_A, CarLayout.K_B -> { layoutViews(); onModeChanged() }
+            CarLayout.K_MODE, CarLayout.K_A, CarLayout.K_B, CarLayout.K_BUBBLE -> { layoutViews(); onModeChanged() }
             CarLayout.K_YT -> web?.loadUrl(CarLayout.ytUrl(prefs))
             // 06/12 nut tren remote: tai lai / quay lai / trang chu YouTube (gia tri "lenh|thoi diem" de bam lap van bao)
             CarLayout.K_YTCMD -> web?.let { w ->
@@ -162,6 +166,9 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
         rt.addView(cp, FrameLayout.LayoutParams(1, 1))
         rt.addView(mp, FrameLayout.LayoutParams(1, 1))
         rt.addView(ht, FrameLayout.LayoutParams(-2, -2).apply { gravity = android.view.Gravity.CENTER })
+        val bb = Bubble(ctx).apply { visibility = View.GONE }
+        rt.addView(bb, FrameLayout.LayoutParams(1, 1))
+        bubble = bb
         p.setContentView(rt)
         try { p.show() } catch (e: Throwable) { Log.w(TAG, "presentation", e); release(); return }
         pres = p; root = rt; camPane = cp; overlay = ov; hud = hb; map = mp; hint = ht
@@ -182,6 +189,14 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
         if (!sn.camLive) ov.frame = null
         ov.snap = sn; hud?.snap = sn
         map?.let { if (it.visibility == View.VISIBLE) it.update(sn) }
+        bubble?.let { b ->
+            if (b.visibility != View.VISIBLE) { wasDanger = false; return@let }
+            b.snap = sn
+            // canh bao va cham: dung video (Kevin duyet trang thai 4 gia lap bong bong)
+            val dg = b.danger
+            if (dg && !wasDanger) web?.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){v.pause()})", null)
+            wasDanger = dg
+        }
     }
 
     /** YouTube (WebView) chi tao khi co o chon "yt". Tieng phat qua Android Auto nhu nhac. */
@@ -235,6 +250,13 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
         mp.bannerPx = if (camW > 0) hb.topH(camW, vh) else 0f
         mp.footPx = if (camW > 0) hb.botH(camW, vh) else 0f
         if (web != null && a != "yt" && b != "yt") web?.onPause() else web?.onResume()
+        // 06/12 bong bong ADAS: chi khi 1 man YouTube + cong tac bat; phu ca vung nhin thay, ve tren WebView
+        bubble?.let { bb ->
+            if (mode == "1" && a == "yt" && CarLayout.bubble(prefs)) {
+                bb.layoutParams = FrameLayout.LayoutParams(vw, vh); bb.x = r.left.toFloat(); bb.y = r.top.toFloat()
+                bb.visibility = View.VISIBLE; bb.bringToFront(); bb.requestLayout()
+            } else bb.visibility = View.GONE
+        }
         root?.invalidate()
     }
 
@@ -251,6 +273,10 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
 
     /** Cham tren man xe (Android Auto gui toa do): nut ◫ ⚙ cua thanh so lieu. */
     override fun onClick(x: Float, y: Float) {
+        // bong bong: cham vao bong bong (hoac man do canh bao) -> chuyen o chinh sang camera
+        bubble?.let { bb ->
+            if (bb.visibility == View.VISIBLE && (bb.danger || bb.pill.contains(x - bb.x, y - bb.y))) { CarLayout.set(prefs, CarLayout.K_A, "cam"); return }
+        }
         val wv = web
         if (wv != null && wv.visibility == View.VISIBLE && x >= wv.x && x < wv.x + wv.width && y >= wv.y && y < wv.y + wv.height) {
             tapWeb(wv, x - wv.x, y - wv.y); return
@@ -278,7 +304,7 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
         try { web?.destroy() } catch (_: Throwable) {}
         web = null
         try { pres?.dismiss() } catch (_: Throwable) {}
-        pres = null; root = null; camPane = null; overlay = null; hud = null; map = null; hint = null
+        pres = null; root = null; camPane = null; overlay = null; hud = null; map = null; hint = null; bubble = null
         try { vd?.release() } catch (_: Throwable) {}
         vd = null
         svc?.let { it.uiVisible = it.uiVisible }   // man xe tat -> tinh lai co can camera
