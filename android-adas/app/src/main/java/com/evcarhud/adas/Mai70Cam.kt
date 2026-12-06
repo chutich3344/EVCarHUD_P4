@@ -389,7 +389,22 @@ class Mai70Cam(
             val c = createCodec(mime, extradata(cp), rd.surface) ?: return SessionEnd.MC_UNSUPPORTED
             codec = c
             val info = MediaCodec.BufferInfo()
+            // 06/12 (video Kevin: tre ~3 s KHONG doi du giai ma kip 30 khung/s): goi don lai luc mo luong (dang ky,
+            // do luong) nam san trong bo dem -> giai ma bang nhip nguon thi khong bao gio duoi kip. Bo het goi doc ra
+            // NGAY (<10 ms = lay tu bo dem), khi phai cho mang moi bat dau, tu khung khoa (keyframe) ke tiep.
             var p = grab.grabPacket()
+            run {
+                val f0 = SystemClock.elapsedRealtime(); var skipped = 0; var live = false
+                while (want && p != null && SystemClock.elapsedRealtime() - f0 < 2500) {
+                    val key = p.stream_index() == vIdx && (p.flags() and avcodec.AV_PKT_FLAG_KEY) != 0
+                    if (live && key) break
+                    avcodec.av_packet_unref(p); skipped++
+                    val r0 = SystemClock.elapsedRealtime()
+                    p = try { grab.grabPacket() } catch (e: Exception) { null }
+                    if (SystemClock.elapsedRealtime() - r0 >= 10) live = true
+                }
+                if (skipped > 0) log("MAI70 bỏ $skipped gói tồn đọng lúc mở (${SystemClock.elapsedRealtime() - f0}ms)")
+            }
             var pts0 = Long.MIN_VALUE; var wall0 = 0L
             var firstPktAt = 0L
             val sessStart = SystemClock.elapsedRealtime()
