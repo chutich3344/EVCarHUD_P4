@@ -112,6 +112,9 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
     private var h = 0
     /** Vung Android Auto bao la nhin thay (tru thanh menu/nut cua xe). Rong = ca Surface. */
     private val vis = android.graphics.Rect()
+    /** 06/12: bo cuc da ve (mode|A|B). Snap ~10 lan/s so lai voi Prefs -> remote doi ma listener bi lo van cap nhat. */
+    private var laidKey = ""
+    private fun prefKey() = CarLayout.mode(prefs) + "|" + CarLayout.slotA(prefs) + "|" + CarLayout.slotB(prefs)
 
     private val prefL = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, k ->
         when (k) {
@@ -167,6 +170,7 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
     private fun onSnap(sn: Snap) {
         val ov = overlay ?: return
         hint?.visibility = View.GONE
+        if (prefKey() != laidKey) { layoutViews(); onModeChanged() }
         if (!sn.camLive) ov.frame = null
         ov.snap = sn; hud?.snap = sn
         map?.let { if (it.visibility == View.VISIBLE) it.update(sn) }
@@ -198,6 +202,7 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
         val r = if (vis.width() > 0 && vis.height() > 0) android.graphics.Rect(vis) else android.graphics.Rect(0, 0, w, h)
         val vw = r.width(); val vh = r.height()
         val mode = CarLayout.mode(prefs)
+        laidKey = prefKey()
         val a = CarLayout.slotA(prefs); val b = if (mode == "1") "" else CarLayout.slotB(prefs).let { if (it == a) (if (a == "map") "cam" else "map") else it }
         val all = listOfNotNull(cp, mp, web)
         all.forEach { it.visibility = View.GONE }
@@ -214,6 +219,7 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
         val camW = if (a == "cam") wa else if (b == "cam") vw - wa else 0
         mp.bannerPx = if (camW > 0) hb.topH(camW, vh) else 0f
         if (web != null && a != "yt" && b != "yt") web?.onPause() else web?.onResume()
+        root?.invalidate()
     }
 
     private fun bindService() {

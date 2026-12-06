@@ -1119,7 +1119,7 @@ class AdasService : Service() {
             .filter { it.third >= 0.55f || it.second >= 2 }
             .maxWithOrNull(compareBy<Triple<Int, Int, Float>> { it.second }.thenBy { it.third })
         if (best != null) {
-            if (limit != best.first) clog?.line("BIEN TOC DO ${best.first} km/h" + (navLim?.let { if (it != best.first) " · LECH ${if (waze?.ok == true) "Waze" else "GOFA"} $it -> theo camera" else " · trung ${if (waze?.ok == true) "Waze" else "GOFA"}" } ?: ""))
+            if (limit != best.first) clog?.line("BIEN TOC DO ${best.first} km/h" + (navLim?.let { if (it != best.first) " · LECH ${navName()} $it -> theo camera" else " · trung ${navName()}" } ?: ""))
             limit = best.first; limitAt = now
         }
         if ((signDb?.size ?: 0) % 5 == 0) signDb?.flush()
@@ -1138,6 +1138,10 @@ class AdasService : Service() {
         val d = f.getOrNull(1)?.toIntOrNull() ?: -1
         setCam(t, d)
     }
+
+    /** 06/12 Kevin: bien HUD chuyen sang khong kem ten app -> truoc day luon ghi GOFA du HUD dang noi Waze.
+     *  Waze Mod noi thang, hoac nguoi dung chon nguon dan duong = Waze tren remote -> ghi Waze. */
+    private fun navName() = if (waze?.ok == true || prefs.navSrc == "waze") "Waze" else "GOFA"
 
     private fun setNavLim(k: Int, src: String) {
         val nl = if (k in 5..150) k else null
@@ -1238,13 +1242,13 @@ class AdasService : Service() {
         // 05/12 (log 0.1.197, GOFA): HUD/Waze chi gui khi DOI so -> navLimAt la luc doi, khong phai luc nhan cuoi.
         // Het han 30 s lam o MAP tat sau 30 s du GOFA van con bien (15:15-15:28 trong log). Giu theo ket noi nguon
         // (hudOk / Waze ok) va so 0 tu nguon de xoa, khong het han theo thoi gian.
-        if(nl!=null) { s.navDisplayLimit=nl; s.navDisplaySource=if(waze?.ok==true) "Waze" else "GOFA" }
+        if(nl!=null) { s.navDisplayLimit=nl; s.navDisplaySource=navName() }
         // luat 19/11: camera doc bien that la uu tien nhat. Doc xong so voi Waze/GOFA: trung so -> giu nguyen (van ghi nguon app);
         // khac so -> lay camera. Sau do Waze/GOFA doi so (sang duong khac) thi theo Waze/GOFA cho toi khi camera gap bien moi.
-        if (nl != null && (limit == null || limit == nl || navLimAt > limitAt)) { s.limit = nl; s.limitSrc = if (waze?.ok == true) "Waze" else "GOFA" }
+        if (nl != null && (limit == null || limit == nl || navLimAt > limitAt)) { s.limit = nl; s.limitSrc = navName() }
         if (s.limit == null && prefs.defLimit && gpsAt > 0) road?.cur?.let { d -> if (d.kmh != null) { s.limit = d.kmh; s.limitWhy = d.why } }
         s.limCam = limit
-        if (nl != null) { s.limNav = nl; s.limNavSrc = if (waze?.ok == true) "WAZE" else "GOFA" }
+        if (nl != null) { s.limNav = nl; s.limNavSrc = navName().uppercase() }
         else if (prefs.defLimit && gpsAt > 0) road?.cur?.kmh?.let { s.limNav = it; s.limNavSrc = "MAP" }
         if (lastSign != null && now - lastSignAt <= 8000) s.sign = lastSign
         if (prefs.tlight && s.camLive) { if(tlTrack.col != null && now-tlTrack.seenAt<minOf(tlTrack.holdMs,if(tlTrack.col=='G') 700L else 2000L)) { s.tl=tlTrack.col; s.tlSec=tlTrack.cur(now) }; if(now-tlResAt<1200) { s.tlGo=tlTrack.go; s.tlLamps=tlTrack.lamps } }
