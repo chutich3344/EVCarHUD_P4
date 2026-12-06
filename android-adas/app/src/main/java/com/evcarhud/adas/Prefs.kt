@@ -108,6 +108,10 @@ class Prefs(ctx: Context) {
     var camHd: Boolean
         get() = p.getBoolean("camhd", false)
         set(v) = p.edit().putBoolean("camhd", v).apply()
+    /** 06/12 (thu, mac dinh tat): 70mai dung Mai70Cam (MediaCodec low-latency, FFmpeg du phong) thay MirrorCam de giam tre. */
+    var mai70Fast: Boolean
+        get() = p.getBoolean("mai70fast", false)
+        set(v) = p.edit().putBoolean("mai70fast", v).apply()
     /** Lam net anh xem cam Wi-Fi (unsharp nhe tren preview, khong dung cho AI). */
     var camSharpen: Boolean
         get() = p.getBoolean("camsharp", true)

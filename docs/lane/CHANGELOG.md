@@ -7,3 +7,4 @@ Next: unified workflow, branch/issue coordination, no Android source changes in 
 - 05/12: chia đôi trên điện thoại theo giả lập đã chốt: trái 60% camera phủ kín + thanh số liệu đủ 4 ô, phải 40% bản đồ LANE vuông góc, thanh tiêu đề ngang mép thanh trên (TileMap.square/bannerPx) — Issue #27.
 - 05/12: gộp nhánh claude/project-thread-78p874 (234041f: TLight mới — ghép đèn xa, chọn màu đa số trên giàn; Mai70Cam; ô MAP không tắt sau 30 s) để bản thử có đèn mới. Xung đột: giữ HudBar/Overlay.bars, TileMap.square (flatSplit để false), giữ cả 2 dòng Cài đặt.
 - 06/12: cửa sổ hẹp/gần vuông (rộng < 1,3× cao, vd ô trái Cavio trên màn xe): không chia đôi, không PiP bản đồ, chỉ cam + thanh số liệu — Issue #27.
+- 06/12: Cài đặt Camera thêm công tắc thử 'Giải mã nhanh 70mai' (mặc định TẮT) → Mai70Cam (MediaCodec, FFmpeg dự phòng); tắt = MirrorCam như V179. Chạm Camera Engine (ChatGPT) — chủ dự án chọn qua thẻ quyết định.
