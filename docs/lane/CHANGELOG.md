@@ -20,3 +20,4 @@ Next: unified workflow, branch/issue coordination, no Android source changes in 
 - 06/12 (Claude, Issue #27): remote 6/4·4/6 không cho 2 ô cùng nội dung (vd 2 Camera) → nút trùng ở ô kia hiện mờ, không chọn được (còn hộp thoại dự phòng); từ 1 màn sang chia mà trùng thì tự đổi ô phải + báo.
 - 06/12 (Claude): remote thêm công tắc Bong bóng ADAS (1 màn YouTube).
 - 06/12 (Claude, chủ dự án duyệt): thêm Gemini vào phân quyền — map3d/ (bản đồ 3D, Issue #29), nhánh lane/gemini-map-N.
+- 06/12 (Claude): HudBar ô đèn không vượt nút ◫/⚙, chữ DỪNG/CHẬM tự thu nhỏ (ảnh màn xe 20:01 bị cắt 'DỪ').

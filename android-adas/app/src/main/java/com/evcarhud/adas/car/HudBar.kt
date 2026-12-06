@@ -101,12 +101,18 @@ class HudBar(ctx: Context) : View(ctx) {
             val cc = when (col) { 'R' -> red; 'Y' -> yellow; 'G' -> green; else -> Color.rgb(85, 90, 100) }
             val ph = bh * 0.62f; val py = by + (bh - ph) / 2; val r = ph * 0.17f
             val sec = if (col == null) "--" else sn?.tlSec?.let { "%02d".format(it) } ?: when (col) { 'R' -> "DỪNG"; 'Y' -> "CHẬM"; else -> "ĐI" }
-            val pw = r * 2 * 3 + r * 2.4f + measure(sec, ph * 0.55f) + ph * 0.5f
+            // 06/12 anh Kevin chup: "DỪNG" bi nut ◫ de -> o den khong vuot qua nut; chu thu nho cho vua
+            val bs = bh * 0.66f
+            val maxR = if (showButtons) w - pad - bs * (if (showSplit) 2.2f else 1f) - bh * 0.15f else w - pad
+            var fs = ph * 0.55f
+            val fixed = r * 2 * 3 + r * 2.4f + ph * 0.5f
+            if (x + fixed + measure(sec, fs) > maxR) fs = maxOf(ph * 0.3f, fs * (maxR - x - fixed) / measure(sec, fs).coerceAtLeast(1f))
+            val pw = minOf(fixed + measure(sec, fs), (maxR - x).coerceAtLeast(fixed))
             fill.color = Color.argb(230, 21, 26, 34); cv.drawRoundRect(x, py, x + pw, py + ph, ph * 0.2f, ph * 0.2f, fill)
             line.color = cc; line.strokeWidth = ph * 0.04f; cv.drawRoundRect(x, py, x + pw, py + ph, ph * 0.2f, ph * 0.2f, line)
             var lx = x + ph * 0.25f + r
             for (k in "RYG") { fill.color = if (k == col) cc else Color.rgb(63, 65, 69); cv.drawCircle(lx, py + ph / 2, r, fill); lx += r * 2.4f }
-            text(sec, lx - r * 0.6f, py + ph * 0.70f, ph * 0.55f, if (col == null) grey else cc, Paint.Align.LEFT)
+            text(sec, lx - r * 0.6f, py + ph * 0.5f + fs * 0.36f, fs, if (col == null) grey else cc, Paint.Align.LEFT)
         }
         if (showButtons) {
             val s = bh * 0.66f; val gy = by + (bh - s) / 2
