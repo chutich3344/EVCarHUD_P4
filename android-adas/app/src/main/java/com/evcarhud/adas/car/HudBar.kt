@@ -86,7 +86,7 @@ class HudBar(ctx: Context) : View(ctx) {
         if (navCard && WazeNav.active) drawNavCard(cv, w, th, bh)
         // ---- thanh duoi ----
         val by = h - bh
-        fill.color = panel; cv.drawRect(0f, by, w, h, fill)
+        fill.color = Color.rgb(10, 13, 18); cv.drawRect(0f, by, w, h, fill)   // 06/12: dac han, khong lo chu gio 70mai phia sau
         val pad = bh * 0.18f
         text("${sn?.batt?.roundToInt() ?: "--"}°C", pad, by + bh * 0.55f, bh * 0.36f, Color.WHITE, Paint.Align.LEFT)
         text("NHIỆT ĐỘ PIN", pad, by + bh * 0.82f, bh * 0.15f, grey, Paint.Align.LEFT)
