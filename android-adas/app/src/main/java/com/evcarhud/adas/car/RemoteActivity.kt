@@ -71,6 +71,13 @@ class RemoteActivity : Activity() {
                 CarLayout.set(prefs, if (CarLayout.mode(prefs) == "1") CarLayout.K_A else CarLayout.K_B, "yt")
             Toast.makeText(this, "Đã gửi lên màn xe", Toast.LENGTH_SHORT).show(); build()
         }, lp(top = 8))
+        // 06/12: YouTube tren man xe treo / lac trang -> dieu khien tu remote
+        val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((cmd, label) in listOf("back" to "◀ Quay lại", "reload" to "⟳ Tải lại", "home" to "Trang chủ")) {
+            nav.addView(button(label) { CarLayout.set(prefs, CarLayout.K_YTCMD, cmd + "|" + System.currentTimeMillis()) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        }
+        body.addView(nav, lp(top = 8))
         section("Khác")
         body.addView(button("Cài đặt LANE") { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) }, lp(top = 6))
         body.addView(button("Dùng trên điện thoại") {
@@ -116,9 +123,14 @@ class RemoteActivity : Activity() {
         const val K_USE = "carUse"
 
         /** Popup khi dien thoai vua noi Android Auto: Su dung tren dien thoai / Dung man hinh xe. */
+        /** Da hoi trong lan noi xe nay (chung ca app). */
+        @Volatile var asked = false
+        private var dlg: android.app.AlertDialog? = null
+
         fun ask(a: Activity) {
             if (a.isFinishing) return
-            android.app.AlertDialog.Builder(a)
+            if (dlg?.isShowing == true) return
+            dlg = android.app.AlertDialog.Builder(a)
                 .setTitle("Đã nối Android Auto")
                 .setMessage("Dùng LANE ở đâu?")
                 .setPositiveButton("Dùng màn hình xe") { _, _ ->
@@ -126,6 +138,7 @@ class RemoteActivity : Activity() {
                     a.startActivity(Intent(a, RemoteActivity::class.java))
                 }
                 .setNegativeButton("Sử dụng trên điện thoại") { _, _ -> Prefs(a).raw.edit().putString(K_USE, "phone").apply() }
+                .setOnDismissListener { dlg = null }
                 .show()
         }
     }

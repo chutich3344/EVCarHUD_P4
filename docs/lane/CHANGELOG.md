@@ -15,3 +15,4 @@ Next: unified workflow, branch/issue coordination, no Android source changes in 
 - 06/12: MirrorCam (70mai) bo goi ton dong luc mo (doc <10 ms, toi da 2,5 s) + log so goi bo — kiem tre 3 s co nam o bo dem UDP 1 MB khong. Sua file Camera Engine theo yeu cau chu du an (Kevin), bao ChatGPT o Issue #27.
 - 06/12: MirrorCam 70mai log TRE70 (tre that theo RTCP start_time_realtime) moi 5 s cung RT154.
 - 06/12: MirrorCam 70mai giai ma thread_type=slice + flags=low_delay (bo tre frame-threading ~0,27 s).
+- 06/12: popup 'Da noi Android Auto' chi hien 1 lan (co chung ca app, MainActivity bi tao lai -> 2 popup); WebView YouTube chan link khong phai http(s) (bam 'mo bang ung dung' bi treo); remote them nut Quay lai / Tai lai / Trang chu YouTube.

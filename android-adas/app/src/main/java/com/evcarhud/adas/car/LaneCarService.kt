@@ -81,7 +81,7 @@ class LaneCarScreen(ctx: CarContext) : Screen(ctx) {
 
 /** 05/12 bo cuc man xe (Kevin chot): 6/4, 4/6 hoac 1 man; moi o chon noi dung cam / map / yt. Dien thoai (RemoteActivity) chinh. */
 object CarLayout {
-    const val K_MODE = "carLayout"; const val K_A = "carA"; const val K_B = "carB"; const val K_YT = "ytUrl"; const val K_LAST = "carLast"
+    const val K_MODE = "carLayout"; const val K_A = "carA"; const val K_B = "carB"; const val K_YT = "ytUrl"; const val K_LAST = "carLast"; const val K_YTCMD = "ytCmd"
     private fun sp(p: Prefs) = p.raw
     fun mode(p: Prefs) = sp(p).getString(K_MODE, "64") ?: "64"
     fun slotA(p: Prefs) = sp(p).getString(K_A, "cam") ?: "cam"
@@ -120,6 +120,14 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
         when (k) {
             CarLayout.K_MODE, CarLayout.K_A, CarLayout.K_B -> { layoutViews(); onModeChanged() }
             CarLayout.K_YT -> web?.loadUrl(CarLayout.ytUrl(prefs))
+            // 06/12 nut tren remote: tai lai / quay lai / trang chu YouTube (gia tri "lenh|thoi diem" de bam lap van bao)
+            CarLayout.K_YTCMD -> web?.let { w ->
+                when (prefs.raw.getString(CarLayout.K_YTCMD, "")?.substringBefore('|')) {
+                    "reload" -> { w.stopLoading(); w.reload() }
+                    "back" -> if (w.canGoBack()) w.goBack()
+                    "home" -> w.loadUrl("https://m.youtube.com")
+                }
+            }
         }
     }
 
@@ -184,7 +192,14 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
         wv.settings.javaScriptEnabled = true
         wv.settings.domStorageEnabled = true
         wv.settings.mediaPlaybackRequiresUserGesture = false
-        wv.webViewClient = android.webkit.WebViewClient()
+        // 06/12 Kevin bam "Mo bang ung dung" tren YouTube -> treo: link intent:// / vnd.youtube: khong mo duoc trong WebView.
+        // Chan moi link khong phai http(s), o lai trang hien tai.
+        wv.webViewClient = object : android.webkit.WebViewClient() {
+            override fun shouldOverrideUrlLoading(v: android.webkit.WebView, r: android.webkit.WebResourceRequest): Boolean {
+                val sc = r.url.scheme ?: return true
+                return sc != "http" && sc != "https"
+            }
+        }
         wv.webChromeClient = android.webkit.WebChromeClient()
         wv.setBackgroundColor(0xff000000.toInt())
         rt.addView(wv, FrameLayout.LayoutParams(1, 1))

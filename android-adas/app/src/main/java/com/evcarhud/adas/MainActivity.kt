@@ -32,7 +32,10 @@ class MainActivity : Activity() {
     private lateinit var hud: com.evcarhud.adas.car.HudBar
     /** 05/12 Android Auto: theo doi noi xe de hoi "Dung man hinh xe / tren dien thoai". */
     private var carConn: androidx.car.app.connection.CarConnection? = null
-    private var carAsked = false
+    /** 06/12: co hoi theo ca app (khong theo tung MainActivity) — Kevin phai bam 2 lan vi Activity bi tao lai luc noi xe -> 2 popup. */
+    private var carAsked: Boolean
+        get() = com.evcarhud.adas.car.RemoteActivity.asked
+        set(v) { com.evcarhud.adas.car.RemoteActivity.asked = v }
     private val carObs = androidx.lifecycle.Observer<Int> { t ->
         if (t == androidx.car.app.connection.CarConnection.CONNECTION_TYPE_PROJECTION) { if (!carAsked) { carAsked = true; com.evcarhud.adas.car.RemoteActivity.ask(this) } }
         else if (t == androidx.car.app.connection.CarConnection.CONNECTION_TYPE_NOT_CONNECTED) carAsked = false
