@@ -59,6 +59,13 @@ class RemoteActivity : Activity() {
             section("Ô phải (${if (mode == "46") "60%" else "40%"})")
             seg(kinds, CarLayout.slotB(prefs), CarLayout.slotA(prefs)) { if (okPick(it, CarLayout.slotA(prefs), "trái")) { CarLayout.set(prefs, CarLayout.K_B, it); build() } }
         }
+        if (mode == "1" && CarLayout.slotA(prefs) == "yt") {
+            // 06/12 Kevin chot: 1 man YouTube -> bong bong ADAS trong suot (mac dinh bat)
+            section("Bong bóng ADAS trên YouTube")
+            seg(listOf("1" to "Bật", "0" to "Tắt"), if (CarLayout.bubble(prefs)) "1" else "0") {
+                prefs.raw.edit().putBoolean(CarLayout.K_BUBBLE, it == "1").apply(); build()
+            }
+        }
         section("Nguồn dẫn đường (ô Bản đồ)")
         seg(listOf("auto" to "Tự động", "lane" to "LANE", "waze" to "Waze", "gmaps" to "Google Maps"), prefs.navSrc) {
             prefs.navSrc = it
