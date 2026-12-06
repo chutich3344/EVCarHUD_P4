@@ -42,13 +42,22 @@ class RemoteActivity : Activity() {
         note("Điện thoại là remote. Chỉnh xong có thể tắt màn hình, LANE vẫn chạy trên xe.\nLần đầu: chạm biểu tượng LANE trong Android Auto trên màn xe.")
         val mode = CarLayout.mode(prefs)
         section("Bố cục màn xe")
-        seg(listOf("64" to "6/4", "46" to "4/6", "1" to "1 màn"), mode) { CarLayout.set(prefs, CarLayout.K_MODE, it); build() }
+        seg(listOf("64" to "6/4", "46" to "4/6", "1" to "1 màn"), mode) {
+            CarLayout.set(prefs, CarLayout.K_MODE, it)
+            // 06/12 Kevin: 2 o khong duoc trung noi dung; tu 1 man chuyen sang chia ma 2 o trung -> doi o phai + bao
+            if (it != "1" && CarLayout.slotB(prefs) == CarLayout.slotA(prefs)) {
+                val nb = if (CarLayout.slotA(prefs) == "map") "cam" else "map"
+                CarLayout.set(prefs, CarLayout.K_B, nb)
+                Toast.makeText(this, "Ô phải đã đổi sang ${kindName(nb)} (2 ô không được trùng nội dung)", Toast.LENGTH_LONG).show()
+            }
+            build()
+        }
         val kinds = listOf("cam" to "Camera", "map" to "Bản đồ", "yt" to "YouTube")
         section(if (mode == "1") "Nội dung" else "Ô trái (${if (mode == "46") "40%" else "60%"})")
-        seg(kinds, CarLayout.slotA(prefs)) { CarLayout.set(prefs, CarLayout.K_A, it); build() }
+        seg(kinds, CarLayout.slotA(prefs)) { if (mode == "1" || okPick(it, CarLayout.slotB(prefs), "phải")) { CarLayout.set(prefs, CarLayout.K_A, it); build() } }
         if (mode != "1") {
             section("Ô phải (${if (mode == "46") "60%" else "40%"})")
-            seg(kinds, CarLayout.slotB(prefs)) { CarLayout.set(prefs, CarLayout.K_B, it); build() }
+            seg(kinds, CarLayout.slotB(prefs)) { if (okPick(it, CarLayout.slotA(prefs), "trái")) { CarLayout.set(prefs, CarLayout.K_B, it); build() } }
         }
         section("Nguồn dẫn đường (ô Bản đồ)")
         seg(listOf("auto" to "Tự động", "lane" to "LANE", "waze" to "Waze", "gmaps" to "Google Maps"), prefs.navSrc) {
@@ -84,6 +93,17 @@ class RemoteActivity : Activity() {
             prefs.raw.edit().putString(K_USE, "phone").apply()
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); finish()
         }, lp(top = 8))
+    }
+
+    private fun kindName(k: String) = when (k) { "map" -> "Bản đồ"; "yt" -> "YouTube"; else -> "Camera" }
+
+    /** 06/12 Kevin: 6/4, 4/6 khong cho 2 o cung noi dung (vd 2 Camera) -> bao chon lai, khong luu. */
+    private fun okPick(k: String, other: String, otherSide: String): Boolean {
+        if (k != other) return true
+        android.app.AlertDialog.Builder(this).setTitle("Chọn lại nội dung")
+            .setMessage("Ô $otherSide đang là ${kindName(k)}. Hai ô không thể cùng hiện ${kindName(k)}, anh chọn nội dung khác cho ô này (hoặc đổi ô $otherSide trước).")
+            .setPositiveButton("OK", null).show()
+        return false
     }
 
     private fun gmapsAccess() {
