@@ -453,6 +453,19 @@ class MirrorCam(
                 g.start()
                 synchronized(bindLock) { if(bindOwner === this) { cm.bindProcessToNetwork(null); bindOwner=null; bound=false } }
                 grabber = g
+                // 06/12 (Issue #27, Kevin do xe do: 70mai tre ~3 s co dinh): goi don trong bo dem UDP luc mo (~1 MB = ~3 s
+                // luong 720p) -> giai ma vua bang nhip nguon thi khong bao gio duoi kip. Bo goi doc ra NGAY (<10 ms) toi khi
+                // phai cho mang (= da toi hien tai), toi da 2,5 s. Log so goi bo de biet tre co nam o bo dem hay khong.
+                if (is70) try {
+                    val f0 = SystemClock.elapsedRealtime(); var skipped = 0
+                    while (want && SystemClock.elapsedRealtime() - f0 < 2500) {
+                        val r0 = SystemClock.elapsedRealtime()
+                        g.grabPacket() ?: break
+                        skipped++
+                        if (SystemClock.elapsedRealtime() - r0 >= 10) break
+                    }
+                    log("70mai bỏ $skipped gói tồn đọng lúc mở (${SystemClock.elapsedRealtime() - f0}ms)")
+                } catch (e: Exception) { log("70mai bỏ gói lỗi ${e.message?.take(60)}") }
                 log("ffmpeg mở luồng OK ${g.imageWidth}x${g.imageHeight} codec=${try { g.videoCodecName } catch (_: Exception) { "?" }} fps=${try { "%.0f".format(g.frameRate) } catch (_: Exception) { "?" }}")
                 gotFrame = false
                 lastFrameAt = 0L
