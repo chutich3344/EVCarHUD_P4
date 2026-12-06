@@ -82,6 +82,9 @@ class TileMap(ctx: Context) : View(ctx) {
         set(v) { if (field != v) { field = v; invalidate() } }
     /** 05/12 Android Auto: chieu cao bang re (px) cho ngang mep thanh so lieu ben camera. 0 = mac dinh 24% chieu cao. */
     var bannerPx = 0f
+    /** 06/12 (Kevin so voi ban thiet ke): chieu cao thanh duoi o ban do, ngang mep thanh duoi ben camera.
+     *  >0 = luon co bang tren + thanh duoi (phut/km | gio den), ke ca khi chua dan duong. 0 = nhu cu. */
+    var footPx = 0f
     /** 05/12 bo cuc 6/4 da chot: o ban do vuong goc, khong vien trang (ghep sat o camera). */
     var square = false
         set(v) { field = v; invalidate() }
@@ -224,8 +227,9 @@ class TileMap(ctx: Context) : View(ctx) {
             p.style = Paint.Style.FILL; p.color = Color.argb(200, 255, 255, 255); p.textSize = minOf(h * 0.08f, w * 0.06f); p.textAlign = Paint.Align.CENTER
             cv.drawText("Đang chờ GPS…", w / 2, h / 2, p)
         }
-        if (Nav.active) { drawBanner(cv, w, h); cv.restore(); drawFrame(cv, w, h, rad); return }
-        if (WazeNav.active) { drawWazeBanner(cv, w, h); cv.restore(); drawFrame(cv, w, h, rad); return }
+        if (Nav.active) { drawBanner(cv, w, h); carFoot(cv, w, h); cv.restore(); drawFrame(cv, w, h, rad); return }
+        if (WazeNav.active) { drawWazeBanner(cv, w, h); carFoot(cv, w, h); cv.restore(); drawFrame(cv, w, h, rad); return }
+        if (footPx > 0f && err.isEmpty()) { idleBanner(cv, w, h); carFoot(cv, w, h); cv.restore(); drawFrame(cv, w, h, rad); return }
         // 05/12 Kevin: bo thanh tieu de "GPS dien thoai"; chi hien khi loi tai ban do, ban quyen chu nho goc duoi
         if (err.isNotEmpty()) {
             p.style = Paint.Style.FILL; p.color = Color.argb(225, 8, 10, 14)
@@ -364,7 +368,7 @@ class TileMap(ctx: Context) : View(ctx) {
         p.color = Color.WHITE; p.textSize = bh * 0.46f; p.typeface = bold
         cv.drawText(big, tx, base, p)
         val bw = p.measureText(big)
-        if (!flatSplit && info.isNotEmpty()) {
+        if (!flatSplit && footPx <= 0f && info.isNotEmpty()) {
             p.textSize = bh * 0.24f; p.color = Color.argb(235, 255, 255, 255); p.textAlign = Paint.Align.RIGHT
             val iw = minOf(p.measureText(info), w - tx - bw - h * 0.13f)
             if (iw > 0) cv.drawText(fit(info, iw + 1f), w - h * 0.09f, base, p)
@@ -373,6 +377,47 @@ class TileMap(ctx: Context) : View(ctx) {
         p.textSize = bh * 0.22f; p.color = Color.argb(235, 255, 255, 255)
         cv.drawText(fit(if (tag.isNotEmpty() && st.isEmpty()) tag else st, w - tx - h * 0.03f), tx, bh * 0.86f, p)
         if(flatSplit) { val parts=info.split(" · "); flatFooter(cv,w,h,parts.getOrNull(1).orEmpty(),parts.firstOrNull().orEmpty()) }
+    }
+
+    /** 06/12 bang tren khi chua dan duong (bo cuc man xe): ngang thanh so lieu ben camera, ghi nguon dan duong. */
+    private fun idleBanner(cv: Canvas, w: Float, h: Float) {
+        val bh = if (bannerPx > 0f) bannerPx else h * 0.17f
+        p.style = Paint.Style.FILL; p.color = Color.argb(225, 8, 10, 14); cv.drawRect(0f, 0f, w, bh, p)
+        val src = when (WazeNav.pick) { "waze" -> "Waze"; "gmaps" -> "Google Maps"; "lane" -> "LANE"; else -> "Waze / Google Maps / LANE" }
+        val x = minOf(h * 0.05f, w * 0.06f)
+        p.typeface = bold; p.textAlign = Paint.Align.LEFT
+        p.color = Color.WHITE; p.textSize = minOf(bh * 0.30f, w * 0.075f)
+        cv.drawText(fit("Chưa dẫn đường", w - 2 * x), x, bh * 0.50f, p)
+        p.color = Color.argb(200, 220, 224, 230); p.textSize = minOf(bh * 0.19f, w * 0.05f)
+        cv.drawText(fit("Mở dẫn đường trên $src", w - 2 * x), x, bh * 0.82f, p)
+    }
+
+    /** 06/12 thanh duoi o ban do (ban thiet ke): trai "N phut / x km" (xanh), phai "HH:mm / den noi"; chua dan duong: gio hien tai. */
+    private fun carFoot(cv: Canvas, w: Float, h: Float) {
+        if (footPx <= 0f) return
+        val bh = footPx; val y = h - bh
+        p.style = Paint.Style.FILL; p.color = Color.rgb(10, 13, 18); cv.drawRect(0f, y, w, h, p)
+        var mins = -1; var dist = ""; var eta = ""
+        fun km(m: Int) = if (m < 1000) "$m m" else "%.1f km".format(m / 1000f).replace('.', ',')
+        if (Nav.active && !Nav.arrived && Nav.route != null) {
+            val rs = Nav.remainS(); mins = (rs + 59) / 60; dist = km(Nav.remainM())
+            eta = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() + rs * 1000L))
+        } else if (WazeNav.active) {
+            mins = WazeNav.etaMin; if (WazeNav.remainM >= 0) dist = km(WazeNav.remainM); eta = WazeNav.etaClock
+        }
+        val now = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
+        p.typeface = bold; p.textAlign = Paint.Align.CENTER
+        val big = minOf(bh * 0.40f, w * 0.085f); val sm = minOf(bh * 0.20f, w * 0.042f)
+        p.textSize = big; p.color = Color.rgb(56, 233, 128)
+        cv.drawText(if (mins >= 0) "$mins phút" else "--", w * 0.27f, y + bh * 0.52f, p)
+        p.textSize = sm; p.color = Color.LTGRAY
+        cv.drawText(if (mins >= 0 || dist.isNotEmpty()) dist.ifEmpty { "còn lại" } else "chưa có lộ trình", w * 0.27f, y + bh * 0.82f, p)
+        p.textSize = big; p.color = Color.WHITE
+        cv.drawText(eta.ifEmpty { now }, w * 0.75f, y + bh * 0.52f, p)
+        p.textSize = sm; p.color = Color.LTGRAY
+        cv.drawText(if (eta.isNotEmpty()) "đến nơi" else "bây giờ", w * 0.75f, y + bh * 0.82f, p)
+        p.color = Color.argb(95, 220, 230, 238); p.strokeWidth = 1f; cv.drawLine(w * 0.5f, y + bh * 0.2f, w * 0.5f, y + bh * 0.8f, p)
+        p.textAlign = Paint.Align.LEFT
     }
 
     private fun flatFooter(cv: Canvas,w:Float,h:Float,time:String,distance:String) {

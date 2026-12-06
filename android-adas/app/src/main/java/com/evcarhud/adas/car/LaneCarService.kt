@@ -218,6 +218,7 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
         // ban do: bang re ngang mep thanh tren ben camera
         val camW = if (a == "cam") wa else if (b == "cam") vw - wa else 0
         mp.bannerPx = if (camW > 0) hb.topH(camW, vh) else 0f
+        mp.footPx = if (camW > 0) hb.botH(camW, vh) else 0f
         if (web != null && a != "yt" && b != "yt") web?.onPause() else web?.onResume()
         root?.invalidate()
     }

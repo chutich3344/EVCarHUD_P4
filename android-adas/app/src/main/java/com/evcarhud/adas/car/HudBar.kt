@@ -95,17 +95,18 @@ class HudBar(ctx: Context) : View(ctx) {
         var x = pad + bh * 1.75f
         val tag = sn?.camTag?.substringBefore(' ')?.ifEmpty { null } ?: "Camera"
         x = pill(x, by, bh, tag, if (sn?.camLive == true) green else yellow) + bh * 0.2f
-        val col = sn?.tl
-        if (sn != null && col != null && sn.camLive) {
-            val cc = when (col) { 'R' -> red; 'Y' -> yellow; else -> green }
+        // 06/12 (ban thiet ke): o den luon hien; chua thay den = 3 bong xam + "--"
+        val col = sn?.tl?.takeIf { sn.camLive }
+        run {
+            val cc = when (col) { 'R' -> red; 'Y' -> yellow; 'G' -> green; else -> Color.rgb(85, 90, 100) }
             val ph = bh * 0.62f; val py = by + (bh - ph) / 2; val r = ph * 0.17f
-            val sec = sn.tlSec?.let { "%02d".format(it) } ?: when (col) { 'R' -> "DỪNG"; 'Y' -> "CHẬM"; else -> "ĐI" }
+            val sec = if (col == null) "--" else sn?.tlSec?.let { "%02d".format(it) } ?: when (col) { 'R' -> "DỪNG"; 'Y' -> "CHẬM"; else -> "ĐI" }
             val pw = r * 2 * 3 + r * 2.4f + measure(sec, ph * 0.55f) + ph * 0.5f
             fill.color = Color.argb(230, 21, 26, 34); cv.drawRoundRect(x, py, x + pw, py + ph, ph * 0.2f, ph * 0.2f, fill)
             line.color = cc; line.strokeWidth = ph * 0.04f; cv.drawRoundRect(x, py, x + pw, py + ph, ph * 0.2f, ph * 0.2f, line)
             var lx = x + ph * 0.25f + r
             for (k in "RYG") { fill.color = if (k == col) cc else Color.rgb(63, 65, 69); cv.drawCircle(lx, py + ph / 2, r, fill); lx += r * 2.4f }
-            text(sec, lx - r * 0.6f, py + ph * 0.70f, ph * 0.55f, cc, Paint.Align.LEFT)
+            text(sec, lx - r * 0.6f, py + ph * 0.70f, ph * 0.55f, if (col == null) grey else cc, Paint.Align.LEFT)
         }
         if (showButtons) {
             val s = bh * 0.66f; val gy = by + (bh - s) / 2

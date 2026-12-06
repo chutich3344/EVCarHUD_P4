@@ -170,7 +170,7 @@ class MainActivity : Activity() {
         // thoat che do chia doi: tra camera ve toan man, ban do ve cua so goc
         overlay.layoutParams = FrameLayout.LayoutParams(-1, -1).also { overlay.x = 0f; overlay.y = 0f }
         hud.layoutParams = FrameLayout.LayoutParams(-1, -1); hud.x = 0f; hud.y = 0f
-        map.square = false; map.bannerPx = 0f
+        map.square = false; map.bannerPx = 0f; map.footPx = 0f
         val topMin = { 2.2f * u + 4.6f * u + 1.2f * u + 6f * u }   // duoi hang thong so + so toc do
         temp.layoutParams = FrameLayout.LayoutParams((27 * u).toInt(), (6.2f * u).toInt())
         map.layoutParams = FrameLayout.LayoutParams((26 * u).toInt(), (19.5f * u).toInt())
@@ -186,7 +186,7 @@ class MainActivity : Activity() {
         val half = (w * 0.6f).toInt()
         val hh = root.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
         hud.layoutParams = FrameLayout.LayoutParams(half, hh); hud.x = 0f; hud.y = 0f
-        map.square = true; map.bannerPx = hud.topH(half, hh)
+        map.square = true; map.bannerPx = hud.topH(half, hh); map.footPx = hud.botH(half, hh)
         overlay.setOnTouchListener(null)            // dam bao overlay nhan cham nut chip o nua trai
         overlay.onTap = null; scene?.setOnTouchListener(null)
         overlay.layoutParams = FrameLayout.LayoutParams(half, -1).also { overlay.x = 0f; overlay.y = 0f }
