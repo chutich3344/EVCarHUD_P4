@@ -26,6 +26,8 @@ class HudBar(ctx: Context) : View(ctx) {
     var navCard = false
         set(v) { field = v; invalidate() }
     var showButtons = true
+    /** 06/12: o hep (Cavio) khong chia doi duoc -> an nut ◫, chi con ⚙. */
+    var showSplit = true
     var onSplit: () -> Unit = {}
     var onGear: () -> Unit = {}
 
@@ -105,8 +107,10 @@ class HudBar(ctx: Context) : View(ctx) {
         }
         if (showButtons) {
             val s = bh * 0.66f; val gy = by + (bh - s) / 2
-            gearR.set(w - pad - s, gy, w - pad, gy + s); splitR.set(gearR.left - s * 1.2f, gy, gearR.left - s * 0.2f, gy + s)
+            gearR.set(w - pad - s, gy, w - pad, gy + s)
+            if (showSplit) splitR.set(gearR.left - s * 1.2f, gy, gearR.left - s * 0.2f, gy + s) else splitR.setEmpty()
             for ((r, t) in listOf(splitR to "◫", gearR to "⚙")) {
+                if (r.isEmpty) continue
                 fill.color = Color.rgb(21, 26, 34); cv.drawRoundRect(r, s * 0.2f, s * 0.2f, fill)
                 line.color = Color.rgb(85, 90, 105); line.strokeWidth = s * 0.03f; cv.drawRoundRect(r, s * 0.2f, s * 0.2f, line)
                 text(t, r.centerX(), r.centerY() + s * 0.17f, s * 0.48f, Color.WHITE, Paint.Align.CENTER)

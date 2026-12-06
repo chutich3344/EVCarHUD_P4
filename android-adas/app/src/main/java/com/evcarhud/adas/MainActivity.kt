@@ -162,6 +162,7 @@ class MainActivity : Activity() {
         if (prefs.scene3d == 1 && !overlay.calib) { applyScene(w); return }
         // 06/12: mo trong o hep/vuong (vd o trai Cavio tren man xe) -> khong chia doi, khong PiP ban do: chi cam + thanh so lieu
         overlay.split = prefs.splitScreen && !narrow
+        hud.showSplit = !narrow; hud.invalidate()
         if (prefs.splitScreen && !narrow) { applySplit(w); return }
         map.flatSplit = false
         val u = w / 100f
