@@ -88,12 +88,17 @@ class RemoteActivity : Activity() {
             Toast.makeText(this, "Đã gửi lên màn xe", Toast.LENGTH_SHORT).show(); build()
         }, lp(top = 8))
         // 06/12: YouTube tren man xe treo / lac trang -> dieu khien tu remote
-        val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for ((cmd, label) in listOf("back" to "◀ Quay lại", "reload" to "⟳ Tải lại", "home" to "Trang chủ")) {
-            nav.addView(button(label) { CarLayout.set(prefs, CarLayout.K_YTCMD, cmd + "|" + System.currentTimeMillis()) },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        // 06/12 Kevin: khong tua duoc tren khung phat -> hang nut tua/phat
+        for (row in listOf(
+            listOf("rew" to "⏪ 10 giây", "play" to "⏯ Phát/Dừng", "fwd" to "10 giây ⏩"),
+            listOf("back" to "◀ Quay lại", "reload" to "⟳ Tải lại", "home" to "Trang chủ"))) {
+            val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for ((cmd, label) in row) {
+                nav.addView(button(label) { CarLayout.set(prefs, CarLayout.K_YTCMD, cmd + "|" + System.currentTimeMillis()) },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+            }
+            body.addView(nav, lp(top = 8))
         }
-        body.addView(nav, lp(top = 8))
         section("Khác")
         body.addView(button("Cài đặt LANE") { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) }, lp(top = 6))
         body.addView(button("Dùng trên điện thoại") {

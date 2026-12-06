@@ -126,7 +126,12 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
             CarLayout.K_YT -> web?.loadUrl(CarLayout.ytUrl(prefs))
             // 06/12 nut tren remote: tai lai / quay lai / trang chu YouTube (gia tri "lenh|thoi diem" de bam lap van bao)
             CarLayout.K_YTCMD -> web?.let { w ->
+                fun js(code: String) = w.evaluateJavascript("(function(){var v=document.querySelector('video');if(v){$code}})()", null)
                 when (prefs.raw.getString(CarLayout.K_YTCMD, "")?.substringBefore('|')) {
+                    // 06/12 Kevin: khong tua/bam duoc tren khung phat -> dieu khien video bang nut tren remote
+                    "rew" -> js("v.currentTime=Math.max(0,v.currentTime-10);")
+                    "fwd" -> js("v.currentTime=v.currentTime+10;")
+                    "play" -> js("if(v.paused)v.play();else v.pause();")
                     "reload" -> { w.stopLoading(); w.reload() }
                     "back" -> if (w.canGoBack()) w.goBack()
                     "home" -> w.loadUrl("https://m.youtube.com")
@@ -147,6 +152,18 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
 
     override fun onSurfaceAvailable(c: SurfaceContainer) {
         val s = c.surface ?: return
+        // 06/12 Kevin: gat xi nhan -> xe hien cam goc mu, Android Auto huy roi tra lai Surface -> truoc day release() tao lai
+        // ca man (YouTube tai lai tu dau). Nay giu VirtualDisplay + Presentation + WebView, chi gan Surface moi.
+        val old = vd
+        if (old != null && pres != null) {
+            try {
+                if (c.width != w || c.height != h) old.resize(c.width, c.height, c.dpi)
+                old.surface = s
+                w = c.width; h = c.height
+                layoutViews(); CarBus.active = true
+                return
+            } catch (e: Throwable) { Log.w(TAG, "reattach", e) }
+        }
         release()
         w = c.width; h = c.height
         val dm = car.getSystemService(DisplayManager::class.java)
@@ -249,7 +266,11 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
         val camW = if (a == "cam") wa else if (b == "cam") vw - wa else 0
         mp.bannerPx = if (camW > 0) hb.topH(camW, vh) else 0f
         mp.footPx = if (camW > 0) hb.botH(camW, vh) else 0f
-        if (web != null && a != "yt" && b != "yt") web?.onPause() else web?.onResume()
+        if (web != null && a != "yt" && b != "yt") {
+            // 06/12 Kevin: doi YouTube sang noi dung khac ma man xe khong doi -> dung han video + an
+            web?.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){v.pause()})", null)
+            web?.visibility = View.GONE; web?.onPause()
+        } else web?.onResume()
         // 06/12 bong bong ADAS: chi khi 1 man YouTube + cong tac bat; phu ca vung nhin thay, ve tren WebView
         bubble?.let { bb ->
             if (mode == "1" && a == "yt" && CarLayout.bubble(prefs)) {
@@ -269,7 +290,8 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
 
     override fun onVisibleAreaChanged(visibleArea: android.graphics.Rect) { vis.set(visibleArea); layoutViews() }
     override fun onStableAreaChanged(stableArea: android.graphics.Rect) {}
-    override fun onSurfaceDestroyed(c: SurfaceContainer) { release() }
+    /** Chi go Surface, giu nguyen noi dung (YouTube dang phat) de gan lai khi Android Auto tra Surface. Het phien -> LaneSession.release(). */
+    override fun onSurfaceDestroyed(c: SurfaceContainer) { try { vd?.surface = null } catch (_: Throwable) { release() } }
 
     /** Cham tren man xe (Android Auto gui toa do): nut ◫ ⚙ cua thanh so lieu. */
     override fun onClick(x: Float, y: Float) {
@@ -290,6 +312,8 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
         val t = android.os.SystemClock.uptimeMillis()
         val d = android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, x, y, 0)
         val u = android.view.MotionEvent.obtain(t, t + 60, android.view.MotionEvent.ACTION_UP, x, y, 0)
+        // 06/12: Chromium bo qua cham khong ro nguon -> danh dau man cam ung (khung phat YouTube moi nhan)
+        d.source = android.view.InputDevice.SOURCE_TOUCHSCREEN; u.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
         wv.dispatchTouchEvent(d); wv.dispatchTouchEvent(u); d.recycle(); u.recycle()
     }
 
