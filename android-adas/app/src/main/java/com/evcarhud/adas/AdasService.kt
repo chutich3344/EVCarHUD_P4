@@ -367,6 +367,18 @@ class AdasService : Service() {
         val err: (String) -> Unit = { e -> main.post { if (me == null || cam === me) { loadMsg = e; publishIdle() } } }
         try {
             // 06/12: cong tac thu 'Giai ma nhanh 70mai' (mac dinh tat) -> Mai70Cam; tat = MirrorCam/FFmpeg nhu V179
+            // 06/12 Kevin bat thu -> den + vang app (loi native, khong bat duoc). Dau "dang thu": ghi TRUOC khi mo (commit),
+            // xoa sau 20 s co hinh. Mo app lai ma dau con -> lan truoc vang -> tu tat cong tac, ve FFmpeg.
+            val sp70 = getSharedPreferences("mai70_engine", MODE_PRIVATE)
+            if (prefs.mai70Fast && sp70.getBoolean("trying", false)) {
+                prefs.mai70Fast = false; sp70.edit().putBoolean("trying", false).commit()
+                clog?.line("MAI70 lan truoc vang app -> tu tat Giai ma nhanh, ve FFmpeg")
+                main.post { loadMsg = "Giải mã nhanh 70mai lỗi trên máy này, đã tự tắt"; publishIdle() }
+            }
+            if (prefs.camSrc == "70mai" && prefs.mai70Fast) {
+                sp70.edit().putBoolean("trying", true).commit()
+                main.postDelayed({ if (cam is Mai70Cam && SystemClock.elapsedRealtime() - lastFrameAt < 2000) sp70.edit().putBoolean("trying", false).apply() }, 20_000)
+            }
             me = if (prefs.camSrc == "70mai" && prefs.mai70Fast) Mai70Cam(this, ::onFrame, err, { main.post { rebuildGeom() } }, { clog?.line("cam wifi: $it") }, prefs.camHd)
             else if (prefs.camSrc != "phone") MirrorCam(this, ::onFrame, err, { main.post { rebuildGeom() } }, { clog?.line("cam wifi: $it") }, prefs.camSrc, prefs.camHd)
             else CamSource(this, ::onFrame, err)

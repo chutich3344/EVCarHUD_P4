@@ -544,6 +544,6 @@ class Mai70Cam(
         private var bindOwner: Mai70Cam? = null
         private var active: Mai70Cam? = null
         /** Cho phep thu lai MediaCodec (vd. sau khi cap nhat app/hang sua loi). */
-        fun resetEngine(ctx: Context) { ctx.getSharedPreferences("mai70_engine", Context.MODE_PRIVATE).edit().remove("mc_bad").apply() }
+        fun resetEngine(ctx: Context) { ctx.getSharedPreferences("mai70_engine", Context.MODE_PRIVATE).edit().remove("mc_bad").remove("trying").apply() }
     }
 }
