@@ -54,7 +54,9 @@ class HudBar(ctx: Context) : View(ctx) {
         fill.shader = null; fill.color = panel; cv.drawRect(0f, 0f, w, th, fill)
         val lead = if (sn != null && sn.camLive) sn.leadM?.takeIf { it.isFinite() } else null
         val leadCol = when { sn == null || lead == null -> Color.WHITE; sn.level >= 2 -> red; sn.level == 1 -> yellow; else -> Color.WHITE }
-        val c1 = w * 0.30f; val c2 = w * 0.46f; val c3 = w * 0.62f   // ranh: xe truoc | AI | MAP | km/h
+        // ranh: xe truoc | AI | MAP | km/h. 06/12: khung hep (o Cavio, rong < 1,3 x cao) chia 4 o deu cho can (truoc: AI/MAP chat, km/h rong)
+        val nrw = w < h * 1.3f
+        val c1 = w * (if (nrw) 0.27f else 0.30f); val c2 = w * (if (nrw) 0.50f else 0.46f); val c3 = w * (if (nrw) 0.73f else 0.62f)
         val big = th * 0.50f; val small = th * 0.13f
         text(if (lead == null) "--" else "${lead.roundToInt()}", c1 / 2 - th * 0.10f, th * 0.62f, big, leadCol, Paint.Align.CENTER)
         text("m", c1 / 2 + measure(if (lead == null) "--" else "${lead.roundToInt()}", big) / 2 - th * 0.02f, th * 0.62f, big * 0.42f, leadCol, Paint.Align.LEFT)
