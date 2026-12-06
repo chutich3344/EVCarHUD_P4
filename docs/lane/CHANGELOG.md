@@ -21,3 +21,4 @@ Next: unified workflow, branch/issue coordination, no Android source changes in 
 - 06/12 (Claude): remote thêm công tắc Bong bóng ADAS (1 màn YouTube).
 - 06/12 (Claude, chủ dự án duyệt): thêm Gemini vào phân quyền — map3d/ (bản đồ 3D, Issue #29), nhánh lane/gemini-map-N.
 - 06/12 (Claude): HudBar ô đèn không vượt nút ◫/⚙, chữ DỪNG/CHẬM tự thu nhỏ (ảnh màn xe 20:01 bị cắt 'DỪ').
+- 06/12 (Claude, TLight): cùng cột đèn đang theo đổi màu đúng chu kỳ (R→G, G→Y/R, Y→R/G) + tin cậy ≥0,40 (đêm 0,45) → nhận ngay 1 lần quét (trước 2–3); chờ xác nhận thì giữ màu cũ trừ xanh. tlreplay log 06/12 tối: 55→56 lần hiện, không thêm báo sai (log 1 dòng/s nên không đo được phần lợi dưới 1 s).

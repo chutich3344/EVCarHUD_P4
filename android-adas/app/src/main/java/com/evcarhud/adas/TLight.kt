@@ -848,8 +848,14 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             if (w != col) {
                 if (cand == w && now - candAt < 2500) candN++ else { cand = w; candN = 1 }
                 candAt = now
-                val need = if (w == 'G' || (r.night && w == 'Y')) 3 else 2
-                if (candN < need) { if(col!=null && col!=w) col=null; resetCount(); return }
+                // 06/12 (Kevin: doi mau hien cham ~3 s): CUNG cot den dang theo (mainId) doi mau dung chu ky
+                // (R->G, G->Y, Y->R, G->R) va du tin cay -> nhan ngay 1 lan thay. Den MOI van can 2-3 lan chong bao nham.
+                val sameLamp = mainId != null && id == mainId && col != null
+                val cycle = (col == 'R' && w == 'G') || (col == 'G' && (w == 'Y' || w == 'R')) || (col == 'Y' && (w == 'R' || w == 'G'))
+                val need = if (sameLamp && cycle && candidate.conf >= (if (r.night) 0.45f else 0.40f)) 1
+                    else if (w == 'G' || (r.night && w == 'Y')) 3 else 2
+                // dang cho xac nhan: giu mau cu (khong nhay "--"), tru xanh cu -> khong bao gio giu xanh da het
+                if (candN < need) { if(col=='G' && w!='G') col=null; resetCount(); return }
                 prevCol = col; col = w; changedAt = now; resetCount()
                 cand = null; candN = 0
             } else { cand = null; candN = 0 }
