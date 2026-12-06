@@ -452,6 +452,9 @@ class MirrorCam(
                     // Cam guong tre ~2s thi chap nhan (user: "tre thi khac phuc sau", uu tien on dinh).
                     setOption("max_delay", if(low70) "50000" else "100000")
                     if(low70) setOption("reorder_queue_size", "16")      // 0.1s
+                    // 06/12 (Issue #27): giai ma H.264 mac dinh chia luong theo KHUNG (frame threads) -> giu lai (so luong - 1)
+                    // khung truoc khi tra ra (~8 khung = ~0,27 s o 30 khung/s). 70mai: chi chia luong theo lat (slice) + low_delay.
+                    if (is70) { setVideoOption("thread_type", "slice"); setVideoOption("flags", "low_delay") }
                     imageMode = FrameGrabber.ImageMode.COLOR
                     // Lay thang YUV420P (I420) tu ffmpeg -> KHONG phai doi mau BGR->YUV tung diem tren Kotlin
                     // (vong lap 2M diem/khung = nang, tre + nong). Chi can chep khoi -> nhanh hon nhieu.
