@@ -499,16 +499,16 @@ static const char *alert_name(int code)
 /* 07/12: nhan canh bao kem chi tiet (ket xe: so phut tre tu Waze HLP alrM / alrs.m) */
 static const char *alert_label(const ui_alert_t *a)
 {
-    static char buf[4][32];
+    static char buf[4][48];
     static unsigned k;
     if (a->code == 8 && a->value > 0 && a->dist >= 0) {
         char *b = buf[k++ & 3];
-        snprintf(b, sizeof buf[0], "Tốc độ tối đa %d", a->value);
+        snprintf(b, sizeof buf[0], "Tốc độ tối đa %d", a->value % 1000);
         return b;
     }
     if (a->code == 6 && a->jam_min > 0) {
         char *b = buf[k++ & 3];
-        snprintf(b, sizeof buf[0], "Kẹt xe +%d phút", a->jam_min);
+        snprintf(b, sizeof buf[0], "Kẹt xe +%d phút", a->jam_min % 10000);
         return b;
     }
     return alert_name(a->code);
