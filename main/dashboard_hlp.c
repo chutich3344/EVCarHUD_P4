@@ -286,9 +286,33 @@ void hlp_dash_lane(int kmh)
     ui_set_speed(kmh);
 }
 
+/* 07/12: tin VietMap Live qua app LANE (goi V1, doc widget VML): bien sap toi + toi da 2 canh bao, dua vao dai canh bao
+ * chung nhu Waze. Chi khi khong co Waze / GOFA (dang chay thi bo qua de khong trung). App gui khi doi + 2 s/lan, im 5 s thi xoa. */
+#define VML_STALE_MS 5000
+static uint32_t vml_tick;
+static bool vml_on;
+
+void hlp_dash_vml(const ui_alert_t *al, int n)
+{
+    hlp_dash_lane_touch();
+    bool waze_fresh = have_state && lv_tick_elaps(last_state_tick) < 3000;
+    if (ext_on || waze_fresh) {                                             /* Waze / GOFA lam nguon canh bao */
+        vml_on = false;
+        return;
+    }
+    vml_tick = lv_tick_get();
+    if (n <= 0 && !vml_on) return;
+    vml_on = n > 0;
+    ui_set_alerts(al, n);
+}
+
 static void watch_cb(lv_timer_t *t)
 {
     (void)t;
+    if (vml_on && lv_tick_elaps(vml_tick) > VML_STALE_MS) {                /* 07/12: app LANE im: xoa canh bao VML */
+        vml_on = false;
+        if (!(have_state && lv_tick_elaps(last_state_tick) < 3000) && !ext_on) ui_set_alerts(NULL, 0);
+    }
     if (signal_ok && !ext_on && !lane_live() && lv_tick_elaps(last_rx_tick) > STALE_MS) set_signal(false);
     if (lane_shown && !lane_live()) { lane_shown = false; ui_set_lane(false); }
     update_gps();

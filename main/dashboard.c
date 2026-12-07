@@ -127,6 +127,7 @@ typedef struct {
 /* Dai thong bao: bieu tuong + chu + khoang cach + loa, chop 1 Hz khi nguy hiem / camera / CSGT / vuot toc do */
 typedef struct {
     lv_obj_t *box, *img, *txt, *dist, *spk, *bar, *fill;
+    lv_obj_t *ms, *msl;                     /* 07/12: bien toc do nho (bien sap toi, ma 8 co km/h) thay icon tam giac */
     int h;
     int blink;                              /* 0: khong, 1: mo 35%, 2: do tuoi / do sam (vuot toc do) */
     const lv_font_t *df;
@@ -500,6 +501,11 @@ static const char *alert_label(const ui_alert_t *a)
 {
     static char buf[4][32];
     static unsigned k;
+    if (a->code == 8 && a->value > 0 && a->dist >= 0) {
+        char *b = buf[k++ & 3];
+        snprintf(b, sizeof buf[0], "Tốc độ tối đa %d", a->value);
+        return b;
+    }
     if (a->code == 6 && a->jam_min > 0) {
         char *b = buf[k++ & 3];
         snprintf(b, sizeof buf[0], "Kẹt xe +%d phút", a->jam_min);
@@ -553,7 +559,7 @@ static void set_alert_icon(lv_obj_t *img, const ui_alert_t *a)
 /* "1,2 km" hoac "60 km/h" (giam toc) cho mot canh bao */
 static void alert_value(const ui_alert_t *a, char *num, size_t nc, const char **unit)
 {
-    if (a->code == 8 && a->value > 0) {
+    if (a->code == 8 && a->value > 0 && a->dist < 0) {         /* 07/12: co khoang cach thi hien khoang cach, so km/h tren bien nho */
         snprintf(num, nc, "%d", a->value % 1000);
         *unit = "km/h";
     } else {
@@ -847,6 +853,14 @@ static strip_t mk_strip(lv_obj_t *p, int x, int y, int w, int h)
     s.dist = mk_label(s.box, s.df, 0, row + CAP_H(h >= 60 ? 30 : 26) / 2 - baseline(s.df), "");
     lv_obj_set_style_text_letter_space(s.dist, -1, 0);
     s.spk = mk_label(s.box, &lv_font_montserrat_14, 0, row - lv_font_montserrat_14.line_height / 2, LV_SYMBOL_VOLUME_MAX);
+    s.ms = mk_fill(s.box, 10, row - 17, 34, 34, LV_RADIUS_CIRCLE);
+    lv_obj_set_style_bg_color(s.ms, lv_color_white(), 0);
+    lv_obj_set_style_border_color(s.ms, RED_SIGN, 0);
+    lv_obj_set_style_border_opa(s.ms, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(s.ms, 4, 0);
+    s.msl = mk_label(s.ms, &ui_font_txt16, 0, 0, "");
+    lv_obj_set_style_text_color(s.msl, lv_color_hex(0x111111), 0);
+    show(s.ms, false);
     if (bar) {
         s.bar = mk_fill(s.box, 12, h - 2 - 11, w - 2 - 24, 5, 3);     /* ranh lom */
         s.fill = mk_fill(s.bar, 0, 0, 0, 5, 3);
@@ -900,6 +914,7 @@ static void strip_fill(strip_t *s, const lv_image_dsc_t *icon, const char *txt, 
     lv_obj_set_style_border_color(s->box, bd, 0);
     show(s->img, icon != NULL);
     if (icon) lv_image_set_src(s->img, icon);
+    if (s->ms) show(s->ms, false);
     int tx = icon ? 52 : 14;
     show(s->spk, spk);
     int right = w - 12;
@@ -931,6 +946,19 @@ static void strip_fill(strip_t *s, const lv_image_dsc_t *icon, const char *txt, 
     if (blink == 2) over_paint(s);
 }
 
+/* 07/12: canh bao bien toc do sap toi (ma 8 co km/h): ve bien tron nho co so thay icon tam giac */
+static void strip_sign(strip_t *s, const ui_alert_t *a)
+{
+    if (!s->ms || !a || a->code != 8 || a->value <= 0) return;
+    char b[8];
+    snprintf(b, sizeof b, "%d", a->value % 1000);
+    lv_label_set_text(s->msl, b);
+    lv_obj_set_style_text_font(s->msl, a->value >= 100 ? &ui_font_sm12 : &ui_font_txt16, 0);
+    lv_obj_center(s->msl);
+    show(s->img, false);
+    show(s->ms, true);
+}
+
 static void strip_alert(strip_t *s, const ui_alert_t *a)
 {
     lv_color_t bg, bd, fg;
@@ -943,6 +971,7 @@ static void strip_alert(strip_t *s, const ui_alert_t *a)
     bool urg = urgent_alert(a->code);
     strip_fill(s, sign_for_alert(a->code), alert_label(a), d, bg, bd, fg, urg && snd_on,
                a->dist >= 0 && a->code != 8 ? progress(ev_start, a->dist) : -1, urg && ev_fresh());
+    strip_sign(s, a);
 }
 
 static void strip_over(strip_t *s)                               /* vuot toc do: dai do chop */
@@ -1301,6 +1330,7 @@ static void render_cruise(void)
             lv_color_t bg, bd, fg;
             alert_colors(ev_now->code, &bg, &bd, &fg);
             strip_fill(&c_st, sign_for_alert(ev_now->code), alert_label(ev_now), d, th->card, th->card, fg, false, -1, 0);
+            strip_sign(&c_st, ev_now);
         }
     } else if (!over) {
         c_st.blink = 0;
@@ -1358,6 +1388,7 @@ static void render_highway(void)
         lv_color_t abg, abd, afg;                                  /* canh bao: mau theo loai (xanh ngoc chi cho loi ra) */
         alert_colors(it->code, &abg, &abd, &afg);
         strip_fill(&h_st, sign_for_alert(it->code), alert_label(it), d, abg, abd, afg, false, -1, false);
+        strip_sign(&h_st, it);
     } else {
         char b[64];
         if (limit > 0) snprintf(b, sizeof b, "Tối đa %d km/h · giữ khoảng cách", limit);

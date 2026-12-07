@@ -110,6 +110,22 @@ int main(int argc, char **argv)
     ui_set_cam_hook(cam_open);
     if (force >= 0) ui_set_mode(force);
     run(400);
+    if (getenv("VML")) {                            /* 07/12: chi app LANE (khong Waze/GOFA): V1 VietMap Live -> dai canh bao */
+        ui_set_time(7, 17, 1);
+        for (int i = 0; i < 20; i++) { hlp_dash_lane(52); run(100); }
+        ui_set_phone_limit(60);
+        ui_alert_t v1[2] = {{8, 350, 80, 0}, {2, 1200, -1, 0}};
+        hlp_dash_vml(v1, 2);
+        for (int i = 0; i < 10; i++) { hlp_dash_lane(52); run(100); }
+        snprintf(p, sizeof p, "%s/vml_1_bien_80_camera.bmp", dir); save_bmp(p);
+        ui_alert_t v2[1] = {{3, 450, -1, 0}};
+        hlp_dash_vml(v2, 1);
+        for (int i = 0; i < 10; i++) { hlp_dash_lane(52); run(100); }
+        snprintf(p, sizeof p, "%s/vml_2_camera_den_do.bmp", dir); save_bmp(p);
+        for (int i = 0; i < 60; i++) { hlp_dash_lane(52); run(100); }
+        snprintf(p, sizeof p, "%s/vml_3_het_tin.bmp", dir); save_bmp(p);
+        return 0;
+    }
 
     /* Man cho chua co gio + trang Wi-Fi */
     ui_wifi_set_state(UI_WIFI_IDLE, NULL);
