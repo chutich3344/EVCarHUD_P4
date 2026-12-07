@@ -642,6 +642,8 @@ class MainActivity : Activity() {
             ) },
             SettingsView.Cat("kt", "Kỹ thuật", { "chẩn đoán" }) { listOf(
                 A("Số liệu AI + ghi 1 khung", null, null) { diag() },
+                A("Báo cáo nhận diện 2D", "FPS thực, độ trễ, tuổi kết quả, mất vết, cảnh báo (10 giây gần nhất)", null) { report2d() },
+                A("Đo hiệu năng AI (CPU/GPU/NPU)", "Chỉ khi dừng xe · khoảng 1 phút, máy ấm lên", null) { benchAi() },
                 A("Video Replay AI", "Thử YOLO và đèn từ video đã quay; chỉ dùng khi dừng xe", null) { pickReplay() },
                 A("Gửi log lên Drive", "Chia sẻ file log trực tiếp sang Google Drive khi đã dừng xe", null) { shareDiagnostic() },
                 A("Xuất Diagnostic Log", "Lưu file .txt vào Drive hoặc bộ nhớ khi đã dừng xe", null) { exportDiagnostic() },
@@ -834,6 +836,43 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this).setTitle("Ảnh mô hình thấy · " + (svc?.aiInfo() ?: ""))
             .setView(iv).setPositiveButton("Đóng", null).show()
+    }
+
+    /** CORE 2D: dong PERF2D (op/yolo/vet/canh bao) doc de hieu. */
+    private fun report2d() {
+        val s = svc ?: return
+        val t = s.perfLine().replace(" | ", "\n")
+        AlertDialog.Builder(this).setTitle("Báo cáo nhận diện 2D").setMessage(t).setPositiveButton("Đóng", null).show()
+    }
+
+    /** P2: do toc do tung bo xu ly tren may that (chay nen, hien ket qua). */
+    private fun benchAi() {
+        // khong do khi dang chay: Bench chiem het CPU/NPU ~1 phut, khong duoc tranh may voi canh bao ADAS
+        val sp = svc?.speedKmh() ?: 0f
+        // review Codex 05/12: khi do, AI tam dung -> pose dong bang; chi tin GPS con moi lam nguon huy
+        if (svc?.gpsFresh() != true) {
+            AlertDialog.Builder(this).setTitle("Đo hiệu năng AI").setMessage("Cần có GPS để đo (dùng GPS để tự dừng đo khi xe chạy).")
+                .setPositiveButton("Đóng", null).show(); return
+        }
+        if (sp > 3f) {
+            AlertDialog.Builder(this).setTitle("Đo hiệu năng AI").setMessage("Chỉ đo khi xe đứng yên (đang ${sp.toInt()} km/h).")
+                .setPositiveButton("Đóng", null).show(); return
+        }
+        if (!Bench.running.compareAndSet(false, true)) { toast("Đang đo hiệu năng, chờ lần trước xong"); return }
+        val tv = android.widget.TextView(this).apply { setTextIsSelectable(true); textSize = 13f; setPadding(32, 16, 32, 16); text = "Đang đo…" }
+        val dlg = AlertDialog.Builder(this).setTitle("Đo hiệu năng AI").setView(android.widget.ScrollView(this).apply { addView(tv) })
+            .setPositiveButton("Đóng", null).show()
+        val s = svc
+        s?.benchHold = true   // tam dung openpilot + YOLO xe trong luc do (canh bao tat, xe dang dung)
+        Thread {
+            val r = try {
+                Bench.run(this, { val a = svc; a == null || !a.gpsFresh() || a.speedKmh() > 5f }) { p -> runOnUiThread { tv.text = "Đang đo: $p (ADAS tạm dừng)" } }
+            } catch (e: Bench.Aborted) { "Đã dừng đo: xe bắt đầu chạy hoặc mất GPS, ADAS chạy lại." }
+            catch (e: Throwable) { "Lỗi: ${e.message}" }
+            finally { s?.benchHold = false; Bench.running.set(false) }
+            svc?.logLine("BENCH " + r.replace("\n", " / "))
+            runOnUiThread { if (dlg.isShowing) tv.text = r }
+        }.start()
     }
 
     /** So lieu chan doan day du (khong bi cat nhu tieu de) + nut ghi 1 khung de gui phan tich. */

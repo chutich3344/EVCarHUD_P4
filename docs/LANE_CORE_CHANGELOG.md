@@ -92,3 +92,14 @@ Continuous camera gradient, fixed top brand/distance/AI/nav/current speed. Botto
 - VmlWidget.kt: AppWidgetHost đọc widget VML 3.4.3 (tốc độ, biển, 2 ô cảnh báo: biển sắp tới + khoảng cách hoặc icon). Không SPP.
 - AdasService: VML là nguồn biển dự phòng sau Waze/GOFA theo luật 19/11; S1 gửi biển VML; gói V1 mới qua HudLink.sendVml.
 - Chưa build, chưa test xe; firmware chưa hiện V1. Chi tiết docs/lane/handoffs/issue-31.md.
+## CORE 2D (Claude) trên nền V160 c2aef74 — nhánh claude/lane-core2d-v160
+Chỉ thay đổi phần AI Vision (YOLO xe + Openpilot + hợp nhất). Không đổi Camera Engine (MirrorCam/CamSource), Digital HUD, BLE/HudLink, TLight; 3D vẫn ẩn. Chưa phát hành APK riêng (commit [skip ci]); chờ ChatGPT/CORE tích hợp.
+- `Fusion.kt` (mới): ByteTrack-lite cho xe/xe máy/tải/buýt/người, ID ổn định; chọn xe trước theo Path openpilot (hành lang ±0,95 m, trễ chuyển, xe chỉ YOLO cần 2 lần); chen ngang (≤20 m, bỏ qua khi rẽ/dưới 7 km/h); cắt ngang; trừ cản xe khi tính cự ly; `Fcw` có chế độ legacy (giống V156) và mới (chống báo giả khi tắc đường).
+- `Op.kt`: thêm laneStd/edgeStd (độ tin cậy vạch/lề) vào `Out`.
+- `AdasService.kt`: VehDet toàn khung cho mọi nguồn cam (bỏ điều kiện `camSrc=="phone" || scene3d`); nhịp VehDet 400/250/200 ms theo tốc độ, 1000 ms khi dừng đèn đỏ (nhường Traffic Light), giãn khi nóng; cặp khung openpilot 200±60 ms (cũ ±120); bỏ kết quả AI quá 700 ms, mất cam >1 s xoá xe trước/cảnh báo; log `PERF2D` 10 s (FPS, ms suy luận, tuổi kết quả, mất track, cảnh báo); 70mai yaw −1°.
+- `Overlay.kt`: khung theo vai trò (xe trước/CHEN/cắt ngang), vạch đỏ cắt quanh khung xe, vạch/lề/đường chỉ vẽ tới đoạn đủ tin cậy (ẩn ở giao lộ).
+- `Bench.kt` (mới) + `MainActivity.kt`: Kỹ thuật › "Báo cáo nhận diện 2D", "Đo hiệu năng AI (CPU/GPU/NPU)".
+- `tools/core2d/`: benchmark 5 video Record 02–03/12 (V156 → CORE 2D: nhảy xe trước 65→27, vàng giả <25 km/h 51→10, rung cự ly đứng yên 0,35→0,17 m).
+- Chưa kiểm nghiệm thực địa. Bàn giao chi tiết: `docs/CORE2D_BAN_GIAO.md`.
+- 04/12 (sửa theo 4 video Record 04/12, chỉ `Fusion.kt`): xe cắt ngang/ngược chiều < 1,5 s không làm xe trước, chặn vận tốc tiếp cận ảo (hết PHANH giả giao lộ 06:44:48); xe trước chỉ YOLO tối đa vàng; cùng vết vừa đo bằng openpilot cần ~1,2 s mới chuyển sang cự ly YOLO + hiệu chỉnh tỉ lệ theo vết; dừng: chống rung/nhảy, sửa lỗi giữ mãi cự ly; openpilot chớp mất xe xa giữ 1 s. 9 video: nhảy xe trước 218→88, rung đứng yên 06:55 1,8→0,1 m. Chi tiết `docs/lane/handoffs/issue-22.md`.
+- 04/12: nhắc khoảng cách theo luật tách khỏi FCW — vàng do thiếu khoảng cách tối thiểu (TT38 / 1 giây) chỉ hiện khi kéo dài 3 s, không kêu; đỏ/PHANH không đổi. 9 video: vàng 134→13.

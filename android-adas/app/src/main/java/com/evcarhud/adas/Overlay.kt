@@ -154,36 +154,56 @@ class Overlay(ctx: Context) : View(ctx) {
         else -> Color.argb(a, 60, 200, 90)
     }
 
+    /** clipOutRect quanh xe chi co hieu luc trong lan ve canh nay: tu save/restore, khong phu thuoc noi goi. */
     private fun drawScene(cv: Canvas, sn: Snap, o: Op.Out, c: Op.Cam) {
+        val sc = cv.save()
+        try { drawSceneIn(cv, sn, o, c) } finally { cv.restoreToCount(sc) }
+    }
+
+    private fun drawSceneIn(cv: Canvas, sn: Snap, o: Op.Out, c: Op.Cam) {
         val d = resources.displayMetrics.density
-        // duong di
-        if (o.planOk) {
+        // CORE 2D: khong ve vach / duong di XUYEN qua xe (hop YOLO dang theo vet) -> cat bo vung hop khoi lop ve
+        val fz = sn.fz
+        if (fz != null && fusFresh(fz)) for (t in fz.tracks) {
+            if (t.y2 - t.y1 < 0.02f) continue
+            cv.clipOutRect(ox + t.x1 * imgW * s, oy + t.y1 * imgH * s, ox + t.x2 * imgW * s, oy + t.y2 * imgH * s)
+        }
+        // duong di: CORE 2D dung ban da lam muot + chi toi cu ly tin cay (giao lo thieu du lieu -> an), dung o xe truoc
+        val pX = fz?.planX ?: o.planX; val pY = fz?.planY ?: o.planY; val pZ = fz?.planZ ?: o.planZ
+        val pOk = if (fz != null) fz.planOk && fz.pathMax > 0f else o.planOk
+        val pMax = if (fz != null) minOf(fz.pathMax, sn.leadM ?: 999f) else 120f
+        if (pOk) {
             val col = levelColor(sn.level)
             for (k in 0 until Op.N - 1) {
-                val x0 = o.planX[k]; val x1 = o.planX[k + 1]
-                if (x0 < 1f || x1 > 120f) continue
-                val z0 = o.planZ[k] + sn.camH; val z1 = o.planZ[k + 1] + sn.camH
-                if (!proj(c, x0, o.planY[k] - 0.9f, z0, 0) || !proj(c, x0, o.planY[k] + 0.9f, z0, 2)) continue
+                val x0 = pX[k]; val x1 = pX[k + 1]
+                if (x0 < 1f || x1 > pMax) continue
+                val z0 = pZ[k] + sn.camH; val z1 = pZ[k + 1] + sn.camH
+                if (!proj(c, x0, pY[k] - 0.9f, z0, 0) || !proj(c, x0, pY[k] + 0.9f, z0, 2)) continue
                 val a0 = pt[0]; val b0 = pt[1]; val a1 = pt[2]; val b1 = pt[3]
-                if (!proj(c, x1, o.planY[k + 1] + 0.9f, z1, 0) || !proj(c, x1, o.planY[k + 1] - 0.9f, z1, 2)) continue
+                if (!proj(c, x1, pY[k + 1] + 0.9f, z1, 0) || !proj(c, x1, pY[k + 1] - 0.9f, z1, 2)) continue
                 path.reset(); path.moveTo(a0, b0); path.lineTo(a1, b1); path.lineTo(pt[0], pt[1]); path.lineTo(pt[2], pt[3]); path.close()
                 val alpha = (0.6f * (1 - min(1f, x0 / 90f)) * 255).roundToInt()
                 fill.color = (col and 0x00ffffff) or (alpha shl 24)
                 cv.drawPath(path, fill)
             }
         }
-        // vach lan + mep duong
+        // vach lan + mep duong: CORE 2D chi ve doan co do lech chuan thap (fz.laneMax / edgeMax, 0 = an)
         for (i in 0..3) {
             val p = o.laneProb[i]
             if (p < 0.15f) continue
+            val upto = fz?.laneMax?.get(i) ?: 80f
+            if (upto <= 0f) continue
             val inner = i == 1 || i == 2
             val g = if (inner) (150 + 105 * p).roundToInt() else (160 * p).roundToInt()
             line.color = Color.argb(if (inner) 235 else 170, g, g, g)
             line.strokeWidth = (if (inner) 3f else 2f) * d
-            polyline(cv, c, o.laneY[i], o.laneZ[i])
+            polyline(cv, c, o.laneY[i], o.laneZ[i], upto)
         }
         line.color = Color.argb(220, 230, 40, 40); line.strokeWidth = 2f * d
-        for (i in 0..1) polyline(cv, c, o.edgeY[i], o.edgeZ[i])
+        for (i in 0..1) { val upto = fz?.edgeMax?.get(i) ?: 80f; if (upto > 0f) polyline(cv, c, o.edgeY[i], o.edgeZ[i], upto) }
+        fz?.leadCls?.let { k -> if (k >= 0) { kindTxt = SignDet.kind(if ((k == 5 || k == 7)) k else if (k == 0) 3 else k); kindAt = SystemClock.elapsedRealtime() } }
+        // xe truoc da co hop YOLO (vien mau o drawObjects): khong ve them tam giac
+        if (fz != null && fz.leadId >= 0 && fz.tracks.any { it.id == fz.leadId }) return
         // xe phia truoc: tam giac nho duoi xe
         val lx = sn.leadM
         if (lx != null) {
@@ -205,8 +225,43 @@ class Overlay(ctx: Context) : View(ctx) {
         }
     }
 
+    /** CORE 2D: vet xe chi ve khi lan YOLO va lan quyet dinh con moi TAI LUC VE (Snap co the dung yen khi AI/cam treo). */
+    private fun fusFresh(fz: Fusion.Res): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        return fz.detAgeAt(now) in 0..700 && now - fz.at <= 700
+    }
+
+    /** CORE 2D: vet xe (ByteTrack) theo vai tro: xe truoc (mau muc canh bao), chen ngang (cam), cat ngang (xanh), con lai mo. */
+    private fun drawTracks(cv: Canvas, sn: Snap, fz: Fusion.Res) {
+        val d = resources.displayMetrics.density
+        cv.save()
+        cv.clipRect(max(0f, ox), max(0f, oy), min(width.toFloat(), ox + imgW * s), min(height.toFloat(), oy + imgH * s))
+        txt.textAlign = Paint.Align.LEFT; txt.textSize = 11f * d
+        for (t in fz.tracks) {
+            val role = when { t.id == fz.leadId -> Fusion.ROLE_LEAD; fz.cutIn?.id == t.id -> Fusion.ROLE_CUTIN; else -> t.role }
+            val (col, w) = when (role) {
+                Fusion.ROLE_LEAD -> levelColor(sn.level) to 2.5f
+                Fusion.ROLE_CUTIN -> Color.rgb(255, 140, 0) to 2.5f
+                Fusion.ROLE_CROSS -> Color.argb(200, 60, 200, 230) to 1.6f
+                Fusion.ROLE_ONCOMING -> Color.argb(110, 200, 200, 200) to 1f
+                else -> Color.argb(140, 245, 245, 245) to 1.1f
+            }
+            line.color = col; line.strokeWidth = w * d
+            val l = ox + t.x1 * imgW * s; val tp = oy + t.y1 * imgH * s; val r = ox + t.x2 * imgW * s; val b = oy + t.y2 * imgH * s
+            cv.drawRoundRect(l, tp, r, b, 3f * d, 3f * d, line)
+            val lab = when (role) {
+                Fusion.ROLE_LEAD -> sn.leadM?.let { "${it.roundToInt()} m" }
+                Fusion.ROLE_CUTIN -> "CHEN ${t.X.roundToInt()} m"
+                else -> null
+            }
+            if (lab != null) { txt.color = col; cv.drawText(lab, l, max(oy + 12f * d, tp - 4f * d), txt) }
+        }
+        cv.restore()
+    }
+
     /** Fresh YOLO detections only. Associate a lead box to Openpilot geometry, never invent one. */
     private fun drawObjects(cv: Canvas, sn: Snap) {
+        sn.fz?.let { fz -> if (fusFresh(fz)) { drawTracks(cv, sn, fz); return } }
         val boxes = sn.wide ?: return
         if (android.os.SystemClock.elapsedRealtime() - sn.wideSeq > 450L) return
         var lead: SignDet.Obj? = null
@@ -242,11 +297,11 @@ class Overlay(ctx: Context) : View(ctx) {
         cv.restore()
     }
 
-    private fun polyline(cv: Canvas, c: Op.Cam, ys: FloatArray, zs: FloatArray) {
+    private fun polyline(cv: Canvas, c: Op.Cam, ys: FloatArray, zs: FloatArray, upto: Float = 80f) {
         path.reset()
         var started = false
         for (k in 0 until Op.N) {
-            if (Op.X_IDXS[k] > 80f) break
+            if (Op.X_IDXS[k] > minOf(80f, upto)) break
             // 24/11: diem qua sat xe ma lech ngang nhieu (goc > ~55 do) -> ong mat ca 70mai chieu bat ra ngang man (vach mep do bi be ngang) -> bo
             if (kotlin.math.atan2(kotlin.math.abs(ys[k]), Op.X_IDXS[k]) > 0.95f) continue
             if (!proj(c, Op.X_IDXS[k], ys[k], zs[k], 0)) continue
