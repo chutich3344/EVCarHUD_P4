@@ -88,6 +88,11 @@ class TileMap(ctx: Context) : View(ctx) {
     /** 05/12 bo cuc 6/4 da chot: o ban do vuong goc, khong vien trang (ghep sat o camera). */
     var square = false
         set(v) { field = v; invalidate() }
+    /** 07/12 (Issue #33): ban do 3D MapLibre nam DUOI view nay, cung khung. Khi no dung duoc, TileMap chi ve bang re /
+     *  thanh duoi / chip (nen trong suot), khong tai o anh. Null hoac loi -> ve 2D nhu cu. */
+    var under: com.evcarhud.adas.map3d.Map3DView? = null
+        set(v) { field = v; v?.onState = { postInvalidate() }; invalidate() }
+    private fun use3d() = fix && under?.usable == true
     private var err = ""
     /** Muc o ban do dang tai (nguyen) + muc zoom hien thi (le, chuyen muot). */
     private var zoom = 16
@@ -125,6 +130,7 @@ class TileMap(ctx: Context) : View(ctx) {
         // dang dan duong va xe nam tren tuyen: ve xe ngay tren vach (vi tri bam tuyen), huong theo doan tuyen
         var tl = s.lat; var to = s.lon; var tb = b
         if (Nav.active && Nav.onRoute && Nav.snapBearing >= 0) { tl = Nav.snapLat; to = Nav.snapLon; if (s.vKmh > 5f) tb = Nav.snapBearing }
+        under?.let { if (it.ready) it.pos(tl, to, tb, s.vKmh) }
         if (tl == bLat && to == bLon && tb == bBr && fix) return
         if (!fix) { aLat = tl; aLon = to; aBr = tb } else { aLat = lat; aLon = lon; aBr = bearing }
         bLat = tl; bLon = to; bBr = tb; fixAt = android.os.SystemClock.uptimeMillis()
@@ -183,8 +189,16 @@ class TileMap(ctx: Context) : View(ctx) {
         val rad = if (square) 0f else h * 0.08f
         clip.reset(); clip.addRoundRect(RectF(0f, 0f, w, h), rad, rad, Path.Direction.CW)
         cv.save(); cv.clipPath(clip)
-        cv.drawColor(Color.rgb(21, 26, 34))
-        if (fix) {
+        val m3 = use3d()
+        if (m3) {
+            // ban do 3D ve ben duoi: chi bao cho no cho trong cua bang re / thanh duoi + bo goc + ngay/dem
+            val nav = Nav.active || WazeNav.active
+            val top = when { nav -> if (bannerPx > 0f) bannerPx else h * 0.24f; footPx > 0f -> if (bannerPx > 0f) bannerPx else h * 0.17f; else -> 0f }
+            under?.let { it.pad(top, if (footPx > 0f) footPx else 0f); it.corner(rad); it.theme(if (autoDayNight && isDay()) "light" else "dark") }
+        } else cv.drawColor(Color.rgb(21, 26, 34))
+        if (m3) {
+            // khong ve gi o giua: nen, vach tuyen, xe do ban do 3D lo
+        } else if (fix) {
             step()
             val n = 1 shl zoom
             val fx = (lon + 180) / 360 * n
@@ -229,9 +243,9 @@ class TileMap(ctx: Context) : View(ctx) {
         }
         if (Nav.active) { drawBanner(cv, w, h); carFoot(cv, w, h); cv.restore(); drawFrame(cv, w, h, rad); return }
         if (WazeNav.active) { drawWazeBanner(cv, w, h); carFoot(cv, w, h); cv.restore(); drawFrame(cv, w, h, rad); return }
-        if (footPx > 0f && err.isEmpty()) { idleBanner(cv, w, h); carFoot(cv, w, h); cv.restore(); drawFrame(cv, w, h, rad); return }
+        if (footPx > 0f && (err.isEmpty() || m3)) { idleBanner(cv, w, h); carFoot(cv, w, h); cv.restore(); drawFrame(cv, w, h, rad); return }
         // 05/12 Kevin: bo thanh tieu de "GPS dien thoai"; chi hien khi loi tai ban do, ban quyen chu nho goc duoi
-        if (err.isNotEmpty()) {
+        if (err.isNotEmpty() && !m3) {
             p.style = Paint.Style.FILL; p.color = Color.argb(225, 8, 10, 14)
             val th = if (bannerPx > 0f) bannerPx else h * 0.15f
             cv.drawRect(0f, 0f, w, th, p)
@@ -239,7 +253,7 @@ class TileMap(ctx: Context) : View(ctx) {
             cv.drawText("Lỗi tải bản đồ: $err", minOf(h * 0.05f, w * 0.05f), th * 0.62f, p)
         }
         p.style = Paint.Style.FILL; p.color = Color.argb(150, 255, 255, 255); p.textSize = minOf(h * 0.03f, w * 0.03f); p.textAlign = Paint.Align.RIGHT
-        cv.drawText(if (source == "osm") "© OpenStreetMap" else "© Google", w - h * 0.02f, h - h * 0.02f, p)
+        cv.drawText(if (m3) "© OpenStreetMap · OpenFreeMap" else if (source == "osm") "© OpenStreetMap" else "© Google", w - h * 0.02f, h - h * 0.02f, p)
         cv.restore()
         drawFrame(cv, w, h, rad)
     }

@@ -42,6 +42,8 @@ class MainActivity : Activity() {
     }
     private lateinit var temp: TempPip
     private lateinit var map: TileMap
+    /** 07/12 (Issue #33): ban do 3D MapLibre nam duoi o ban do (Cai dat > Hien thi > Ban do 3D). */
+    private var map3d: com.evcarhud.adas.map3d.Map3DView? = null
     private var svc: AdasService? = null
     private var scene: Scene3D? = null          // man canh 3D (tao khi bat lan dau)
     private lateinit var btn3d: android.widget.TextView
@@ -89,6 +91,7 @@ class MainActivity : Activity() {
         }
         root.addView(temp, FrameLayout.LayoutParams(1, 1))
         root.addView(map, FrameLayout.LayoutParams(1, 1))
+        setMap3d(prefs.map3d)
         btn3d = android.widget.TextView(this).apply {
             text = "3D"; textSize = 15f; setTextColor(android.graphics.Color.WHITE); gravity = android.view.Gravity.CENTER
             typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -320,7 +323,25 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
+    /** Bat/tat ban do 3D: tao WebView ngay DUOI TileMap (cung khung), TileMap chi ve bang re / thanh duoi de len. */
+    private fun setMap3d(on: Boolean) {
+        val cur = map3d
+        if (on && cur == null) {
+            val m = try { com.evcarhud.adas.map3d.Map3DView(this) } catch (e: Throwable) { android.util.Log.w("LANE", "map3d", e); null } ?: return
+            root.addView(m, root.indexOfChild(map), FrameLayout.LayoutParams(1, 1))
+            m.follow(map)
+            map.under = m
+            map3d = m
+        } else if (!on && cur != null) {
+            map.under = null
+            root.removeView(cur)
+            cur.release()
+            map3d = null
+        }
+    }
+
     override fun onDestroy() {
+        map.under = null; map3d?.release(); map3d = null
         try { carConn?.type?.removeObserver(carObs) } catch (_: Throwable) {}
         svc?.onSnap = null
         svc?.onPreview = null
@@ -587,7 +608,8 @@ class MainActivity : Activity() {
                 // 05/12: an "Mau xe 3D" (3D dang an, nut 3D GONE) - giu egoModelDialog() de bat lai
                 T("Ẩn cửa sổ nổi (PiP)", "ẩn nhanh bản đồ + ô nhiệt để xem camera gọn", { prefs.hidePip }, { b -> prefs.hidePip = b; showPips() }, false),
                 T("Bản đồ góc", "kéo để đổi góc", { prefs.showMap }, { b -> prefs.showMap = b; showPips() }, false),
-                S("Nguồn bản đồ", null, listOf("Google tối", "OpenStreetMap"), { if (prefs.mapSrc == "osm") 1 else 0 }, { k -> prefs.mapSrc = if (k == 1) "osm" else "google"; map.source = prefs.mapSrc }, false),
+                T("Bản đồ 3D (MapLibre)", "nhà 3D, góc nhìn sau xe · mất mạng / lỗi tải tự về bản đồ 2D", { prefs.map3d }, { b -> prefs.map3d = b; setMap3d(b) }, true),
+                S("Nguồn bản đồ", "bản đồ 2D (khi tắt bản đồ 3D)", listOf("Google tối", "OpenStreetMap"), { if (prefs.mapSrc == "osm") 1 else 0 }, { k -> prefs.mapSrc = if (k == 1) "osm" else "google"; map.source = prefs.mapSrc }, false),
                 T("Bản đồ Google tự sáng/tối (ngày/đêm)", "ngày hiện bản đồ sáng, đêm đổi sang nền tối theo giờ mặt trời · chỉ với nguồn Google", { prefs.mapAuto }, { b -> prefs.mapAuto = b; map.autoDayNight = b }, true),
                 S("Cỡ số khoảng cách + biển", "biển tốc độ, biển báo, camera", listOf("Nhỏ", "Vừa", "To", "Rất to"), { prefs.signSize }, { k -> prefs.signSize = k; overlay.signScale = SIGN_SCALE[k]; overlay.invalidate() }, true),
                 S("Nguồn dẫn đường (bản đồ + màn xe Android Auto)", "Waze/Google Maps chạy nền: LANE vẽ bảng rẽ của app đó · Google Maps cần quyền đọc thông báo", listOf("Tự động", "LANE", "Waze", "Google Maps"),

@@ -54,6 +54,10 @@ class Prefs(ctx: Context) {
     var mapAuto: Boolean
         get() = p.getBoolean("mapauto", false)
         set(v) = p.edit().putBoolean("mapauto", v).apply()
+    /** 07/12 (Issue #33): o ban do dung ban do 3D MapLibre (repo evcarhud-3d-map). Mac dinh BAT; loi tai thi tu ve 2D. */
+    var map3d: Boolean
+        get() = p.getBoolean("map3d", true)
+        set(v) = p.edit().putBoolean("map3d", v).apply()
     /** Chia doi man hinh: trai = camera + ADAS, phai = ban do. Mac dinh TAT. */
     var splitScreen: Boolean
         get() = p.getBoolean("split", false)
