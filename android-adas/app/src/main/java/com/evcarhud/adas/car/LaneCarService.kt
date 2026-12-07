@@ -105,6 +105,8 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
     private var overlay: Overlay? = null
     private var hud: HudBar? = null
     private var map: TileMap? = null
+    /** 07/12 (Issue #33): ban do 3D MapLibre duoi o ban do man xe, theo Cai dat > Hien thi > Ban do 3D. */
+    private var map3d: com.evcarhud.adas.map3d.Map3DView? = null
     private var web: android.webkit.WebView? = null
     private var root: FrameLayout? = null
     private var hint: TextView? = null
@@ -124,6 +126,7 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
         when (k) {
             CarLayout.K_MODE, CarLayout.K_A, CarLayout.K_B, CarLayout.K_BUBBLE -> { layoutViews(); onModeChanged() }
             CarLayout.K_YT -> web?.loadUrl(CarLayout.ytUrl(prefs))
+            "map3d" -> setMap3d(prefs.map3d)
             // 06/12 nut tren remote: tai lai / quay lai / trang chu YouTube (gia tri "lenh|thoi diem" de bam lap van bao)
             CarLayout.K_YTCMD -> web?.let { w ->
                 fun js(code: String) = w.evaluateJavascript("(function(){var v=document.querySelector('video');if(v){$code}})()", null)
@@ -189,6 +192,7 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
         p.setContentView(rt)
         try { p.show() } catch (e: Throwable) { Log.w(TAG, "presentation", e); release(); return }
         pres = p; root = rt; camPane = cp; overlay = ov; hud = hb; map = mp; hint = ht
+        setMap3d(prefs.map3d)
         prefs.raw.registerOnSharedPreferenceChangeListener(prefL)
         layoutViews()
         CarBus.onSnap = { sn -> onSnap(sn) }
@@ -322,7 +326,26 @@ class CarSurface(private val car: CarContext, private val prefs: Prefs, private 
         if (wv.visibility == View.VISIBLE) wv.scrollBy(distanceX.toInt(), distanceY.toInt())
     }
 
+    /** Ban do 3D ngay DUOI TileMap man xe (cung khung); TileMap chi ve bang re / thanh duoi de len. */
+    private fun setMap3d(on: Boolean) {
+        val rt = root ?: return; val mp = map ?: return
+        val cur = map3d
+        if (on && cur == null) {
+            val m = try { com.evcarhud.adas.map3d.Map3DView(rt.context) } catch (e: Throwable) { Log.w(TAG, "map3d", e); null } ?: return
+            rt.addView(m, rt.indexOfChild(mp), FrameLayout.LayoutParams(1, 1))
+            m.follow(mp)
+            mp.under = m
+            map3d = m
+        } else if (!on && cur != null) {
+            mp.under = null
+            rt.removeView(cur)
+            cur.release()
+            map3d = null
+        }
+    }
+
     fun release() {
+        map?.under = null; map3d?.release(); map3d = null
         CarBus.active = false; CarBus.onSnap = null; CarBus.onPreview = null
         try { prefs.raw.unregisterOnSharedPreferenceChangeListener(prefL) } catch (_: Throwable) {}
         try { web?.destroy() } catch (_: Throwable) {}

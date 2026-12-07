@@ -230,6 +230,13 @@ class AdasService : Service() {
     private var waze: WazeModLink? = null
     private var wazeTry = 0L
     private var navLim: Int? = null     // bien toc do Waze/GOFA tu HUD
+    // VietMap Live doc qua widget (VmlWidget.kt): bien hien tai + 2 canh bao sap toi -> S1 + V1 len HUD
+    private var vml: VmlWidget? = null
+    private var vmlData: VmlWidget.Data? = null
+    private var vmlLim: Int? = null
+    private var vmlLimAt = 0L
+    private var vmlCam = false
+    private var vmlSent = ""; private var vmlSentAt = 0L
     private var navLimAt = 0L
     private var sigSent = -1; private var sigAt = 0L
     @Volatile private var spdAt = 0L   // luc vua thay bien toc do -> doc day hon 2,5 s de du phieu chot so
@@ -307,6 +314,7 @@ class AdasService : Service() {
         }
         signDb = SignDb(this); camDb = CamDb(this); road = RoadInfo { m -> clog?.line(m) }
         waze = WazeModLink(this, { m -> clog?.line(m) }) { b -> onWaze(b) }.also { it.start() }
+        vml = VmlWidget(this, { m -> clog?.line(m) }) { d -> onVml(d) }.also { it.start() }
         signDet = SignDet(this, { ob -> main.post { objs = ob; objsAt = SystemClock.elapsedRealtime() } }) { hits -> main.post { onSigns(hits) } }
         vehDet = VehDet(this) { ob, lm, fAt -> main.post { wide = ob; wideAt = fAt; if (lm != null) { laneMk = lm; laneMkAt = wideAt }
             if (targetHz == 0 && showing) publishScene() } }   // 23/11: AI nghi (xe dung lau) van day xe YOLO len canh 3D
@@ -350,7 +358,7 @@ class AdasService : Service() {
         Nav.listeners -= navL
         try { (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locL) } catch (_: Exception) {}
         ai.post { model?.close(); model = null; aiThread.quitSafely() }
-        waze?.stop(); signDet?.release(); vehDet?.release(); tlight?.release(); road?.release(); signDb?.flush(); camDb?.flush()
+        waze?.stop(); vml?.stop(); signDet?.release(); vehDet?.release(); tlight?.release(); road?.release(); signDb?.flush(); camDb?.flush()
         clog?.line("dung app"); clog?.close()
         super.onDestroy()
     }
@@ -1182,6 +1190,42 @@ class AdasService : Service() {
         setCam(t, d)
     }
 
+    /** Tin VietMap Live tu widget. null = VML im / mat widget. Camera phat nguoi chi lay khi Waze Mod khong noi thang. */
+    private fun onVml(d: VmlWidget.Data?) {
+        vmlData = d
+        val k = d?.limit?.takeIf { it in 5..150 }
+        if (k != vmlLim) { clog?.line("BIEN VML ${k ?: "-"}"); vmlLim = k; vmlLimAt = SystemClock.elapsedRealtime() }
+        if (waze?.ok != true) {
+            val a = d?.alerts?.firstOrNull { it.code == 2 || it.code == 3 }
+            if (a != null) { setCam(if (a.code == 2) 'S' else 'R', a.m); vmlCam = true }
+            else if (vmlCam) { setCam(null, -1); vmlCam = false }
+        }
+        pushVml(SystemClock.elapsedRealtime())
+    }
+
+    /** Goi V1 len HUD: "V1|bien|t1|m1|v1|t2|m2|v2" (t = ma HLP: 8 bien sap toi v = km/h, 2/3 camera, 0 icon chua biet, "-" trong);
+     *  "V1|-" = het. Gui khi doi + 2 s/lan; HUD tu bo sau 5 s (firmware can them xu ly V1, ban cu bo qua goi la). */
+    private fun pushVml(now: Long) {
+        val h = hud ?: return
+        if (!hudOk) { vmlSent = ""; return }
+        val d = vmlData
+        val msg = if (d == null || !prefs.navLimit) "V1|-" else {
+            fun a(i: Int) = d.alerts.getOrNull(i)?.let { "${it.code}|${it.m}|${it.lim}" } ?: "-|0|0"
+            "V1|${d.limit}|${a(0)}|${a(1)}"
+        }
+        if (msg == "V1|-" && (vmlSent == "V1|-" || vmlSent.isEmpty())) return
+        if (msg == vmlSent && now - vmlSentAt < 2000) return
+        vmlSent = msg; vmlSentAt = now
+        h.sendVml(msg.toByteArray())
+    }
+
+    fun vmlStatus() = vml?.status ?: "chưa chạy"
+    fun vmlBound() = vml?.bound == true
+    fun vmlAllocate() = vml?.allocate()
+    fun vmlSave(id: Int) = vml?.save(id) == true
+    fun vmlDiscard(id: Int) { vml?.discard(id) }
+    fun vmlUnbind() { vml?.unbind() }
+
     fun logLine(m: String) { clog?.line(m) }
     fun diagnosticText(): String = clog?.snapshot() ?: ""
     fun wazeStatus() = waze?.status ?: "chưa chạy"
@@ -1250,17 +1294,21 @@ class AdasService : Service() {
             if (camDist < 0 || left > -30) { s.camType = ct; s.camM = if (left >= 0) left else if (camDist < 0) null else 0 }
         }
         // uu tien: bien moi nhat giua bien camera doc va bien Waze/GOFA (HUD chuyen sang); khong co thi toc do mac dinh theo luat
-        val nl = if (prefs.navLimit && (hudOk || waze?.ok == true)) navLim else null
+        val nl0 = if (prefs.navLimit && (hudOk || waze?.ok == true)) navLim else null
         // 05/12 (log 0.1.197, GOFA): HUD/Waze chi gui khi DOI so -> navLimAt la luc doi, khong phai luc nhan cuoi.
         // Het han 30 s lam o MAP tat sau 30 s du GOFA van con bien (15:15-15:28 trong log). Giu theo ket noi nguon
         // (hudOk / Waze ok) va so 0 tu nguon de xoa, khong het han theo thoi gian.
-        if(nl!=null) { s.navDisplayLimit=nl; s.navDisplaySource=navName() }
+        if(nl0!=null) { s.navDisplayLimit=nl0; s.navDisplaySource=navName() }
+        // 07/12 (#31): khong co Waze/GOFA thi lay bien VietMap Live (widget) cung luat
+        val useVml = nl0 == null && prefs.navLimit && vmlLim != null
+        val nl = if (useVml) vmlLim else nl0
+        val nlAt = if (useVml) vmlLimAt else navLimAt
         // luat 19/11: camera doc bien that la uu tien nhat. Doc xong so voi Waze/GOFA: trung so -> giu nguyen (van ghi nguon app);
         // khac so -> lay camera. Sau do Waze/GOFA doi so (sang duong khac) thi theo Waze/GOFA cho toi khi camera gap bien moi.
-        if (nl != null && (limit == null || limit == nl || navLimAt > limitAt)) { s.limit = nl; s.limitSrc = navName() }
+        if (nl != null && (limit == null || limit == nl || nlAt > limitAt)) { s.limit = nl; s.limitSrc = if (useVml) "VML" else navName() }
         if (s.limit == null && prefs.defLimit && gpsAt > 0) road?.cur?.let { d -> if (d.kmh != null) { s.limit = d.kmh; s.limitWhy = d.why } }
         s.limCam = limit
-        if (nl != null) { s.limNav = nl; s.limNavSrc = navName().uppercase() }
+        if (nl != null) { s.limNav = nl; s.limNavSrc = if (useVml) "VML" else navName().uppercase() }
         else if (prefs.defLimit && gpsAt > 0) road?.cur?.kmh?.let { s.limNav = it; s.limNavSrc = "MAP" }
         if (lastSign != null && now - lastSignAt <= 8000) s.sign = lastSign
         if (prefs.tlight && s.camLive) { if(tlTrack.col != null && now-tlTrack.seenAt<minOf(tlTrack.holdMs,if(tlTrack.col=='G') 700L else 2000L)) { s.tl=tlTrack.col; s.tlSec=tlTrack.cur(now) }; if(now-tlResAt<1200) { s.tlGo=tlTrack.go; s.tlLamps=tlTrack.lamps } }
@@ -1332,6 +1380,7 @@ class AdasService : Service() {
             pushNav()
             pushSign(now)
             pushTl(now)
+            pushVml(now)
             pushClock(now)
             if (now - wazeTry > 30_000 && waze?.ok != true) { wazeTry = now; waze?.start() }
             if (now - lastNotif > 10_000) { lastNotif = now; goForeground(notifText()) }
@@ -1343,7 +1392,10 @@ class AdasService : Service() {
     private fun pushSign(now: Long) {
         val h = hud ?: return
         if (!hudOk) { sigSent = -1; return }
-        val v = if (prefs.hudSign) (limit?.takeIf { now - limitAt <= 15 * 60_000L } ?: 0) else 0
+        val cam = limit?.takeIf { now - limitAt <= 15 * 60_000L }
+        // 07/12: HUD khong nhan VML truc tiep -> gui bien VML qua S1 khi camera chua doc / VML doi so sau camera (luat 19/11)
+        val vl = vmlLim?.takeIf { prefs.navLimit && (cam == null || vmlLimAt > limitAt) }
+        val v = if (prefs.hudSign) (vl ?: cam ?: 0) else 0
         if (v == sigSent && (v == 0 || now - sigAt < 5000)) return
         sigSent = v; sigAt = now
         h.sendSign("S1|$v".toByteArray())
