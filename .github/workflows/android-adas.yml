@@ -71,7 +71,8 @@ jobs:
           echo "SHA=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
           # 05/12: ban chay tay them .aab cho CH Play (Thu nghiem noi bo) -> Android Auto chi hien app cai tu CH Play.
           # .aab ky tam khoa lan-test; truoc khi tai len Play ky lai bang khoa tai len rieng (khong nam trong repo).
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+          # 07/12: ca ban unified (push lane/integration) cung kem .aab
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || { [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_NAME" = "lane/integration" ]; }; then
             ./gradlew --no-daemon bundleRelease
             cp app/build/outputs/bundle/release/app-release.aab "../lan-$SHORT.aab"
           fi
@@ -120,7 +121,9 @@ jobs:
           APK=$(find . -maxdepth 1 -name 'lan-unified-*.apk' -print -quit)
           test -n "$APK"
           TAG="app-lan-unified-0.1.${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "EVCarHUD LANE Unified 0.1.${GITHUB_RUN_NUMBER}" --notes "Integration build from $GITHUB_SHA. CI passed; road validation pending." --prerelease
+          AAB=$(find . -maxdepth 1 -name 'lan-unified-*.aab' -print -quit)
+          # 07/12 (quy trinh chung): kem .aab cho CH Play noi bo + ghi chu tu dong tu PR (nhom theo nhan, .github/release.yml)
+          gh release create "$TAG" "$APK" $AAB --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "EVCarHUD LANE Unified 0.1.${GITHUB_RUN_NUMBER}" --notes "Integration build from $GITHUB_SHA. CI passed; road validation pending. Phản hồi test: mở Issue mẫu “Phản hồi test”." --generate-notes --prerelease
 
   # 05/12 (chu du an duyet): ban thu chay tay (workflow_dispatch) tren nhanh tac vu -> pre-release rieng de tai .apk thang tren dien thoai.
   # Moi lan 1 tag moi (khong de/xoa ban cu), KHONG phai ban unified/stable.
