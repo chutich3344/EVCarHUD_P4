@@ -154,8 +154,8 @@ class VmlWidget(private val ctx: Context, private val log: (String) -> Unit, pri
     }
 
     // ---------------- doc cay view cua widget ----------------
-    private class Ids(res: Resources) {
-        fun id(n: String) = res.getIdentifier(n, "id", PKG)
+    private class Ids(private val res: Resources) {
+        fun id(n: String): Int = res.getIdentifier(n, "id", PKG)
         val speed = id("current_speed_textview")
         val limit = id("speed_limit_widget_text_view")
         val dist = id("warning_speed_distance_text_view")
