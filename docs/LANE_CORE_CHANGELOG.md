@@ -34,3 +34,8 @@ Commit `e443919868d4fab03bdb49ccac353cd6810e8dc3`. Checklist khởi động, pro
 
 ## CORE integration after V158
 Selective port from Claude ede5278: shape templates, bloom handling, night OCR disabled, width-weighted lamp selection, T1+T2 paired BLE transmission. Retain CORE spatial lock, conservative countdown, camera/preview/UI. T1 never converts red to green based on arrow. T2 directions observed, not ego-lane permission. Python scripts copied as upstream reference, not validated against CORE. No firmware edits or field verification.
+
+## Issue #31 — VietMap Live widget (07/12/2026, Claude)
+- VmlWidget.kt: AppWidgetHost đọc widget VML 3.4.3 (tốc độ, biển, 2 ô cảnh báo: biển sắp tới + khoảng cách hoặc icon). Không SPP.
+- AdasService: VML là nguồn biển dự phòng sau Waze/GOFA theo luật 19/11; S1 gửi biển VML; gói V1 mới qua HudLink.sendVml.
+- Chưa build, chưa test xe; firmware chưa hiện V1. Chi tiết docs/lane/handoffs/issue-31.md.
