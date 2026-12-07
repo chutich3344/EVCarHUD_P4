@@ -7,3 +7,6 @@ Phạm vi android-adas và docs/lane; không sửa firmware, tramsac, main hoặ
 4. PR vào lane/integration; ghi Issue, base SHA, changed files/functions, tests/log, limitations, rollback. Cập nhật HANDOFF bằng file riêng docs/lane/handoffs/issue-N.md để giảm conflict. Kiểm tra lại HEAD và conflict trước merge.
 5. Không merge khi CI fail/pending; review bên còn lại hoặc chủ dự án, không tự coi build thành công là test thực địa. Chỉ integration phát hành APK thử unified, không xóa release cũ. Stable chỉ nâng khi chủ dự án duyệt thực địa.
 6. Khi kết thúc, comment Issue bằng PR/commit, trạng thái, bước tiếp theo. Trả lời tiếng Việt. Không ghi secret/token hoặc dữ liệu nhạy cảm vào docs/log.
+
+## Quy trình ba AI từ 08/12/2026
+Đọc thêm docs/lane/TEAM_WORKFLOW.md. Gemini phụ trách Map Core ở repo evcarhud-3d-map; mọi tích hợp Android cần claim riêng và review của Claude/ChatGPT. Nhánh tác vụ Gemini dùng lane/gemini-map-N. Không đổi quyền sở hữu Camera/AI/HUD đã ghi trong OWNERSHIP. Khi hết request, ghi handoff và trạng thái BLOCKED hoặc READY_FOR_HANDOFF; agent tiếp quản kiểm tra HEAD, ghi claim chuyển giao, không tự merge. Quy trình firmware và backend chỉ là phối hợp liên repo, không cấp quyền sửa ngoài phạm vi LANE.
