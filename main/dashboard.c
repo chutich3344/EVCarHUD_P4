@@ -13,6 +13,7 @@
 #include "dashboard.h"
 #include "dashboard_signs.h"
 #include "ui_fonts.h"
+#include "lunar.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -44,14 +45,14 @@ typedef struct {
 } theme_t;
 
 #define C(h) LV_COLOR_MAKE(((h) >> 16) & 0xFF, ((h) >> 8) & 0xFF, (h) & 0xFF)
-static const theme_t TH_NIGHT = {                /* Gradient dem: nen #1E2235, the #252A40, nhan cam -> do */
-    .bg = C(0x1E2235), .card = C(0x252A40), .card2 = C(0x252A40), .border = C(0x292D3F), .fg = C(0xFFFFFF),
+static const theme_t TH_NIGHT = {                /* 03/12: dem nen den tuyen #000000, the #1C1D24 (truoc: #1E2235 / #252A40), nhan cam -> do */
+    .bg = C(0x000000), .card = C(0x1C1D24), .card2 = C(0x1C1D24), .border = C(0x2A2B33), .fg = C(0xFFFFFF),
     .mut = C(0xFFFFFF), .ok = C(0x34F5B0), .warn = C(0xFFC23A), .over = C(0xFF4560), .over_bg = C(0x3A0D10),
     .over_fg = C(0xFFB4B4), .blue = C(0x1F5FBF), .blue_fg = C(0xD6E4FF), .blue_dim = C(0x1A3866),
     .al_bg = C(0x1A1606), .al_border = C(0x3A3108), .al_fg = C(0xFFD400), .hw = C(0x0B7A3E), .hw_fg = C(0xCFEBDB), .band = C(0xFFD400),
     .nav_bg = C(0x10284F), .nav_bd = C(0x2A5BA8), .hw_bg = C(0x25615A), .hw_bd = C(0x28816C),
     .flip_top = C(0x1E293B), .flip_bot = C(0x0C111D), .flip_line = C(0x020408), .accent = C(0xFF6A4D), .dim = C(0x717483),
-    .bg_top = C(0x1E2235), .track = C(0x161A2A), .shadow = C(0x000000), .hi = C(0x32374C), .sub = C(0xA3A8BD),
+    .bg_top = C(0x000000), .track = C(0x111116), .shadow = C(0x000000), .hi = C(0x30313B), .sub = C(0xA3A8BD),
     .sh_opa = 128, .sign_opa = 89,
     .g_ok = {0x34F5B0, 0x22B8FF}, .g_near = {0xFFE066, 0xFFA23A}, .g_over = {0xFFA23A, 0xFF3D5A},
     .acc = {0xFFA23A, 0xFF4560}, .clk = {0xFFA23A, 0xFF4560},
@@ -69,16 +70,16 @@ static const theme_t TH_DAY = {                  /* Gradient ngay: nen #ECEDF1, 
     .acc = {0xFF3D3D, 0xFFA23A}, .clk = {0xFF3D3D, 0xFFA23A},
 };
 /* Cai dat: luon nen toi Gradient (#1E2235), nhan cam (S_GREEN* giu ten cu) */
-#define S_BG      lv_color_hex(0x1E2235)
-#define S_CARD    lv_color_hex(0x252A40)
-#define S_BORDER  lv_color_hex(0x32374C)
+#define S_BG      lv_color_hex(0x000000)
+#define S_CARD    lv_color_hex(0x1C1D24)
+#define S_BORDER  lv_color_hex(0x30313B)
 #define S_ON_BG   lv_color_hex(0x4C3841)
 #define S_GREEN   lv_color_hex(0xFF6A4D)
 #define S_GREEN2  lv_color_hex(0xFFB067)
 #define S_GREEN3  lv_color_hex(0xFF8A70)
 #define S_FG      lv_color_hex(0xFFFFFF)
 #define S_MUT     lv_color_hex(0xA3A8BD)
-#define S_TRACK   lv_color_hex(0x161A2A)
+#define S_TRACK   lv_color_hex(0x111116)
 #define RED_SIGN  lv_color_hex(0xE11D48)
 
 static const char *const MODE_NAME[3] = {"Tự động", "Ban ngày", "Ban đêm"};
@@ -93,7 +94,9 @@ static lv_obj_t *t_bolt;
 static lv_obj_t *mic_btn;                         /* nut micro Mi Mi (ai.c dang ky) */
 static int mic_x_top = -1, mic_x_sb = -1;         /* cho nut tren thanh tren man chay / man cho */
 static void place_mic(void);
-static lv_obj_t *top, *top_line, *t_clock, *t_street, *t_badge, *t_gps_dot, *t_src, *t_src_l;
+static lv_obj_t *top, *top_line, *t_clock, *t_street, *t_badge, *t_gps_dot, *t_src, *t_src_l, *t_lane, *t_lane_l;
+static bool lane_ui;                              /* 03/12: app LANE dang gui goi */
+static void lane_chip_style(lv_obj_t *chip, lv_obj_t *lab);
 /* Phan tren cac man chay: toc do (so to, khung rong co dinh can phai) + "km/h" | bien gioi han, chia doi man hinh */
 typedef struct {
     lv_obj_t *cv;
@@ -142,9 +145,7 @@ static lv_obj_t *n_cell[3], *n_cell_img[3], *n_cell_d[3];
 static lv_obj_t *n_eta, *n_eta_v[3], *n_eta_l[3];
 static strip_t n_st;
 /* man cho */
-static lv_obj_t *sb_chip, *sb_chip_l, *sb_date, *sb_bar, *sb_txt, *sb_pill, *sb_pill_dot, *sb_pill_l;
-static gtext_t sg[3];                         /* dong ho man cho: gio, hai cham, phut (mau chuyen) */
-static int sg_off[3], sg_w[3], sg_tw;
+static lv_obj_t *sb_chip, *sb_chip_l;
 static lv_timer_t *colon_tmr, *strip_tmr;
 static bool blink_dim;
 static lv_obj_t *n_ac, *n_ac_img, *n_ac_d;        /* 16/11 toi: xADAS + dan duong: canh bao gop vao o cuoi hang day */
@@ -938,6 +939,8 @@ static void build_top(void)
     t_street = mk_label_w(top, &ui_font_txt14, 0, (TOP_H - ui_font_txt14.line_height) / 2, 260, LV_TEXT_ALIGN_CENTER);
     t_src = mk_fill(top, 0, (TOP_H - 18) / 2, 40, 18, 5);          /* o nguon du lieu: "waze" / "GOFA" */
     t_src_l = mk_label(t_src, &ui_font_cap12, 6, (18 - ui_font_cap12.line_height) / 2, "waze");
+    t_lane = mk_fill(top, 0, (TOP_H - 18) / 2, 40, 18, 5);         /* 03/12: o "LANE" khi app LANE dang gui */
+    t_lane_l = mk_label(t_lane, &ui_font_cap12, 6, (18 - ui_font_cap12.line_height) / 2, "LANE");
     t_gps_dot = mk_fill(top, 0, (TOP_H - 8) / 2, 8, 8, LV_RADIUS_CIRCLE);
     t_cam = mk_fill(top, 0, (TOP_H - 18) / 2, 40, 18, 5);          /* chip camera vat can, canh gio */
     lv_obj_set_style_border_width(t_cam, 1, 0);
@@ -1045,7 +1048,9 @@ static void render_top(void)
     bool g = src == UI_SRC_GOFA;
     const char *sn = g ? "GOFA" : "waze";
     int gw = text_w(sn, &ui_font_cap12) + 12;
-    int right_x = UI_W - PAD - gw - 6 - 8;                        /* mep trai cham GPS */
+    int lw = lane_ui ? text_w("LANE", &ui_font_cap12) + 12 : 0;
+    int chips = gw + (lane_ui ? 5 + lw : 0);                      /* o nguon + o LANE (ben phai cung) */
+    int right_x = UI_W - PAD - chips - 6 - 8;                     /* mep trai cham GPS */
     if (mic_btn) {                                                /* 16/11: nut micro Mi Mi nam tren thanh tren, khong de len the bien */
         right_x -= 8 + 24;
         mic_x_top = right_x;
@@ -1100,8 +1105,14 @@ static void render_top(void)
     lv_label_set_text(t_src_l, sn);
     src_chip_style(t_src, t_src_l, g);
     lv_obj_set_width(t_src, gw);
-    lv_obj_set_x(t_src, UI_W - PAD - gw);
-    lv_obj_set_x(t_gps_dot, UI_W - PAD - gw - 6 - 8);
+    lv_obj_set_x(t_src, UI_W - PAD - chips);
+    show(t_lane, lane_ui);
+    if (lane_ui) {
+        lv_obj_set_width(t_lane, lw);
+        lv_obj_set_x(t_lane, UI_W - PAD - lw);
+        lane_chip_style(t_lane, t_lane_l);
+    }
+    lv_obj_set_x(t_gps_dot, UI_W - PAD - chips - 6 - 8);
     if (phone) hgrad(t_gps_dot, lv_color_hex(th->acc[0]), lv_color_hex(th->acc[1]));
     else {
         lv_obj_set_style_bg_color(t_gps_dot, th->dim, 0);
@@ -2242,7 +2253,7 @@ void ui_set_wake_sens_hook(void (*cb)(int level)) { wake_cb = cb; }
  * "Ket noi Wi-Fi hoac dien thoai de lay gio" (cham de mo trang Wi-Fi). Co gio: dai cho ket noi + o "Gio: Wi-Fi / dien thoai". */
 #define SB_BAR_H 54
 #define C_YEL    0xFACC15
-static lv_obj_t *sb_wx_dot, *sb_wx, *sb_wifi_hit, *sb_wifi, *sb_bt, *sb_bar_wifi, *sb_bar_bt;
+static lv_obj_t *sb_wifi_hit, *sb_wifi, *sb_bt;
 static int tsrc, wifi_st = UI_WIFI_OFF, wx_kind;
 static char wx_txt[64], wifi_ssid[33];
 
@@ -2303,156 +2314,332 @@ static lv_obj_t *mk_lock(lv_obj_t *p, int x, int y, lv_color_t c)
     return b;
 }
 
-static lv_color_t wx_color(int k)
-{
-    switch (k) {
-    case UI_WX_SUN: return lv_color_hex(C_YEL);
-    case UI_WX_RAIN: return lv_color_hex(0x38BDF8);
-    case UI_WX_STORM: return lv_color_hex(0xA78BFA);
-    default: return lv_color_hex(0xCBD5E1);
-    }
-}
+
+/* 03/12: man cho kieu B "to lich ben phai" (anh chon tu 3 phuong an). Thay man cho dong ho cu.
+ * Trai: dong ho to (2 cham cam), "Thu Tu, 02/12/2026", thoi tiet (bieu tuong, nhiet do, troi · noi · cao/thap),
+ * 2 vien Mua % (3 gio toi) / Am %. Phai: to lich dau do (THANG 12), ngay to do, thu, am lich + nam can chi; duoi to lich:
+ * le lon gan nhat trong 31 ngay (duong + am lich), khong co thi dem ngay toi Tet. Goc tren phai: Wi-Fi, Bluetooth, o nguon,
+ * o LANE. Khong doan gio: chua co gio thi "--:--" va dong vang "Cham de ket noi Wi-Fi lay gio" (cham mo trang Wi-Fi). */
+#define SB_CX   326                           /* to lich: x, y, rong, cao */
+#define SB_CY   38
+#define SB_CW   140
+#define SB_CH   224
+#define SB_HDR  36
+static lv_obj_t *sb_cal, *sb_hdr, *sb_mon, *sb_day, *sb_wd, *sb_div, *sb_al, *sb_ld, *sb_ly, *sb_hol, *sb_hol2;
+static lv_obj_t *sb_hh, *sb_mm, *sb_dot[2], *sb_date;
+static lv_obj_t *sb_ico, *sb_ico_sun, *sb_ico_moon, *sb_ico_cloud[3], *sb_ico_drop[3], *sb_temp, *sb_cond;
+static lv_obj_t *sb_pill[2], *sb_pill_dot[2], *sb_pill_l[2];
+static lv_obj_t *sb_lane, *sb_lane_l;
+static int year = -1;
+static int wxd_temp = UI_WX_NA, wxd_hum = UI_WX_NA, wxd_rain = UI_WX_NA, wxd_max = UI_WX_NA, wxd_min = UI_WX_NA;
+static char wxd_cond[32], wxd_city[48];
 
 static void sb_wifi_cb(lv_event_t *e) { (void)e; ui_open_wifi(); }
+
+/* o "LANE" (app LANE dang gui goi): tim, chu trang */
+static void lane_chip_style(lv_obj_t *chip, lv_obj_t *lab)
+{
+    lv_obj_set_style_bg_color(chip, lv_color_hex(0x7C5CFF), 0);
+    lv_obj_set_style_text_color(lab, lv_color_white(), 0);
+}
+
+static lv_obj_t *mk_circle(lv_obj_t *p, int x, int y, int d) { return mk_fill(p, x, y, d, d, LV_RADIUS_CIRCLE); }
 
 static void build_standby(void)
 {
     lv_obj_t *p = page[SCR_STANDBY] = mk_box(scr, 0, 0, UI_W, UI_H);
     lv_obj_set_style_bg_opa(p, LV_OPA_COVER, 0);
-    sb_wx_dot = mk_fill(p, PAD, (TOP_H - 10) / 2, 10, 10, LV_RADIUS_CIRCLE);
-    sb_wx = mk_label_w(p, &ui_font_txt14, PAD, (TOP_H - ui_font_txt14.line_height) / 2, 300, LV_TEXT_ALIGN_LEFT);
+
+    /* hang trang thai (goc tren phai) */
     sb_chip = mk_fill(p, 0, (TOP_H - 18) / 2, 40, 18, 5);
     sb_chip_l = mk_label(sb_chip, &ui_font_cap12, 6, (18 - ui_font_cap12.line_height) / 2, "waze");
+    sb_lane = mk_fill(p, 0, (TOP_H - 18) / 2, 40, 18, 5);
+    sb_lane_l = mk_label(sb_lane, &ui_font_cap12, 6, (18 - ui_font_cap12.line_height) / 2, "LANE");
     sb_bt = mk_label(p, &lv_font_montserrat_14, 0, (TOP_H - lv_font_montserrat_14.line_height) / 2, LV_SYMBOL_BLUETOOTH);
     sb_wifi_hit = mk_box(p, 0, 0, 40, TOP_H);                       /* vung cham rong hon bieu tuong 18 px */
     lv_obj_add_flag(sb_wifi_hit, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(sb_wifi_hit, sb_wifi_cb, LV_EVENT_CLICKED, NULL);
     sb_wifi = mk_wifi_icon(sb_wifi_hit, 11, (TOP_H - 18) / 2, 18);
 
-    const lv_font_t *df = &ui_font_clock120;
-    int by = UI_H - 14 - SB_BAR_H;
-    int grp = CAP_H(120) + 18 + ui_font_txt20.line_height, top = TOP_H + (by - TOP_H - grp) / 2;
-    int w2 = text_w("00", df) + 4, wc = text_w(":", df) + 4, dx = (UI_W - 2 * w2 - wc) / 2;
-    int dy = top + CAP_H(120) - baseline(df);
-    sg_w[0] = w2; sg_w[1] = wc; sg_w[2] = w2;
-    sg_off[0] = 0; sg_off[1] = w2; sg_off[2] = w2 + wc;
-    sg_tw = 2 * w2 + wc;
-    for (int i = 0; i < 3; i++) gtext_init(&sg[i], p, dx + sg_off[i], dy, sg_w[i], df->line_height);
-    sb_date = mk_label_w(p, &ui_font_txt20, 0, top + CAP_H(120) + 18, UI_W, LV_TEXT_ALIGN_CENTER);
+    /* dong ho: gio | 2 cham cam | phut */
+    const lv_font_t *cf = &ui_font_d96;
+    int cy = 42 + CAP_H(96) - baseline(cf);
+    sb_hh = mk_label(p, cf, PAD, cy, "--");
+    sb_mm = mk_label(p, cf, 0, cy, "--");
+    for (int i = 0; i < 2; i++) sb_dot[i] = mk_circle(p, 0, 42 + (i ? CAP_H(96) - 24 : 14), 10);
+    sb_date = mk_label_w(p, &ui_font_txt16, PAD + 2, 140, SB_CX - PAD - 12, LV_TEXT_ALIGN_LEFT);
+    lv_obj_add_flag(sb_date, LV_OBJ_FLAG_CLICKABLE);                /* chua co gio: cham de mo trang Wi-Fi */
+    lv_obj_set_ext_click_area(sb_date, 8);
+    lv_obj_add_event_cb(sb_date, sb_wifi_cb, LV_EVENT_CLICKED, NULL);
 
-    int bw = UI_W - 2 * PAD;
-    sb_bar = mk_card(p, PAD, by, bw, SB_BAR_H, 12);
-    card_style(sb_bar, true);
-    lv_obj_add_flag(sb_bar, LV_OBJ_FLAG_CLICKABLE);                  /* cham dai: mo trang Wi-Fi */
-    lv_obj_add_event_cb(sb_bar, sb_wifi_cb, LV_EVENT_CLICKED, NULL);
-    sb_bar_wifi = mk_wifi_icon(sb_bar, 14, (SB_BAR_H - 2 - 20) / 2, 20);
-    sb_bar_bt = mk_label(sb_bar, &lv_font_montserrat_14, 18, (SB_BAR_H - 2 - lv_font_montserrat_14.line_height) / 2,
-                         LV_SYMBOL_BLUETOOTH);
-    sb_pill = mk_card(sb_bar, 0, (SB_BAR_H - 2 - 28) / 2, 120, 28, 14);
-    lv_obj_add_flag(sb_pill, LV_OBJ_FLAG_EVENT_BUBBLE);
-    sb_pill_dot = mk_fill(sb_pill, 10, (26 - 7) / 2, 7, 7, LV_RADIUS_CIRCLE);
-    sb_pill_l = mk_label(sb_pill, &ui_font_sm12, 23, (26 - ui_font_sm12.line_height) / 2, "");
-    sb_txt = mk_label_w(sb_bar, &ui_font_txt16, 46, (SB_BAR_H - 2 - ui_font_txt16.line_height) / 2, 200, LV_TEXT_ALIGN_LEFT);
+    /* thoi tiet */
+    sb_ico = mk_box(p, PAD, 172, 50, 46);
+    sb_ico_sun = mk_circle(sb_ico, 20, 2, 24);
+    sb_ico_moon = mk_circle(sb_ico, 13, 4, 10);                       /* mat trang: hinh tron mau nen che bot mat troi */
+    sb_ico_cloud[0] = mk_circle(sb_ico, 4, 20, 20);
+    sb_ico_cloud[1] = mk_circle(sb_ico, 14, 12, 26);
+    sb_ico_cloud[2] = mk_fill(sb_ico, 4, 26, 40, 14, 7);
+    for (int i = 0; i < 3; i++) sb_ico_drop[i] = mk_fill(sb_ico, 10 + i * 11, 41, 3, 6, 2);
+    sb_temp = mk_label(p, &ui_font_txt26, PAD + 62, 168, "");
+    sb_cond = mk_label_w(p, &ui_font_txt16, PAD + 62, 200, SB_CX - PAD - 62 - 10, LV_TEXT_ALIGN_LEFT);
+
+    /* 2 vien: Mua %, Am % */
+    for (int i = 0; i < 2; i++) {
+        sb_pill[i] = mk_fill(p, PAD, 258, 100, 30, 12);
+        sb_pill_dot[i] = mk_circle(sb_pill[i], 10, (30 - 9) / 2, 9);
+        sb_pill_l[i] = mk_label(sb_pill[i], &ui_font_txt16, 25, (30 - ui_font_txt16.line_height) / 2, "");
+    }
+
+    /* to lich */
+    sb_cal = mk_card(p, SB_CX, SB_CY, SB_CW, SB_CH, 16);
+    card_style(sb_cal, true);
+    lv_obj_set_style_clip_corner(sb_cal, true, 0);
+    sb_hdr = mk_fill(sb_cal, 0, 0, SB_CW, SB_HDR, 0);
+    sb_mon = mk_label_w(sb_hdr, &ui_font_txt16, 0, (SB_HDR - ui_font_txt16.line_height) / 2, SB_CW, LV_TEXT_ALIGN_CENTER);
+    lv_obj_set_style_text_letter_space(sb_mon, 1, 0);
+    const lv_font_t *df = &ui_font_r76;
+    sb_day = mk_label_w(sb_cal, df, 0, SB_HDR + 12 + CAP_H(76) - baseline(df), SB_CW - 2, LV_TEXT_ALIGN_CENTER);
+    sb_wd = mk_label_w(sb_cal, &ui_font_txt20, 2, 108, SB_CW - 6, LV_TEXT_ALIGN_CENTER);
+    sb_div = mk_fill(sb_cal, 18, 140, SB_CW - 38, 1, 0);
+    sb_al = mk_label_w(sb_cal, &ui_font_sm12, 0, 148, SB_CW - 2, LV_TEXT_ALIGN_CENTER);
+    lv_label_set_text(sb_al, "Âm lịch");
+    sb_ld = mk_label_w(sb_cal, &ui_font_txt26, 0, 162, SB_CW - 2, LV_TEXT_ALIGN_CENTER);
+    sb_ly = mk_label_w(sb_cal, &ui_font_sm12, 0, 196, SB_CW - 2, LV_TEXT_ALIGN_CENTER);
+
+    /* le lon gan nhat: ten + so ngay */
+    sb_hol = mk_label_w(p, &ui_font_txt14, SB_CX - 10, SB_CY + SB_CH + 6, SB_CW + 20, LV_TEXT_ALIGN_CENTER);
+    sb_hol2 = mk_label_w(p, &ui_font_txt14, SB_CX - 10, SB_CY + SB_CH + 24, SB_CW + 20, LV_TEXT_ALIGN_CENTER);
 }
 
 static void colon_cb(lv_timer_t *t)
 {
     (void)t;
-    lv_obj_t *c = sg[1].cv;
-    if (screen != SCR_STANDBY || phone || clk_h < 0) lv_obj_set_style_image_opa(c, LV_OPA_COVER, 0);
-    else lv_obj_set_style_image_opa(c, lv_obj_get_style_image_opa(c, 0) ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
+    bool on = screen != SCR_STANDBY || phone || clk_h < 0 ? true : (lv_tick_get() / 500) % 2 == 0;
+    for (int i = 0; i < 2; i++) lv_obj_set_style_bg_opa(sb_dot[i], on ? LV_OPA_COVER : LV_OPA_30, 0);
+}
+
+static void sb_icon(void)
+{
+    int k = wx_kind;
+    bool cloud = k == UI_WX_CLOUD || k == UI_WX_RAIN || k == UI_WX_STORM || k == UI_WX_FOG || strstr(wxd_cond, "mây");
+    bool sun = k == UI_WX_SUN || (k == UI_WX_CLOUD && strstr(wxd_cond, "Ít mây"));
+    bool moon = !sun && k == UI_WX_CLOUD && (!strcmp(wxd_cond, "Trời quang") || strstr(wxd_cond, "Ít mây")) && night;
+    if (moon) { sun = true; cloud = strstr(wxd_cond, "mây") != NULL; }
+    show(sb_ico, k != UI_WX_NONE);
+    show(sb_ico_sun, sun);
+    show(sb_ico_moon, moon);
+    lv_obj_set_style_bg_color(sb_ico_sun, lv_color_hex(moon ? 0xFDE68A : C_YEL), 0);
+    lv_obj_set_style_bg_color(sb_ico_moon, th->bg, 0);
+    int dx = sun ? 0 : 3, dy = sun ? 0 : -6;                       /* chi co may: dua may vao giua */
+    uint32_t cc = k == UI_WX_STORM ? (night ? 0x7C6FA6 : 0x9B93C0) : k == UI_WX_RAIN ? (night ? 0x7D8BA3 : 0x9AA7B8)
+                                                                                       : (night ? 0xA9B4C7 : 0xC3CCD8);
+    static const int cx[3] = {4, 14, 4}, cyy[3] = {20, 12, 26};
+    for (int i = 0; i < 3; i++) {
+        show(sb_ico_cloud[i], cloud);
+        lv_obj_set_pos(sb_ico_cloud[i], cx[i] + dx, cyy[i] + dy);
+        lv_obj_set_style_bg_color(sb_ico_cloud[i], lv_color_hex(cc), 0);
+        show(sb_ico_drop[i], k == UI_WX_RAIN || k == UI_WX_STORM);
+        lv_obj_set_style_bg_color(sb_ico_drop[i], lv_color_hex(k == UI_WX_STORM ? 0xFACC15 : 0x38BDF8), 0);
+    }
 }
 
 static void render_standby(void)
 {
     if (!page[SCR_STANDBY]) return;
-    char b[64];
+    char b[112];
+    bool none = clk_h < 0, has_date = day > 0 && month > 0;
+    bool wok = wifi_st == UI_WIFI_CONNECTED, wcon = wifi_st == UI_WIFI_CONNECTING;
+
+    /* ---- hang trang thai: [mic] Wi-Fi  Bluetooth  [waze|GOFA]  [LANE] ---- */
+    bool g = src == UI_SRC_GOFA;
+    const char *sn = g ? "GOFA" : "waze";
+    int x = UI_W - PAD;
+    show(sb_lane, lane_ui);
+    if (lane_ui) {
+        int lw = text_w("LANE", &ui_font_cap12) + 12;
+        x -= lw;
+        lv_obj_set_width(sb_lane, lw);
+        lv_obj_set_x(sb_lane, x);
+        lane_chip_style(sb_lane, sb_lane_l);
+        x -= 5;
+    }
+    lv_label_set_text(sb_chip_l, sn);
+    src_chip_style(sb_chip, sb_chip_l, g);
+    int cw = text_w(sn, &ui_font_cap12) + 12;
+    x -= cw;
+    lv_obj_set_width(sb_chip, cw);
+    lv_obj_set_x(sb_chip, x);
+    int btx = x - 10 - text_w(LV_SYMBOL_BLUETOOTH, &lv_font_montserrat_14);
+    lv_obj_set_x(sb_bt, btx);
+    lv_obj_set_style_text_color(sb_bt, phone ? lv_color_hex(0x33CCFF) : th->sub, 0);
+    lv_obj_set_x(sb_wifi_hit, btx - 8 - 29);
+    wifi_icon_color(sb_wifi, wok ? lv_color_hex(0x22C55E) : wcon ? lv_color_hex(C_YEL) : th->sub, !wok && !wcon);
+    if (mic_btn) {                                                /* man cho: nut micro ben trai Wi-Fi */
+        mic_x_sb = btx - 8 - 29 + 11 - 12 - 24;
+        place_mic();
+    }
+
+    /* ---- dong ho ---- */
     char hh[4] = "--", mm[4] = "--";
-    if (clk_h >= 0) {
+    if (!none) {
         snprintf(hh, sizeof hh, "%02d", clk_h % 24);
         snprintf(mm, sizeof mm, "%02d", clk_m % 60);
     }
-    {
-        const lv_font_t *df = &ui_font_clock120;
-        const char *pc[3] = {hh, ":", mm};
-        const lv_text_align_t al[3] = {LV_TEXT_ALIGN_RIGHT, LV_TEXT_ALIGN_CENTER, LV_TEXT_ALIGN_LEFT};
-        int ct = baseline(df) - CAP_H(120);
-        for (int i = 0; i < 3; i++)
-            gtext_set(&sg[i], pc[i], df, 0, al[i], sg_w[i], th->clk[0], th->clk[1], -sg_off[i], sg_tw, ct, CAP_H(120));
+    lv_label_set_text(sb_hh, hh);
+    lv_label_set_text(sb_mm, mm);
+    const lv_font_t *cf = &ui_font_d96;
+    int hw = text_w(hh, cf), gap = 26;
+    lv_obj_set_x(sb_mm, PAD + hw + gap);
+    uint32_t cfg = night ? 0xFFFFFF : 0x111114;
+    lv_obj_set_style_text_color(sb_hh, lv_color_hex(cfg), 0);
+    lv_obj_set_style_text_color(sb_mm, lv_color_hex(cfg), 0);
+    for (int i = 0; i < 2; i++) {
+        lv_obj_set_x(sb_dot[i], PAD + hw + (gap - 10) / 2);
+        lv_obj_set_style_bg_color(sb_dot[i], lv_color_hex(night ? 0xFFA23A : 0xE07B10), 0);
     }
-    if (clk_h < 0) snprintf(b, sizeof b, "Chưa có giờ");
-    else if (day > 0 && month > 0 && wday >= 0) snprintf(b, sizeof b, "%s, %02d/%02d", WDAY_NAME[wday % 7], day, month);
-    else snprintf(b, sizeof b, "Chưa có ngày");
-    lv_label_set_text(sb_date, b);
-    lv_obj_set_style_text_color(sb_date, th->fg, 0);
-
-    /* thanh tren: thoi tiet | Wi-Fi, Bluetooth, o nguon */
-    show(sb_wx_dot, wx_kind != UI_WX_NONE);
-    lv_obj_set_style_bg_color(sb_wx_dot, wx_color(wx_kind), 0);
-    lv_obj_set_x(sb_wx, wx_kind != UI_WX_NONE ? PAD + 16 : PAD);
-    lv_label_set_text(sb_wx, wx_kind != UI_WX_NONE ? wx_txt : "Chưa có thời tiết");
-    lv_obj_set_style_text_color(sb_wx, th->fg, 0);
-    bool g = src == UI_SRC_GOFA;
-    const char *sn = g ? "GOFA" : "waze";
-    lv_label_set_text(sb_chip_l, sn);
-    src_chip_style(sb_chip, sb_chip_l, g);
-    int cw = text_w(sn, &ui_font_cap12) + 12, cx = UI_W - PAD - cw;
-    lv_obj_set_width(sb_chip, cw);
-    lv_obj_set_x(sb_chip, cx);
-    int btx = cx - 10 - text_w(LV_SYMBOL_BLUETOOTH, &lv_font_montserrat_14);
-    lv_obj_set_x(sb_bt, btx);
-    lv_obj_set_style_text_color(sb_bt, phone ? lv_color_hex(0x33CCFF) : th->fg, 0);
-    lv_obj_set_x(sb_wifi_hit, btx - 8 - 29);
-    bool wok = wifi_st == UI_WIFI_CONNECTED, wcon = wifi_st == UI_WIFI_CONNECTING;
-    wifi_icon_color(sb_wifi, wok ? lv_color_hex(0x22C55E) : wcon ? lv_color_hex(C_YEL) : th->fg, !wok && !wcon);
-    int wl = btx - 8 - 29 + 11;                                   /* mep trai bieu tuong Wi-Fi */
-    if (mic_btn) {                                                /* man cho: nut micro ben trai Wi-Fi, khong de len Wi-Fi / Bluetooth */
-        mic_x_sb = wl - 12 - 24;
-        place_mic();
-        wl = mic_x_sb;
-    }
-    lv_obj_set_width(sb_wx, wl - 8 - 8 - lv_obj_get_x(sb_wx));
-
-    /* dai duoi */
-    int bw = lv_obj_get_width(sb_bar) - 2;
-    bool none = clk_h < 0;
-    show(sb_bar_wifi, none);
-    show(sb_bar_bt, !none);
-    show(sb_pill_dot, !none);
-    const char *pl, *tx;
     if (none) {
-        lv_obj_set_style_bg_color(sb_bar, lv_color_hex(night ? 0x2A1E06 : 0xFEF9C3), 0);
-        lv_obj_set_style_border_color(sb_bar, lv_color_hex(night ? 0x7A5A12 : 0xCA8A04), 0);
-        wifi_icon_color(sb_bar_wifi, lv_color_hex(night ? C_YEL : 0xA16207), false);
-        pl = "Wi-Fi ›";
-        tx = wcon ? "Đang tự kết nối Wi-Fi đã lưu…" : wok ? "Đã kết nối Wi-Fi · đang lấy giờ…"
-                  : "Kết nối Wi-Fi hoặc điện thoại để lấy giờ";
-        lv_obj_set_style_bg_color(sb_pill, lv_color_hex(C_YEL), 0);
-        lv_obj_set_style_border_color(sb_pill, lv_color_hex(C_YEL), 0);
-        lv_obj_set_style_text_color(sb_pill_l, lv_color_hex(0x1A1606), 0);
-        lv_obj_set_style_text_font(sb_pill_l, &ui_font_cap12, 0);
-        lv_obj_set_x(sb_pill_l, 12);
+        snprintf(b, sizeof b, "%s", wcon ? "Đang tự kết nối Wi-Fi đã lưu…" : wok ? "Đã có Wi-Fi · đang lấy giờ…"
+                                                                           : "Chạm để kết nối Wi-Fi lấy giờ ›");
+        lv_obj_set_style_text_color(sb_date, lv_color_hex(night ? C_YEL : 0xA16207), 0);
     } else {
-        lv_obj_set_style_bg_color(sb_bar, th->card, 0);
-        lv_obj_set_style_border_color(sb_bar, th->hi, 0);
-        lv_obj_set_style_text_color(sb_bar_bt, g ? lv_color_hex(0x0B8F4D) : lv_color_hex(0x33CCFF), 0);
-        pl = tsrc == UI_TSRC_NTP ? "Giờ: Wi-Fi" : tsrc == UI_TSRC_RTC ? "Giờ: RTC" : "Giờ: điện thoại";
-        tx = phone ? "Đã kết nối · chờ dữ liệu dẫn đường"
-                   : g ? "Chờ kết nối GOFA qua điện thoại…" : "Chờ kết nối Waze qua điện thoại…";
-        lv_obj_set_style_bg_color(sb_pill, lv_color_hex(night ? 0x4C3841 : 0xF6DFDE), 0);
-        lv_obj_set_style_border_color(sb_pill, th->hi, 0);
-        hgrad(sb_pill_dot, lv_color_hex(th->acc[0]), lv_color_hex(th->acc[1]));
-        lv_obj_set_style_text_color(sb_pill_l, th->fg, 0);
-        lv_obj_set_style_text_font(sb_pill_l, &ui_font_sm12, 0);
-        lv_obj_set_x(sb_pill_l, 23);
+        if (has_date && year > 1900 && wday >= 0) snprintf(b, sizeof b, "%s, %02d/%02d/%d", WDAY_NAME[wday % 7], day, month, year);
+        else if (has_date && wday >= 0) snprintf(b, sizeof b, "%s, %02d/%02d", WDAY_NAME[wday % 7], day, month);
+        else snprintf(b, sizeof b, "Chưa có ngày");
+        lv_obj_set_style_text_color(sb_date, th->sub, 0);
     }
-    lv_label_set_text(sb_pill_l, pl);
-    int pw = lv_obj_get_x(sb_pill_l) + text_w(pl, lv_obj_get_style_text_font(sb_pill_l, 0)) + 12;
-    lv_obj_set_width(sb_pill, pw);
-    lv_obj_set_x(sb_pill, bw - 14 - pw);
-    lv_label_set_text(sb_txt, tx);
-    lv_obj_set_width(sb_txt, bw - 14 - pw - 10 - 46);
-    lv_obj_set_style_text_color(sb_txt, th->fg, 0);
+    lv_label_set_text(sb_date, b);
+
+    /* ---- thoi tiet ---- */
+    sb_icon();
+    bool wx = wx_kind != UI_WX_NONE;
+    int tx = wx ? PAD + 62 : PAD + 2;
+    lv_obj_set_x(sb_temp, tx);
+    lv_obj_set_x(sb_cond, tx);
+    lv_obj_set_width(sb_cond, SB_CX - tx - 10);
+    if (wx && wxd_temp != UI_WX_NA) {
+        snprintf(b, sizeof b, "%d°C", wxd_temp);
+        lv_label_set_text(sb_temp, b);
+        int n = snprintf(b, sizeof b, "%s", wxd_cond);
+        if (wxd_city[0]) n += snprintf(b + n, sizeof b - n, " · %s", wxd_city);
+        if (wxd_max != UI_WX_NA && wxd_min != UI_WX_NA) snprintf(b + n, sizeof b - n, " · %d°/%d°", wxd_max, wxd_min);
+        lv_label_set_text(sb_cond, b);
+    } else if (wx) {                                              /* ban cu chi co 1 dong chu */
+        lv_label_set_text(sb_temp, "");
+        lv_label_set_text(sb_cond, wx_txt);
+    } else {
+        lv_label_set_text(sb_temp, "--°C");
+        lv_label_set_text(sb_cond, wok ? "Đang lấy thời tiết…" : "Chưa có thời tiết · cần Wi-Fi");
+    }
+    lv_obj_set_style_text_color(sb_temp, th->fg, 0);
+    lv_obj_set_style_text_color(sb_cond, th->sub, 0);
+
+    /* ---- vien Mua / Am ---- */
+    int px = PAD;
+    for (int i = 0; i < 2; i++) {
+        int v = i ? wxd_hum : wxd_rain;
+        if (v != UI_WX_NA) snprintf(b, sizeof b, "%s %d%%", i ? "Ẩm" : "Mưa", v);
+        else snprintf(b, sizeof b, "%s --", i ? "Ẩm" : "Mưa");
+        lv_label_set_text(sb_pill_l[i], b);
+        uint32_t c = i ? (night ? 0x5EEAD4 : 0x0F766E) : (night ? 0x7DD3FC : 0x0369A1);
+        uint32_t bg = i ? (night ? 0x10302D : 0xE3F5F2) : (night ? 0x0F2A3D : 0xE6F3FB);
+        lv_obj_set_style_bg_color(sb_pill[i], lv_color_hex(bg), 0);
+        lv_obj_set_style_text_color(sb_pill_l[i], lv_color_hex(c), 0);
+        lv_obj_set_style_bg_color(sb_pill_dot[i], lv_color_hex(i ? c : 0x38BDF8), 0);
+        lv_obj_set_style_bg_opa(sb_pill_dot[i], LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(sb_pill_dot[i], i ? 2 : 0, 0);
+        int w = 25 + text_w(b, &ui_font_txt16) + 12;
+        lv_obj_set_width(sb_pill[i], w);
+        lv_obj_set_x(sb_pill[i], px);
+        px += w + 8;
+    }
+
+    /* ---- to lich ---- */
+    uint32_t red = night ? 0xE0434F : 0xDC2626;
+    lv_obj_set_style_bg_color(sb_hdr, lv_color_hex(red), 0);
+    lv_obj_set_style_text_color(sb_mon, lv_color_white(), 0);
+    if (has_date) snprintf(b, sizeof b, "THÁNG %d", month);
+    lv_label_set_text(sb_mon, has_date ? b : "--");
+    snprintf(b, sizeof b, "%02d", day);
+    lv_label_set_text(sb_day, has_date ? b : "--");
+    lv_obj_set_style_text_color(sb_day, lv_color_hex(red), 0);
+    lv_label_set_text(sb_wd, wday >= 0 && !none ? WDAY_NAME[wday % 7] : "");
+    lv_obj_set_style_text_color(sb_wd, th->fg, 0);
+    lunar_t lu = {0};
+    bool lunar_ok = has_date && year > 1900;
+    if (lunar_ok) lunar_from_solar(day, month, year, &lu);
+    show(sb_al, lunar_ok);
+    show(sb_div, lunar_ok);
+    lv_obj_set_style_bg_color(sb_div, lv_color_hex(night ? 0x3A3B46 : 0xD6D8DE), 0);
+    if (lunar_ok) {
+        snprintf(b, sizeof b, "%d/%d", lu.day, lu.month);
+        lv_label_set_text(sb_ld, b);
+        char yn[24];
+        lunar_year_name(lu.year, yn, sizeof yn);
+        snprintf(b, sizeof b, "%s%s", lu.leap ? "Nhuận · " : "", yn);
+        lv_label_set_text(sb_ly, b);
+    } else {
+        lv_label_set_text(sb_ld, "");
+        lv_label_set_text(sb_ly, "");
+    }
+    lv_obj_set_style_text_color(sb_al, th->sub, 0);
+    lv_obj_set_style_text_color(sb_ld, th->fg, 0);
+    lv_obj_set_style_text_color(sb_ly, lv_color_hex(night ? 0xFBBF24 : 0xB45309), 0);
+
+    /* ---- le lon gan nhat (31 ngay), khong co thi dem ngay toi Tet ---- */
+    const char *l1 = "", *hn = NULL;
+    char l2[40] = "";
+    if (lunar_ok) {
+        static int c_key = -1, c_n;
+        static const char *c_name;
+        int key = year * 400 + month * 32 + day;                 /* tinh 1 lan / ngay */
+        if (key != c_key) { c_key = key; c_n = lunar_next_holiday(day, month, year, 31, &c_name); }
+        hn = c_name;
+        if (lu.month == 1 && !lu.leap && lu.day <= 3) {
+            snprintf(l2, sizeof l2, "Mùng %d Tết", lu.day);
+            l1 = "Chúc mừng năm mới!";
+        } else if (c_n == 0) {
+            l1 = "Hôm nay";
+            snprintf(l2, sizeof l2, "%s", hn);
+        } else if (c_n > 0) {
+            l1 = hn;
+            if (c_n == 1) snprintf(l2, sizeof l2, "Ngày mai");
+            else snprintf(l2, sizeof l2, "Còn %d ngày", c_n);
+        } else {
+            l1 = "Tết Nguyên đán";
+            snprintf(l2, sizeof l2, "Còn %d ngày", lunar_days_to_tet(day, month, year));
+        }
+    }
+    lv_label_set_text(sb_hol, l1);
+    lv_label_set_text(sb_hol2, l2);
+    lv_obj_set_style_text_color(sb_hol, th->sub, 0);
+    lv_obj_set_style_text_color(sb_hol2, lv_color_hex(night ? 0xFFA23A : 0xC2410C), 0);
+}
+
+void ui_set_year(int y)
+{
+    if (y == year) return;
+    year = y;
+    render_standby();
+}
+
+void ui_set_weather_detail(int temp_c, int humidity, int rain_pct, int tmax, int tmin, const char *cond, const char *city)
+{
+    wxd_temp = temp_c;
+    wxd_hum = humidity;
+    wxd_rain = rain_pct;
+    wxd_max = tmax;
+    wxd_min = tmin;
+    snprintf(wxd_cond, sizeof wxd_cond, "%s", cond ? cond : "");
+    snprintf(wxd_city, sizeof wxd_city, "%s", city ? city : "");
+    render_standby();
+}
+
+void ui_set_lane(bool live)
+{
+    if (live == lane_ui) return;
+    lane_ui = live;
+    render_standby();
+    if (screen != SCR_STANDBY && top) render_top();
 }
 
 void ui_set_time_source(int s)
@@ -2491,7 +2678,7 @@ static void sp_buf_free_cb(lv_event_t *e) { lv_draw_buf_destroy((lv_draw_buf_t *
 static lv_obj_t *mk_splash_base(lv_obj_t *s)
 {
     lv_obj_remove_flag(s, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(s, lv_color_hex(sp_night() ? 0x1E2235 : 0xECEDF1), 0);
+    lv_obj_set_style_bg_color(s, lv_color_hex(sp_night() ? 0x000000 : 0xECEDF1), 0);
     lv_obj_set_style_bg_opa(s, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_grad_dir(s, LV_GRAD_DIR_NONE, 0);
     lv_obj_t *img = lv_image_create(s);
@@ -2573,7 +2760,7 @@ lv_obj_t *ui_splash_create(const char *version, int source)
     lv_obj_add_event_cb(s, sp_deleted_cb, LV_EVENT_DELETE, NULL);
     sp_boot = mk_box(s, 0, SP_ROW_Y + 8, UI_W, 40);
     lv_obj_t *bar = mk_fill(sp_boot, (UI_W - 200) / 2, 0, 200, 6, 3);
-    lv_obj_set_style_bg_color(bar, lv_color_hex(sp_night() ? 0x161A2A : 0x23253A), 0);
+    lv_obj_set_style_bg_color(bar, lv_color_hex(sp_night() ? 0x111116 : 0x23253A), 0);
     sp_fill = mk_fill(bar, 0, 0, 6, 6, 3);
     const uint32_t *c = sp_acc();
     hgrad(sp_fill, lv_color_hex(c[0]), lv_color_hex(c[1]));

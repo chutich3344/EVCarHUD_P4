@@ -14,10 +14,10 @@ bool phone_adas_parse(const char *s, size_t n, phone_adas_t *p)
     if (strncmp(b, "A1|", 3) != 0) return false;
     memset(p, 0, sizeof *p);
     p->ldw = '-';
-    int v[10] = {0};
+    int v[12] = {0};
     int k = 0;
     char *f = b + 3;
-    for (int i = 0; f && i < 11; i++) {
+    for (int i = 0; f && i < 13; i++) {
         char *q = strchr(f, '|');
         if (q) *q = 0;
         if (i == 0) p->ldw = (f[0] == 'L' || f[0] == 'R') ? f[0] : '-';
@@ -26,6 +26,7 @@ bool phone_adas_parse(const char *s, size_t n, phone_adas_t *p)
     }
     p->off_cm = v[0]; p->pl = v[1]; p->pr = v[2]; p->lead_m = v[3]; p->dv_kmh = v[4];
     p->ttc10 = v[5]; p->level = v[6]; p->kmh = v[7]; p->state = v[8];
+    p->min_m = v[9] > 0 ? v[9] : 0; p->why = v[10] >= 0 && v[10] <= 2 ? v[10] : 0;
     if (p->level < 0) p->level = 0;
     if (p->level > 3) p->level = 3;
     return true;
@@ -38,12 +39,13 @@ void phone_adas_to_xadas(const phone_adas_t *p, int legal_m, xadas_frame_t *f)
     f->speed = p->kmh >= 0 && p->kmh < 255 ? (uint8_t)p->kmh : XA_NONE8;
     if (p->lead_m > 0 && f->state == XA_ST_MEASURE) {
         f->dist = (uint16_t)(p->lead_m > 9999 ? 9999 : p->lead_m);
-        f->level = p->level >= 2 ? XA_LV_CLOSE : p->level == 1 ? XA_LV_NEAR : XA_LV_SAFE;
+        f->level = p->level >= 2 ? XA_LV_CLOSE : (p->level == 1 || p->why == 1) ? XA_LV_NEAR : XA_LV_SAFE;
     } else {
         f->dist = XA_NONE16;
         f->level = XA_LV_NONE;
     }
     /* duoi 55 km/h luat khong ghi so: app dung 1 giay (toi thieu 8 m) */
+    if (p->min_m > 0) legal_m = p->min_m;                        /* 04/12: app gui toi thieu theo luat -> dung luon (het lech 55-59 km/h) */
     int mn = legal_m > 0 ? legal_m : (p->kmh * 10 / 36 > 8 ? p->kmh * 10 / 36 : 8);
     f->min = f->level >= XA_LV_NEAR ? (uint16_t)mn : XA_NONE16;
 }
@@ -89,6 +91,9 @@ static unsigned s_cnt;
 
 void phone_adas_on_write(const char *s, size_t n)
 {
+    board_ui_lock();
+    hlp_dash_lane_touch();                                         /* 03/12: goi nao cua app LANE cung lam o "LANE" sang */
+    board_ui_unlock();
     phone_nav_t nv;
     if (phone_nav_parse(s, n, &nv)) {
         static int d_turn = -1;
@@ -128,6 +133,26 @@ void phone_adas_on_write(const char *s, size_t n)
         board_ui_unlock();
         return;
     }
+    if (n >= 4 && n < 24 && strncmp(s, "T2|", 3) == 0) {          /* 03/12 V2: "T2|mau|giay|huong" vd T2|R|15|UL, T2|-|-|R; "T2|-" = het */
+        char b[24], *f[3] = {0};
+        memcpy(b, s, n);
+        b[n] = 0;
+        static char s_l2[24];
+        if (strcmp(s_l2, b)) { snprintf(s_l2, sizeof s_l2, "%s", b); ESP_LOGI(TAG, "den tu app %s", b); }
+        int k = 0;
+        for (char *p = b + 3; k < 3 && p; ) {
+            f[k++] = p;
+            p = strchr(p, '|');
+            if (p) *p++ = 0;
+        }
+        char col = f[0] ? f[0][0] : 0;
+        int sec = f[1] && f[1][0] >= '0' && f[1][0] <= '9' ? atoi(f[1]) : -1;
+        const char *arr = f[2] && f[2][0] != '-' ? f[2] : NULL;
+        board_ui_lock();
+        obstacle_ui_tlight2(col, sec, arr);
+        board_ui_unlock();
+        return;
+    }
     if (n >= 3 && n < 16 && strncmp(s, "S1|", 3) == 0) {          /* "S1|km/h": bien toc do app doc tu camera, 0 = het */
         char b[16];
         memcpy(b, s, n);
@@ -147,7 +172,7 @@ void phone_adas_on_write(const char *s, size_t n)
     phone_adas_to_xadas(&p, adas_feed_legal_m(p.kmh), &f);
     board_ui_lock();
     hlp_dash_lane(p.kmh);                                        /* khong co Waze / GOFA: LANE lam nguon chinh */
-    obstacle_ui_phone(&f, p.ldw, p.pl > 50 && p.pr > 50, p.level >= 3);
+    obstacle_ui_phone(&f, p.ldw, p.pl > 50 && p.pr > 50, p.level >= 3, p.why == 1 && p.level < 2);
     board_ui_unlock();
 }
 #endif
