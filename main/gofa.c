@@ -133,7 +133,7 @@ static void on_sign(const pb_t *m, char *sum, size_t sn)
     /* position_1 (1) = bien gioi han; position_2 (2) + distance_2 (3); position_3 (4) + distance_3 (5) */
     int lim = limit_for_sign(m->v[1]);
     ui_set_speed_limit(lim);
-    ui_alert_t al[2];
+    ui_alert_t al[2] = {{0}};
     int n = 0;
     for (int k = 0; k < 2; k++) {
         uint32_t id = m->v[2 + 2 * k];

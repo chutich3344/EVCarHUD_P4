@@ -15,6 +15,9 @@ idf_component_register(
              esp_wifi esp_netif esp_event esp_http_client json mbedtls lwip usb esp_driver_jpeg esp_partition
              app_update esp_http_server)
 
+# 07/12: phien ban that cho ban tin `dev` HLP (Waze Mod hien "Firmware hien tai")
+target_compile_definitions(${COMPONENT_LIB} PRIVATE EVHUD_FW_VER="${PROJECT_VER}")
+
 # esp-sr (tu danh thuc Mi Mi) bat esp-dl chi bien dich phep tinh WakeNet can; khai bao them TOAN BO phep tinh cho mo hinh
 # nhan dien vat can evdet, neu khong dl::Model khong tao duoc (main/evdet.compile_req.yml).
 idf_build_get_property(build_components BUILD_COMPONENTS)

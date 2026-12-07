@@ -114,6 +114,7 @@ typedef struct {
     int n;
     int ay[HLV], ah[HLV];
     lv_obj_t *unit, *ring, *rlbl;
+    lv_obj_t *mn, *mnl;                       /* 07/12: bien toc do toi thieu (tron xanh, so trang) o goc duoi phai bien */
     gtext_t gt;
     int nr;                                   /* mep phai so toc do dang ve (diem anh man hinh) */
     /* Bo cuc 2 cot (chot 16/11): cot phai la the bien (+ o xADAS ben duoi khi dung xADAS). split: the chia doi,
@@ -126,6 +127,7 @@ typedef struct {
 /* Dai thong bao: bieu tuong + chu + khoang cach + loa, chop 1 Hz khi nguy hiem / camera / CSGT / vuot toc do */
 typedef struct {
     lv_obj_t *box, *img, *txt, *dist, *spk, *bar, *fill;
+    lv_obj_t *ms, *msl;                     /* 07/12: bien toc do nho (bien sap toi, ma 8 co km/h) thay icon tam giac */
     int h;
     int blink;                              /* 0: khong, 1: mo 35%, 2: do tuoi / do sam (vuot toc do) */
     const lv_font_t *df;
@@ -160,6 +162,7 @@ static lv_timer_t *blink_tmr, *toast_tmr;
 
 /* ---------------- trang thai ---------------- */
 static int speed = -2, limit = -1, level = -1;
+static int min_kmh;                                  /* 07/12: toc do toi thieu (Waze HLP `min`), 0 = khong co */
 static bool nav_is_ts;                                       /* man dan duong dang dan toi tram sac */
 static bool nav_is_pn;                                       /* man dan duong theo tuyen tu app Lan (goi D1) */
 static bool nav_on, has_route, wz_on, wz_hold;   /* wz_hold: giu dan duong khi dien thoai tam ngung gui */                        /* wz_on: Waze dang co lenh re */
@@ -457,8 +460,12 @@ static const char *alert_name(int code)
     case 14: return "Công trường";
     case 15: return "Ổ gà";
     case 16: case 50: case 51: case 52: case 53: case 54: case 55: return "Thời tiết xấu";
-    case 19: return "Trạm dừng nghỉ";
-    case 20: case 21: case 35: case 36: return "Lối ra / trạm dừng";
+    case 13: return "Xe dừng trên đường";
+    case 17: return "Làn bị chặn";
+    case 19: return "Lối ra cao tốc";               /* 07/12: theo HudAlertCodec Waze Mod (truoc ghi nham tram dung) */
+    case 20: case 21: return "Trạm dừng nghỉ";
+    case 35: return "Làn ô tô";
+    case 36: return "Làn xe máy";
     case 22: case 25: return "Hết mọi lệnh cấm";
     case 23: return "Khu đông dân cư";
     case 24: return "Hết khu đông dân cư";
@@ -475,13 +482,37 @@ static const char *alert_name(int code)
     case 41: return "Camera AI";
     case 40: case 42: case 43: case 44: case 45: case 46: return "Camera giao thông";
     case 56: return "Gờ giảm tốc";
-    case 57: return "Người đi bộ";
+    case 57: return "Khu trường học";
+    case 58: return "Nhập làn";
+    case 76: return "Hết làn bên trái";
+    case 77: return "Hết làn bên phải";
+    case 78: return "Hết lề đường";
+    case 79: return "Cầu hẹp";
+    case 80: return "Vạch đi bộ nâng";
+    case 81: return "Người đi bộ băng qua";
     case 59: return "Đường cong nguy hiểm";
     case 61: case 75: return "Đèn giao thông";
     default: return "Nguy hiểm phía trước";
     }
 }
 
+/* 07/12: nhan canh bao kem chi tiet (ket xe: so phut tre tu Waze HLP alrM / alrs.m) */
+static const char *alert_label(const ui_alert_t *a)
+{
+    static char buf[4][48];
+    static unsigned k;
+    if (a->code == 8 && a->value > 0 && a->dist >= 0) {
+        char *b = buf[k++ & 3];
+        snprintf(b, sizeof buf[0], "Tốc độ tối đa %d", a->value % 1000);
+        return b;
+    }
+    if (a->code == 6 && a->jam_min > 0) {
+        char *b = buf[k++ & 3];
+        snprintf(b, sizeof buf[0], "Kẹt xe +%d phút", a->jam_min % 10000);
+        return b;
+    }
+    return alert_name(a->code);
+}
 
 /* Ten huong re theo ma HLP `trn` */
 
@@ -528,7 +559,7 @@ static void set_alert_icon(lv_obj_t *img, const ui_alert_t *a)
 /* "1,2 km" hoac "60 km/h" (giam toc) cho mot canh bao */
 static void alert_value(const ui_alert_t *a, char *num, size_t nc, const char **unit)
 {
-    if (a->code == 8 && a->value > 0) {
+    if (a->code == 8 && a->value > 0 && a->dist < 0) {         /* 07/12: co khoang cach thi hien khoang cach, so km/h tren bien nho */
         snprintf(num, nc, "%d", a->value % 1000);
         *unit = "km/h";
     } else {
@@ -657,6 +688,14 @@ static head_t mk_head(lv_obj_t *p, int n)
     lv_obj_set_style_shadow_color(h.ring, RED_SIGN, 0);
     lv_obj_set_style_shadow_offset_y(h.ring, 4, 0);
     lv_obj_set_style_shadow_width(h.ring, 18, 0);
+    h.mn = mk_fill(p, 0, 0, 48, 48, LV_RADIUS_CIRCLE);
+    lv_obj_set_style_bg_color(h.mn, lv_color_hex(0x1F5FBF), 0);
+    lv_obj_set_style_border_color(h.mn, lv_color_white(), 0);
+    lv_obj_set_style_border_opa(h.mn, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(h.mn, 2, 0);
+    h.mnl = mk_label(h.mn, &ui_font_r36, 0, 0, "");
+    lv_obj_set_style_text_color(h.mnl, lv_color_white(), 0);
+    show(h.mn, false);
     return h;
 }
 
@@ -741,6 +780,20 @@ static void render_head(head_t *h, const int *w)
     lv_obj_set_style_transform_pivot_y(h->rlbl, lv_pct(50), 0);
     lv_obj_set_style_transform_scale(h->rlbl, g.rs * 256 / 202, 0);
     lv_obj_center(h->rlbl);
+
+    /* 07/12: toc do toi thieu (Waze HLP `min`, cao toc): bien tron xanh nho de len goc duoi phai bien gioi han */
+    show(h->mn, min_kmh > 0 && limit > 0);
+    if (min_kmh > 0 && limit > 0) {
+        int ms = g.rs * 44 / 100;
+        lv_obj_set_size(h->mn, ms, ms);
+        lv_obj_set_pos(h->mn, g.rcx + g.rs * 36 / 100 - ms / 2, g.rcy + g.rs * 36 / 100 - ms / 2);
+        snprintf(b, sizeof b, "%d", min_kmh % 1000);
+        lv_label_set_text(h->mnl, b);
+        lv_obj_set_style_transform_pivot_x(h->mnl, lv_pct(50), 0);
+        lv_obj_set_style_transform_pivot_y(h->mnl, lv_pct(50), 0);
+        lv_obj_set_style_transform_scale(h->mnl, ms * 256 / (min_kmh >= 100 ? 96 : 76), 0);
+        lv_obj_center(h->mnl);
+    }
 }
 
 static void render_head2(head_t *h, int t)                       /* 2 co: t = 0 nho .. T_MAX to */
@@ -800,6 +853,14 @@ static strip_t mk_strip(lv_obj_t *p, int x, int y, int w, int h)
     s.dist = mk_label(s.box, s.df, 0, row + CAP_H(h >= 60 ? 30 : 26) / 2 - baseline(s.df), "");
     lv_obj_set_style_text_letter_space(s.dist, -1, 0);
     s.spk = mk_label(s.box, &lv_font_montserrat_14, 0, row - lv_font_montserrat_14.line_height / 2, LV_SYMBOL_VOLUME_MAX);
+    s.ms = mk_fill(s.box, 10, row - 17, 34, 34, LV_RADIUS_CIRCLE);
+    lv_obj_set_style_bg_color(s.ms, lv_color_white(), 0);
+    lv_obj_set_style_border_color(s.ms, RED_SIGN, 0);
+    lv_obj_set_style_border_opa(s.ms, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(s.ms, 4, 0);
+    s.msl = mk_label(s.ms, &ui_font_txt16, 0, 0, "");
+    lv_obj_set_style_text_color(s.msl, lv_color_hex(0x111111), 0);
+    show(s.ms, false);
     if (bar) {
         s.bar = mk_fill(s.box, 12, h - 2 - 11, w - 2 - 24, 5, 3);     /* ranh lom */
         s.fill = mk_fill(s.bar, 0, 0, 0, 5, 3);
@@ -853,6 +914,7 @@ static void strip_fill(strip_t *s, const lv_image_dsc_t *icon, const char *txt, 
     lv_obj_set_style_border_color(s->box, bd, 0);
     show(s->img, icon != NULL);
     if (icon) lv_image_set_src(s->img, icon);
+    if (s->ms) show(s->ms, false);
     int tx = icon ? 52 : 14;
     show(s->spk, spk);
     int right = w - 12;
@@ -884,6 +946,19 @@ static void strip_fill(strip_t *s, const lv_image_dsc_t *icon, const char *txt, 
     if (blink == 2) over_paint(s);
 }
 
+/* 07/12: canh bao bien toc do sap toi (ma 8 co km/h): ve bien tron nho co so thay icon tam giac */
+static void strip_sign(strip_t *s, const ui_alert_t *a)
+{
+    if (!s->ms || !a || a->code != 8 || a->value <= 0) return;
+    char b[8];
+    snprintf(b, sizeof b, "%d", a->value % 1000);
+    lv_label_set_text(s->msl, b);
+    lv_obj_set_style_text_font(s->msl, a->value >= 100 ? &ui_font_sm12 : &ui_font_txt16, 0);
+    lv_obj_center(s->msl);
+    show(s->img, false);
+    show(s->ms, true);
+}
+
 static void strip_alert(strip_t *s, const ui_alert_t *a)
 {
     lv_color_t bg, bd, fg;
@@ -894,8 +969,9 @@ static void strip_alert(strip_t *s, const ui_alert_t *a)
     if (num[0]) snprintf(d, sizeof d, "%s %s", num, u);
     else d[0] = 0;
     bool urg = urgent_alert(a->code);
-    strip_fill(s, sign_for_alert(a->code), alert_name(a->code), d, bg, bd, fg, urg && snd_on,
+    strip_fill(s, sign_for_alert(a->code), alert_label(a), d, bg, bd, fg, urg && snd_on,
                a->dist >= 0 && a->code != 8 ? progress(ev_start, a->dist) : -1, urg && ev_fresh());
+    strip_sign(s, a);
 }
 
 static void strip_over(strip_t *s)                               /* vuot toc do: dai do chop */
@@ -1060,8 +1136,8 @@ static void render_top(void)
     if (hw)
         for (int i = 0; i < al_n; i++) {
             int c = al_list[i].code;
-            if (!ex && (c == 20 || c == 21 || c == 35 || c == 36)) ex = &al_list[i];
-            if (!rs && c == 19) rs = &al_list[i];
+            if (!ex && c == 19) ex = &al_list[i];                       /* 07/12: 19 = loi ra cao toc */
+            if (!rs && (c == 20 || c == 21)) rs = &al_list[i];          /* 20/21 = tram dung nghi */
         }
     lv_obj_t *pimg[2] = {t_rs_img, t_ex_img}, *plab[2] = {t_rs_l, t_ex_l};
     const ui_alert_t *pa[2] = {rs, ex};
@@ -1162,7 +1238,7 @@ static void render_alert_parts(void)                             /* dai canh bao
         if (a == ev_now) continue;
         lv_obj_set_style_bg_color(a_cell[k], th->card, 0);
         set_alert_icon(a_cell_img[k], a);
-        lv_label_set_text(a_cell_t[k], alert_name(a->code));
+        lv_label_set_text(a_cell_t[k], alert_label(a));
         lv_obj_set_style_text_color(a_cell_t[k], th->fg, 0);
         char d[16], s2[40];
         fmt_dist(d, sizeof d, a->dist);
@@ -1253,7 +1329,8 @@ static void render_cruise(void)
             fmt_dist(d, sizeof d, ev_now->dist);
             lv_color_t bg, bd, fg;
             alert_colors(ev_now->code, &bg, &bd, &fg);
-            strip_fill(&c_st, sign_for_alert(ev_now->code), alert_name(ev_now->code), d, th->card, th->card, fg, false, -1, 0);
+            strip_fill(&c_st, sign_for_alert(ev_now->code), alert_label(ev_now), d, th->card, th->card, fg, false, -1, 0);
+            strip_sign(&c_st, ev_now);
         }
     } else if (!over) {
         c_st.blink = 0;
@@ -1297,20 +1374,21 @@ static const ui_alert_t *find_alert(int c1, int c2)
 static void render_highway(void)
 {
     bool item = false;
-    for (int i = 0; i < al_n; i++) item |= al_list[i].code != 12 && al_list[i].code != 19;
+    for (int i = 0; i < al_n; i++) item |= al_list[i].code != 12 && al_list[i].code != 20 && al_list[i].code != 21;
     morph_to(&h_t, &h_want, !item);                                /* qua bien / canh bao: an dai, so to */
     render_head2(&h_hd, h_t);
     fade_part(h_st.box, T_MAX - h_t);
     if (!item && h_t > 0) goto bar;                            /* dang an: giu noi dung dai cu */
     const ui_alert_t *it = NULL;                                   /* bien / canh bao phia truoc (tru tram nghi, thu phi) */
     for (int i = 0; i < al_n && !it; i++)
-        if (al_list[i].code != 12 && al_list[i].code != 19) it = &al_list[i];
+        if (al_list[i].code != 12 && al_list[i].code != 20 && al_list[i].code != 21) it = &al_list[i];   /* 07/12: 20/21 = tram dung (19 = loi ra) */
     if (it) {
         char d[16];
         fmt_dist(d, sizeof d, it->dist);
         lv_color_t abg, abd, afg;                                  /* canh bao: mau theo loai (xanh ngoc chi cho loi ra) */
         alert_colors(it->code, &abg, &abd, &afg);
-        strip_fill(&h_st, sign_for_alert(it->code), alert_name(it->code), d, abg, abd, afg, false, -1, false);
+        strip_fill(&h_st, sign_for_alert(it->code), alert_label(it), d, abg, abd, afg, false, -1, false);
+        strip_sign(&h_st, it);
     } else {
         char b[64];
         if (limit > 0) snprintf(b, sizeof b, "Tối đa %d km/h · giữ khoảng cách", limit);
@@ -1323,7 +1401,7 @@ static void render_highway(void)
 
 bar:
     lv_obj_set_style_bg_color(h_bar, th->card, 0);
-    const ui_alert_t *rest = find_alert(19, 19), *toll = find_alert(12, 12);
+    const ui_alert_t *rest = find_alert(20, 21), *toll = find_alert(12, 12);
     char b[64], d[16];
     fmt_dist(d, sizeof d, rest ? rest->dist : -1);
     snprintf(b, sizeof b, "Trạm dừng nghỉ  %s", d[0] ? d : "—");
@@ -1344,6 +1422,15 @@ bar:
 #define N_ROW_HI  (N_ROW_LO - 8 - N_ROW_H)             /* co canh bao: hang day len, dai vao cho day */
 static lv_obj_t *n_alt_st, *n_alt_clk;
 static lv_obj_t *n_tarr, *n_tdist;                 /* 16/11: mui ten re + khoang cach o nua trai the bien */
+/* 07/12: chi dan lan (Waze HLP `lan`): hang o lan thay cho gio den / con lai / thoi gian khi Waze gui lan.
+ * O lan nen di: nen xanh duong, mui ten huong nen di trang; huong khac va lan khac: mui ten mo. */
+#define LN_MAX   10
+#define LN_ARROW 40
+static lv_obj_t *n_ln[LN_MAX], *n_ln_img[LN_MAX][8];
+static lv_obj_t *n_ln_arr, *n_ln_d;                /* co hang lan: mui ten re + khoang cach doi xuong dau hang (the tren chi con bien) */
+#define LN_HEAD_W 128
+static uint8_t ln_dir[LN_MAX], ln_sel[LN_MAX];
+static int ln_n;
 static int turn_side(int trn)                                    /* 0 trai, 1 thang, 2 phai */
 {
     switch (trn) {
@@ -1394,6 +1481,56 @@ static void build_nav(void)
     lv_image_set_scale(n_ac_img, 30 * 256 / 48);
     n_ac_d = mk_label_w(n_ac, &ui_font_txt20, 46, (N_ROW_H - 16 - 2 - ui_font_txt20.line_height) / 2, iw / 3 - 10 - 4 - 52, LV_TEXT_ALIGN_CENTER);
     show(n_ac, false);
+    {
+        static const lv_image_dsc_t *const la[8] = {&arrow_straight, &arrow_slight_left, &arrow_left, &arrow_sharp_left,
+                                                    &arrow_slight_right, &arrow_right, &arrow_sharp_right, &arrow_uturn};
+        int ch = N_ROW_H - 2 - 8;
+        for (int i = 0; i < LN_MAX; i++) {
+            n_ln[i] = mk_fill(n_eta, 0, 4, 40, ch, 8);
+            for (int b = 0; b < 8; b++) {
+                n_ln_img[i][b] = mk_image(n_ln[i], 0, (ch - LN_ARROW) / 2, LN_ARROW, 64);
+                lv_image_set_src(n_ln_img[i][b], la[b]);
+                lv_obj_set_style_image_recolor_opa(n_ln_img[i][b], LV_OPA_COVER, 0);
+            }
+            show(n_ln[i], false);
+        }
+        n_ln_arr = mk_image(n_eta, 12, (ch + 8 - 36) / 2, 36, 64);
+        lv_obj_set_style_image_recolor_opa(n_ln_arr, LV_OPA_COVER, 0);
+        n_ln_d = mk_label_w(n_eta, &ui_font_txt20, 52, (N_ROW_H - 2 - ui_font_txt20.line_height) / 2, LN_HEAD_W - 52,
+                            LV_TEXT_ALIGN_LEFT);
+        show(n_ln_arr, false);
+        show(n_ln_d, false);
+    }
+}
+
+/* 07/12: ve hang lan trong o gio den, vung [x0, x0 + w) */
+static void render_lanes(int x0, int w)
+{
+    int n = ln_n;
+    int gap = 4, cw = n ? (w - gap * (n - 1)) / n : 0;
+    if (cw > 58) cw = 58;
+    int tot = n * cw + (n - 1) * gap, x = x0 + (w - tot) / 2;
+    for (int i = 0; i < LN_MAX; i++) {
+        show(n_ln[i], i < n);
+        if (i >= n) continue;
+        bool rec = ln_sel[i] != 0;
+        lv_obj_set_pos(n_ln[i], x + i * (cw + gap), 4);
+        lv_obj_set_width(n_ln[i], cw);
+        lv_obj_set_style_bg_color(n_ln[i], rec ? th->blue : th->card2, 0);
+        lv_obj_set_style_bg_opa(n_ln[i], rec ? LV_OPA_COVER : (th == &TH_NIGHT ? LV_OPA_COVER : LV_OPA_50), 0);
+        if (!rec && th == &TH_NIGHT) lv_obj_set_style_bg_color(n_ln[i], th->hi, 0);
+        int ax = (cw - LN_ARROW) / 2;
+        for (int b = 0; b < 8; b++) {                             /* huong khong nen di ve truoc, huong nen di de len tren */
+            lv_obj_t *im = n_ln_img[i][b];
+            bool on = ln_dir[i] & (1u << b), pick = ln_sel[i] & (1u << b);
+            show(im, on);
+            if (!on) continue;
+            lv_obj_set_x(im, ax);
+            lv_obj_set_style_image_recolor(im, pick ? lv_color_white() : rec ? th->blue_fg : th->dim, 0);
+            lv_obj_set_style_image_opa(im, pick ? LV_OPA_COVER : rec ? LV_OPA_50 : LV_OPA_COVER, 0);
+            if (pick) lv_obj_move_foreground(im);
+        }
+    }
 }
 
 /* Kieu C: hang (o re + gio den) nam day. Co canh bao: hang truot len, dai canh bao truot vao cho day,
@@ -1404,6 +1541,8 @@ static void render_nav(void)
     bool merge = xa2;
     morph_to(&n_t, &n_want, ev_now == NULL || merge);
     int t = n_t;
+    bool lanes = ln_n > 0 && nav_on;
+    n_hd.split = !lanes;                                           /* 07/12: co hang lan thi the tren chi con bien (mui ten xuong hang lan) */
     render_head2(&n_hd, t);
     int ry = N_ROW_HI + (N_ROW_LO - N_ROW_HI) * t / T_MAX;
     lv_obj_set_y(n_cell[0], ry);
@@ -1435,18 +1574,32 @@ static void render_nav(void)
         int y0 = n_hd.ccy + (n_hd.cch - gh) / 2;
         lv_obj_set_pos(n_tarr, cxl - 22, y0);
         lv_obj_set_pos(n_tdist, CARD_X + 6, y0 + 46);
-        show(n_tdist, d[0] != 0);
+        show(n_tdist, d[0] != 0 && !lanes);
+    }
+    show(n_tarr, !lanes);
+    show(n_ln_arr, lanes);
+    show(n_ln_d, lanes);
+    if (lanes) {
+        lv_image_set_src(n_ln_arr, arr ? arr : base[turn_side(turn_now)]);
+        lv_obj_set_style_image_recolor(n_ln_arr, th->fg, 0);
+        lv_label_set_text(n_ln_d, d);
+        lv_obj_set_style_text_color(n_ln_d, th->fg, 0);
     }
 
-    /* o gio den / con lai / thoi gian, hoac ten duong + gio khi chua co lo trinh */
+    /* o gio den / con lai / thoi gian, hoac ten duong + gio khi chua co lo trinh; co chi dan lan thi hang lan thay vao */
     lv_obj_set_style_bg_color(n_eta, th->card, 0);
-    for (int i = 0; i < 3; i++) {
-        show(n_eta_v[i], has_route);
-        show(n_eta_l[i], has_route);
-    }
     const ui_alert_t *ma = merge ? ev_now : NULL;
-    show(n_alt_st, !has_route);
-    show(n_alt_clk, !has_route && !ma);
+    for (int i = 0; i < 3; i++) {
+        show(n_eta_v[i], has_route && !lanes);
+        show(n_eta_l[i], has_route && !lanes);
+    }
+    show(n_alt_st, !has_route && !lanes);
+    show(n_alt_clk, !has_route && !ma && !lanes);
+    {
+        int iw = lv_obj_get_width(n_eta) - 2;
+        if (lanes) render_lanes(LN_HEAD_W, (ma ? iw - iw / 3 : iw) - LN_HEAD_W - 8);
+        else for (int i = 0; i < LN_MAX; i++) show(n_ln[i], false);
+    }
     show(n_ac, ma != NULL);
     {
         int iw = lv_obj_get_width(n_eta) - 2;
@@ -1465,14 +1618,16 @@ static void render_nav(void)
         const char *u;
         alert_value(ma, num, sizeof num, &u);
         if (num[0]) snprintf(d, sizeof d, "%s %s", num, u);
-        else snprintf(d, sizeof d, "%s", alert_name(ma->code));
+        else snprintf(d, sizeof d, "%s", alert_label(ma));
         lv_obj_set_style_text_font(n_ac_d, num[0] ? &ui_font_txt20 : &ui_font_sm12, 0);
         lv_label_set_text(n_ac_d, d);
         lv_obj_set_style_text_color(n_ac_d, fg, 0);
         n_ac_blink = urgent_alert(ma->code) && ev_fresh();
         lv_obj_set_style_opa(n_ac, n_ac_blink && blink_dim ? 89 : LV_OPA_COVER, 0);
     }
-    if (has_route) {
+    if (lanes) {
+        /* hang lan da ve o tren */
+    } else if (has_route) {
         char v[3][20];
         if (eta_txt[0]) snprintf(v[0], sizeof v[0], "%s", eta_txt);
         else if (clk_h >= 0 && eta_rmin > 0) {                    /* GOFA chi gui thoi gian con lai: gio den = gio + phut con lai */
@@ -3194,6 +3349,24 @@ void ui_phone_nav(bool on, int turn, int dist_m, int exit_n, int remaining_m, in
     if (turn == 17 && dist_m >= 0 && dist_m <= ARRIVE_M && !arr_box) arrive_show("Bạn đã đến nơi", pn_street[0] ? pn_street : arrive_side('A'));
     route_set(eta, remaining_m, remaining_min);
     apply_nav();
+}
+
+void ui_set_min_speed(int kmh)
+{
+    if (kmh < 0 || kmh > 300) kmh = 0;
+    if (kmh == min_kmh) return;
+    min_kmh = kmh;
+    render_all();
+}
+
+void ui_set_lanes(const uint8_t *dir, const uint8_t *sel, int n)
+{
+    if (n < 0) n = 0;
+    if (n > LN_MAX) n = LN_MAX;
+    if (n == ln_n && (!n || (!memcmp(ln_dir, dir, n) && !memcmp(ln_sel, sel, n)))) return;
+    ln_n = n;
+    if (n) { memcpy(ln_dir, dir, n); memcpy(ln_sel, sel, n); }
+    if (screen == SCR_NAV) render_all();
 }
 
 void ui_set_route(const char *eta, int remaining_m, int remaining_min)

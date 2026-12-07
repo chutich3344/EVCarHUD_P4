@@ -153,6 +153,34 @@ void phone_adas_on_write(const char *s, size_t n)
         board_ui_unlock();
         return;
     }
+    if (n >= 4 && n < 64 && strncmp(s, "V1|", 3) == 0) {          /* 07/12: "V1|bien|t1|m1|v1|t2|m2|v2" VietMap Live (widget); "V1|-" = het */
+        char b[64], *f[7] = {0};
+        memcpy(b, s, n);
+        b[n] = 0;
+        static char s_lv[64];
+        if (strcmp(s_lv, b)) { snprintf(s_lv, sizeof s_lv, "%s", b); ESP_LOGI(TAG, "VML tu app %s", b); }
+        int k = 0;
+        for (char *p = b + 3; k < 7 && p; ) {
+            f[k++] = p;
+            p = strchr(p, '|');
+            if (p) *p++ = 0;
+        }
+        ui_alert_t al[2] = {{0}};
+        int na = 0;
+        for (int i = 0; i < 2 && k >= 4 + 3 * i; i++) {          /* f[1+3i] = ma, f[2+3i] = met, f[3+3i] = km/h */
+            if (f[1 + 3 * i][0] == '-') continue;
+            int code = atoi(f[1 + 3 * i]), m = atoi(f[2 + 3 * i]), v = atoi(f[3 + 3 * i]);
+            if (m <= 0 && code <= 0) continue;
+            al[na].code = code > 0 && code <= 81 ? code : 4;   /* 0 = icon chua biet: canh bao chung */
+            al[na].dist = m > 0 ? m : -1;
+            al[na].value = code == 8 && v > 0 ? v : -1;
+            na++;
+        }
+        board_ui_lock();
+        hlp_dash_vml(al, f[0] && f[0][0] == '-' && k == 1 ? 0 : na);
+        board_ui_unlock();
+        return;
+    }
     if (n >= 3 && n < 16 && strncmp(s, "S1|", 3) == 0) {          /* "S1|km/h": bien toc do app doc tu camera, 0 = het */
         char b[16];
         memcpy(b, s, n);
