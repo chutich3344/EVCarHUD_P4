@@ -1396,6 +1396,8 @@ static lv_obj_t *n_tarr, *n_tdist;                 /* 16/11: mui ten re + khoang
 #define LN_MAX   10
 #define LN_ARROW 40
 static lv_obj_t *n_ln[LN_MAX], *n_ln_img[LN_MAX][8];
+static lv_obj_t *n_ln_arr, *n_ln_d;                /* co hang lan: mui ten re + khoang cach doi xuong dau hang (the tren chi con bien) */
+#define LN_HEAD_W 128
 static uint8_t ln_dir[LN_MAX], ln_sel[LN_MAX];
 static int ln_n;
 static int turn_side(int trn)                                    /* 0 trai, 1 thang, 2 phai */
@@ -1461,6 +1463,12 @@ static void build_nav(void)
             }
             show(n_ln[i], false);
         }
+        n_ln_arr = mk_image(n_eta, 12, (ch + 8 - 36) / 2, 36, 64);
+        lv_obj_set_style_image_recolor_opa(n_ln_arr, LV_OPA_COVER, 0);
+        n_ln_d = mk_label_w(n_eta, &ui_font_txt20, 52, (N_ROW_H - 2 - ui_font_txt20.line_height) / 2, LN_HEAD_W - 52,
+                            LV_TEXT_ALIGN_LEFT);
+        show(n_ln_arr, false);
+        show(n_ln_d, false);
     }
 }
 
@@ -1502,6 +1510,8 @@ static void render_nav(void)
     bool merge = xa2;
     morph_to(&n_t, &n_want, ev_now == NULL || merge);
     int t = n_t;
+    bool lanes = ln_n > 0 && nav_on;
+    n_hd.split = !lanes;                                           /* 07/12: co hang lan thi the tren chi con bien (mui ten xuong hang lan) */
     render_head2(&n_hd, t);
     int ry = N_ROW_HI + (N_ROW_LO - N_ROW_HI) * t / T_MAX;
     lv_obj_set_y(n_cell[0], ry);
@@ -1533,13 +1543,21 @@ static void render_nav(void)
         int y0 = n_hd.ccy + (n_hd.cch - gh) / 2;
         lv_obj_set_pos(n_tarr, cxl - 22, y0);
         lv_obj_set_pos(n_tdist, CARD_X + 6, y0 + 46);
-        show(n_tdist, d[0] != 0);
+        show(n_tdist, d[0] != 0 && !lanes);
+    }
+    show(n_tarr, !lanes);
+    show(n_ln_arr, lanes);
+    show(n_ln_d, lanes);
+    if (lanes) {
+        lv_image_set_src(n_ln_arr, arr ? arr : base[turn_side(turn_now)]);
+        lv_obj_set_style_image_recolor(n_ln_arr, th->fg, 0);
+        lv_label_set_text(n_ln_d, d);
+        lv_obj_set_style_text_color(n_ln_d, th->fg, 0);
     }
 
     /* o gio den / con lai / thoi gian, hoac ten duong + gio khi chua co lo trinh; co chi dan lan thi hang lan thay vao */
     lv_obj_set_style_bg_color(n_eta, th->card, 0);
     const ui_alert_t *ma = merge ? ev_now : NULL;
-    bool lanes = ln_n > 0 && nav_on;
     for (int i = 0; i < 3; i++) {
         show(n_eta_v[i], has_route && !lanes);
         show(n_eta_l[i], has_route && !lanes);
@@ -1548,7 +1566,7 @@ static void render_nav(void)
     show(n_alt_clk, !has_route && !ma && !lanes);
     {
         int iw = lv_obj_get_width(n_eta) - 2;
-        if (lanes) render_lanes(8, (ma ? iw - iw / 3 : iw) - 16);
+        if (lanes) render_lanes(LN_HEAD_W, (ma ? iw - iw / 3 : iw) - LN_HEAD_W - 8);
         else for (int i = 0; i < LN_MAX; i++) show(n_ln[i], false);
     }
     show(n_ac, ma != NULL);
