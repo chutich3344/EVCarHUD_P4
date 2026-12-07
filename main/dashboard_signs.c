@@ -3205,7 +3205,14 @@ const lv_image_dsc_t *sign_for_alert(int code)
     case 56:
         return &sign_speed_bump;
     case 57:
+    case 80:
+    case 81:
         return &sign_pedestrian;
+    case 76:
+    case 77:
+    case 78:
+    case 79:
+        return &sign_hazard;
     case 59:
         return &sign_curve;
     case 61:

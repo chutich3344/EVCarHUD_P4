@@ -179,11 +179,15 @@ int main(int argc, char **argv)
     ui_set_speed(112);
     ui_set_speed_limit(120);
     {
-        ui_alert_t a[3] = {{12, 24000, -1}, {19, 18000, -1}, {2, 2400, -1}};
-        ui_set_alerts(a, 3);
+        ui_alert_t a[4] = {{2, 2400, -1}, {19, 6500, -1}, {21, 18000, -1}, {12, 24000, -1}};
+        ui_set_alerts(a, 4);
     }
     run(300);
     snprintf(p, sizeof p, "%s/cao_toc.bmp", dir); save_bmp(p);
+    ui_set_min_speed(60);                           /* 07/12: Waze HLP `min` - bien toc do toi thieu */
+    run(300);
+    snprintf(p, sizeof p, "%s/cao_toc_toi_thieu.bmp", dir); save_bmp(p);
+    ui_set_min_speed(0);
     ui_set_speed_limit(60);
     ui_set_speed(72);
     {
@@ -252,6 +256,33 @@ int main(int argc, char **argv)
     ui_set_route("20:05", 6500, 18);
     run(300);
     snprintf(p, sizeof p, "%s/re_xa.bmp", dir); save_bmp(p);
+    {                                               /* 07/12: chi dan lan Waze HLP `lan` */
+        uint8_t d1[4] = {4, 4 | 1, 1, 1 | 32}, s1[4] = {4, 4, 0, 0};          /* re trai: 2 lan trai sang */
+        ui_set_nav(true, 2, 350, 0, "Nguyễn Hữu Thọ", 0);
+        ui_set_lanes(d1, s1, 4);
+        run(400);
+        snprintf(p, sizeof p, "%s/lan_1_re_trai_4_lan.bmp", dir); save_bmp(p);
+        uint8_t d2[6] = {128 | 4, 4, 1, 1, 1, 1 | 32}, s2[6] = {0, 0, 1, 1, 1, 0}; /* di thang: 3 lan giua */
+        ui_set_nav(true, 1, 600, 0, "Nguyễn Văn Linh", 0);
+        ui_set_lanes(d2, s2, 6);
+        run(400);
+        snprintf(p, sizeof p, "%s/lan_2_di_thang_6_lan.bmp", dir); save_bmp(p);
+        uint8_t d3[3] = {1, 1, 1 | 16}, s3[3] = {0, 0, 16};                    /* re nhanh phai */
+        ui_set_nav(true, 16, 800, 0, "Cao tốc Long Thành", 0);
+        ui_set_lanes(d3, s3, 3);
+        ui_alert_t a[1] = {{2, 300, -1}};
+        ui_set_alerts(a, 1);
+        run(800);
+        snprintf(p, sizeof p, "%s/lan_3_loi_ra_phai_co_canh_bao.bmp", dir); save_bmp(p);
+        ui_alert_t j[1] = {{6, 900, -1, 12}};
+        ui_set_alerts(j, 1);
+        ui_set_lanes(NULL, NULL, 0);
+        run(800);
+        snprintf(p, sizeof p, "%s/ket_xe_tre_phut.bmp", dir); save_bmp(p);
+        ui_set_alerts(NULL, 0);
+        ui_set_nav(true, 2, 2500, 0, "Nguyễn Hữu Thọ", 0);
+        run(800);
+    }
     ui_set_nav(true, 2, 600, 0, "Nguyễn Hữu Thọ", 0);
     run(600);
     snprintf(p, sizeof p, "%s/re_gan.bmp", dir); save_bmp(p);

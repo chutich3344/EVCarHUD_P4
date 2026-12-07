@@ -216,6 +216,53 @@ static bool parse_alrs(cur_t *c, hlp_state_t *s)
     }
 }
 
+/* lan: [[5,1],[1,0],...] - moi lan [huong, chon]; lan hong (huong 0, chon ngoai huong) bi bo */
+static bool parse_lan(cur_t *c, hlp_state_t *s)
+{
+    ws(c);
+    if (*c->p != '[') return skip_value(c, 0);
+    c->p++;
+    s->has_lan = true;
+    s->lan_n = 0;
+    ws(c);
+    if (*c->p == ']') { c->p++; return true; }
+    for (;;) {
+        ws(c);
+        if (*c->p != '[') { if (!skip_value(c, 1)) return false; }
+        else {
+            c->p++;
+            double v[2] = {0, 0};
+            int n = 0;
+            ws(c);
+            if (*c->p != ']') {
+                for (;;) {
+                    ws(c);
+                    double x;
+                    if (*c->p == '"' || *c->p == '{' || *c->p == '[') { if (!skip_value(c, 2)) return false; x = -1; }
+                    else if (!parse_number(c, &x)) return false;
+                    if (n < 2) v[n] = x;
+                    n++;
+                    ws(c);
+                    if (*c->p == ',') { c->p++; continue; }
+                    if (*c->p == ']') break;
+                    return false;
+                }
+            }
+            c->p++;                                    /* ']' */
+            int d = (int)v[0], sel = (int)v[1];
+            if (n == 2 && d > 0 && d <= 255 && sel >= 0 && sel <= 255 && !(sel & ~d) && s->lan_n < HLP_MAX_LANES) {
+                s->lan_dir[s->lan_n] = (uint8_t)d;
+                s->lan_sel[s->lan_n] = (uint8_t)sel;
+                s->lan_n++;
+            }
+        }
+        ws(c);
+        if (*c->p == ',') { c->p++; continue; }
+        if (*c->p == ']') { c->p++; return true; }
+        return false;
+    }
+}
+
 bool hlp_parse_line(const char *line, hlp_msg_t *out)
 {
     if (!line || !out) return false;
@@ -252,6 +299,8 @@ bool hlp_parse_line(const char *line, hlp_msg_t *out)
             if (!parse_string(&c, s->eta, sizeof s->eta)) return false;
         } else if (!strcmp(k, "alrs")) {
             if (!parse_alrs(&c, s)) return false;
+        } else if (!strcmp(k, "lan")) {
+            if (!parse_lan(&c, s)) return false;
         } else {
             struct { const char *name; int *dst; } ints[] = {
                 {"v", &version}, {"nav", &s->nav}, {"spd", &s->spd}, {"lim", &s->lim},
@@ -259,6 +308,7 @@ bool hlp_parse_line(const char *line, hlp_msg_t *out)
                 {"exit", &s->exit_n}, {"rmin", &s->rmin}, {"rm", &s->rm}, {"avg", &s->avg},
                 {"avgL", &s->avgL}, {"avgR", &s->avgR}, {"avgP", &s->avgP}, {"alr", &s->alr},
                 {"alrD", &s->alrD}, {"alrV", &s->alrV}, {"alrS", &s->alrS}, {"alrM", &s->alrM},
+                {"min", &s->min},
                 {"tz", &out->hi.tz}, {"rate", &out->hi.rate},
             };
             bool done = false;

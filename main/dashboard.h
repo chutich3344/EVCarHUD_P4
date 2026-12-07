@@ -14,6 +14,7 @@
 #  include "lvgl.h"
 #endif
 #include <stdbool.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -22,11 +23,12 @@ extern "C" {
 #define UI_W 480
 #define UI_H 320
 
-/* Canh bao sap toi (ma theo HLP `alr`, 0..75). dist/value = -1 neu khong co. */
+/* Canh bao sap toi (ma theo HLP `alr`, 0..81). dist/value = -1 neu khong co. */
 typedef struct {
     int code;
     int dist;      /* met */
     int value;     /* km/h, chi co voi SPEED_DROP (8) */
+    int jam_min;   /* 07/12: ket xe (6) - so phut tre (HLP alrM / alrs.m), <= 0 khong co */
 } ui_alert_t;
 
 enum { UI_CHIP_NONE = 0, UI_CHIP_CAMERA = 1, UI_CHIP_NOPASS = 2 };
@@ -96,6 +98,10 @@ void ui_set_weather(int kind, const char *text);  /* kind UI_WX_NONE: "Chua co t
 /* --- du lieu dan duong (Waze HLP) --- */
 void ui_set_nav(bool active, int turn, int dist_m, int exit_n, const char *street, int turn2);
 void ui_set_route(const char *eta, int remaining_m, int remaining_min);
+/* 07/12: chi dan lan (HLP `lan`): dir/sel bitmask theo HLP, n = 0 xoa. Hien thay hang gio den khi dang dan duong. */
+void ui_set_lanes(const uint8_t *dir, const uint8_t *sel, int n);
+/* 07/12: toc do toi thieu km/h (HLP `min`), 0 = khong co: bien tron xanh nho canh bien gioi han */
+void ui_set_min_speed(int kmh);
 /* App EVCarHUD Lan dan theo tuyen (goi D1): uu tien hon Waze / GOFA / tram sac; on=false: het dan duong. Tu bo sau 15 s im. */
 void ui_phone_nav(bool on, int turn, int dist_m, int exit_n, int remaining_m, int remaining_min, const char *eta,
                   const char *street);   /* eta rong va remaining <= 0: hien dong ho */

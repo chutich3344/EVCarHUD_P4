@@ -14,6 +14,7 @@ extern "C" {
 #define HLP_MAX_FRAME  512   /* ca LF cuoi, tinh theo byte */
 #define HLP_MAX_ALERTS 4
 #define HLP_STR_MAX    128   /* 40 ky tu UTF-8 toi da ~ 120 byte */
+#define HLP_MAX_LANES  10    /* 07/12: Waze Mod gui toi da 10 lan (truong `lan`, opt-in) */
 
 /* ---------- tach dong (byte stream -> tung dong JSON) ---------- */
 typedef void (*hlp_line_cb_t)(const char *line, size_t len, void *user);
@@ -45,6 +46,12 @@ typedef struct {
     hlp_alert_t alrs[HLP_MAX_ALERTS];
     int alrs_n;
     bool has_alrs;                        /* false: chua thuong luong hoac frame da bi cat */
+    /* 07/12 lan: [[huong, chon], ...] bitmask 1 thang, 2 hoi trai, 4 trai, 8 gat trai, 16 hoi phai, 32 phai,
+     * 64 gat phai, 128 quay dau; `chon` = cac huong nen di (rong = lan khong khuyen nghi). Mang rong = xoa. */
+    uint8_t lan_dir[HLP_MAX_LANES], lan_sel[HLP_MAX_LANES];
+    int lan_n;
+    bool has_lan;                         /* false: frame khong co `lan` */
+    int min;                              /* toc do toi thieu km/h, 0 = khong co */
     uint32_t ts;
 } hlp_state_t;
 

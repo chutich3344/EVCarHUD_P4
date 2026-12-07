@@ -121,12 +121,14 @@ static void apply_state(const hlp_state_t *s)
             al[n].code = s->alrs[i].k;
             al[n].dist = s->alrs[i].d;
             al[n].value = s->alrs[i].v;
+            al[n].jam_min = s->alrs[i].m;
             n++;
         }
     } else if (s->alr != 0) {
         al[0].code = s->alr;
         al[0].dist = s->alrD;
         al[0].value = s->alrV;
+        al[0].jam_min = s->alrM;
         n = 1;
     }
 
@@ -150,6 +152,11 @@ static void apply_state(const hlp_state_t *s)
     strip_paren(tmp);                                /* bo "(Lan hon hop)" */
     snprintf(street, sizeof street, "%s", tmp);     /* giu chu hoa/thuong nhu Waze (giong mau) */
     ui_set_nav(s->nav != 0, s->trn, s->dst, s->exit_n, street, s->trn2);
+
+    /* 07/12: chi dan lan - chi khi frame co `lan` (mang rong = xoa); het dan duong thi xoa */
+    if (!s->nav) ui_set_lanes(NULL, NULL, 0);
+    else if (s->has_lan) ui_set_lanes(s->lan_dir, s->lan_sel, s->lan_n);
+    ui_set_min_speed(s->nav || s->lim > 0 ? s->min : 0);
 
     int rm = s->rm > 0 ? s->rm : (int)(s->rkm * 1000.0 + 0.5);
     ui_set_route(s->eta, rm, s->rmin);
@@ -351,12 +358,17 @@ void hlp_dash_init(hlp_tx_cb_t tx, void *user)
     if (!watch_tmr) watch_tmr = lv_timer_create(watch_cb, 500, NULL);
 }
 
-#define DEV_LINE "{\"v\":1,\"t\":\"dev\",\"name\":\"EVCarHUD\",\"fw\":\"0.1.0\",\"proto\":[1],"\
-              "\"disp\":{\"w\":320,\"h\":240,\"color\":1},"\
-              "\"can\":[\"speed\",\"limit\",\"turn\",\"street\",\"eta\",\"avgzone\",\"alerts\"],"\
-              "\"want\":{\"rate\":4,\"fields\":[\"nav\",\"spd\",\"lim\",\"over\",\"trn\",\"trn2\",\"dst\","\
-              "\"exit\",\"st\",\"st2\",\"eta\",\"rmin\",\"rm\",\"rkm\",\"avg\",\"avgL\",\"avgR\",\"avgP\","\
-              "\"alr\",\"alrD\",\"alrV\",\"alrS\",\"alrM\",\"alrs\"]}}"
+/* 07/12: fw = phien ban that (version.txt, main/CMakeLists them EVHUD_FW_VER), man 480x320; xin them `lan` (chi dan lan,
+ * opt-in) va `min` (toc do toi thieu) - doi chieu ma nguon Waze Mod (morphe-patches HlpProtocol.SUPPORTED_FIELDS). */
+#ifndef EVHUD_FW_VER
+#define EVHUD_FW_VER "pc"
+#endif
+#define DEV_LINE "{\"v\":1,\"t\":\"dev\",\"name\":\"EVCarHUD\",\"fw\":\"" EVHUD_FW_VER "\",\"proto\":[1],"\
+              "\"disp\":{\"w\":480,\"h\":320,\"color\":1},"\
+              "\"can\":[\"speed\",\"limit\",\"turn\",\"lanes\",\"street\",\"eta\",\"avgzone\",\"alerts\"],"\
+              "\"want\":{\"rate\":4,\"fields\":[\"nav\",\"spd\",\"lim\",\"min\",\"over\",\"trn\",\"trn2\",\"dst\","\
+              "\"exit\",\"lan\",\"st\",\"st2\",\"eta\",\"rmin\",\"rm\",\"rkm\",\"avg\",\"avgL\",\"avgR\",\"avgP\","\
+              "\"alr\",\"alrD\",\"alrV\",\"alrS\",\"alrM\",\"alrs\"]},\"transport\":\"ble\"}"
 
 const char *hlp_dev_line(void) { return DEV_LINE; }
 
@@ -374,6 +386,8 @@ void hlp_dash_on_connect(void)
 
 void hlp_dash_on_disconnect(void)
 {
+    ui_set_lanes(NULL, NULL, 0);
+    ui_set_min_speed(0);
     ui_set_phone(false);
     set_signal(false);
 }
