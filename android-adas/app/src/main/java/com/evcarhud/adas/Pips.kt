@@ -93,6 +93,19 @@ class TileMap(ctx: Context) : View(ctx) {
     var under: com.evcarhud.adas.map3d.Map3DView? = null
         set(v) { field = v; v?.onState = { postInvalidate() }; invalidate() }
     private fun use3d() = fix && under?.usable == true
+    /** 07/12 (Kevin xem giao dien goi y): o ban do 3D -> bang re + thanh duoi la THE NOI bo goc, thay ban do xung quanh. */
+    private var floatUi = false
+    /** Nen bang re / thanh duoi: 2D = dai kin mep nhu cu; 3D = the bo goc cach mep, xanh dam. */
+    private fun panel(cv: Canvas, l: Float, t: Float, r: Float, b: Float, flat: Int) {
+        p.style = Paint.Style.FILL
+        if (!floatUi) { p.color = flat; cv.drawRect(l, t, r, b, p); return }
+        val m = minOf(width, height) * 0.022f; val rr = m * 1.8f
+        p.color = Color.argb(238, 15, 38, 62)
+        cv.drawRoundRect(RectF(l + m, t + m, r - m, b - m), rr, rr, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f; p.color = Color.argb(60, 150, 190, 230)
+        cv.drawRoundRect(RectF(l + m, t + m, r - m, b - m), rr, rr, p)
+        p.style = Paint.Style.FILL
+    }
     private var err = ""
     /** Muc o ban do dang tai (nguyen) + muc zoom hien thi (le, chuyen muot). */
     private var zoom = 16
@@ -190,6 +203,7 @@ class TileMap(ctx: Context) : View(ctx) {
         clip.reset(); clip.addRoundRect(RectF(0f, 0f, w, h), rad, rad, Path.Direction.CW)
         cv.save(); cv.clipPath(clip)
         val m3 = use3d()
+        floatUi = m3
         if (m3) {
             // ban do 3D ve ben duoi: chi bao cho no cho trong cua bang re / thanh duoi + bo goc + ngay/dem
             val nav = Nav.active || WazeNav.active
@@ -367,8 +381,7 @@ class TileMap(ctx: Context) : View(ctx) {
     /** Bang re gon (nguoi dung chot 20/11): mui ten trang khong o vuong, so met, ben phai "km con lai · phut", duoi la ten duong. */
     private fun bannerCore(cv: Canvas, w: Float, h: Float, trn: Int, exit: Int, big: String, st: String, info: String, tag: String) {
         val bh = if (bannerPx > 0f) bannerPx else h * 0.24f
-        p.style = Paint.Style.FILL; p.color = Color.argb(225, 8, 10, 14)
-        cv.drawRect(0f, 0f, w, bh, p)
+        panel(cv, 0f, 0f, w, bh, Color.argb(225, 8, 10, 14))
         p.textAlign = Paint.Align.LEFT
         // mui ten cao bang chu so cua so met, canh giua theo chieu cao chu (nguoi dung 20/11: can bang voi "120 m")
         p.textSize = bh * 0.46f; p.typeface = bold
@@ -396,7 +409,7 @@ class TileMap(ctx: Context) : View(ctx) {
     /** 06/12 bang tren khi chua dan duong (bo cuc man xe): ngang thanh so lieu ben camera, ghi nguon dan duong. */
     private fun idleBanner(cv: Canvas, w: Float, h: Float) {
         val bh = if (bannerPx > 0f) bannerPx else h * 0.17f
-        p.style = Paint.Style.FILL; p.color = Color.argb(225, 8, 10, 14); cv.drawRect(0f, 0f, w, bh, p)
+        panel(cv, 0f, 0f, w, bh, Color.argb(225, 8, 10, 14))
         val src = when (WazeNav.pick) { "waze" -> "Waze"; "gmaps" -> "Google Maps"; "lane" -> "LANE"; else -> "Waze / Google Maps / LANE" }
         val x = minOf(h * 0.05f, w * 0.06f)
         p.typeface = bold; p.textAlign = Paint.Align.LEFT
@@ -410,7 +423,7 @@ class TileMap(ctx: Context) : View(ctx) {
     private fun carFoot(cv: Canvas, w: Float, h: Float) {
         if (footPx <= 0f) return
         val bh = footPx; val y = h - bh
-        p.style = Paint.Style.FILL; p.color = Color.rgb(10, 13, 18); cv.drawRect(0f, y, w, h, p)
+        panel(cv, 0f, y, w, h, Color.rgb(10, 13, 18))
         var mins = -1; var dist = ""; var eta = ""
         fun km(m: Int) = if (m < 1000) "$m m" else "%.1f km".format(m / 1000f).replace('.', ',')
         if (Nav.active && !Nav.arrived && Nav.route != null) {
@@ -451,7 +464,7 @@ class TileMap(ctx: Context) : View(ctx) {
         val r = Nav.route; val s = Nav.next()
         if (r == null && !Nav.arrived) {
             val bh = if (bannerPx > 0f) bannerPx else h * 0.24f
-            p.style = Paint.Style.FILL; p.color = Color.argb(225, 8, 10, 14); cv.drawRect(0f, 0f, w, bh, p)
+            panel(cv, 0f, 0f, w, bh, Color.argb(225, 8, 10, 14))
             p.color = Color.WHITE; p.textSize = h * 0.075f; p.textAlign = Paint.Align.LEFT
             cv.drawText(fit(Nav.msg, w - h * 0.1f), h * 0.05f, bh * 0.58f, p)
             return
