@@ -88,3 +88,7 @@ Continuous camera gradient, fixed top brand/distance/AI/nav/current speed. Botto
 - Cài đặt gọn (chủ dự án yêu cầu bỏ mục chưa làm/hoãn): ẩn "Mẫu xe 3D của mình" (3D đang ẩn, nút 3D GONE) và "Android Auto – kiểm tra USB" (chỉ là hướng dẫn, LANE chưa có màn Android Auto). Giữ nguyên hàm egoModelDialog()/aaGuide() để bật lại.
 - Ẩn mục Cài đặt "Dẫn đường" (vạch tuyến PiP, khoá HERE) theo chủ dự án; chỉ hiện khi đang dẫn (còn nút Kết thúc). Code Route/ShareLink giữ nguyên.
 - Đèn: giàn nhiều bóng cùng hướng — màu có >= 2 bóng và nhiều hơn hẳn màu khác thắng khi chọn màu chính (ảnh 05/12 tối: giàn 3 đèn XANH 56 s, 1 đèn ĐỎ nhỏ lệch trái → app báo DỪNG). Log 0.1.198 (nhánh Android Auto, TLight V160 cũ) chạy lại: chỉ 1/203 lần quét đổi R→G, không làm hỏng lần nào.
+## Issue #31 — VietMap Live widget (07/12/2026, Claude)
+- VmlWidget.kt: AppWidgetHost đọc widget VML 3.4.3 (tốc độ, biển, 2 ô cảnh báo: biển sắp tới + khoảng cách hoặc icon). Không SPP.
+- AdasService: VML là nguồn biển dự phòng sau Waze/GOFA theo luật 19/11; S1 gửi biển VML; gói V1 mới qua HudLink.sendVml.
+- Chưa build, chưa test xe; firmware chưa hiện V1. Chi tiết docs/lane/handoffs/issue-31.md.

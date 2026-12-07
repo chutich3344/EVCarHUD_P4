@@ -29,6 +29,8 @@
     <!-- Waze Mod Data API (com.wazemod.api.action.BIND) -->
     <queries>
         <package android:name="com.waze" />
+        <!-- VietMap Live: doc widget canh bao (VmlWidget.kt) -->
+        <package android:name="vn.vietmap.live" />
     </queries>
 
     <application

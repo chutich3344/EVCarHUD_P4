@@ -625,6 +625,8 @@ class MainActivity : Activity() {
                 // 05/12: an "Android Auto – kiem tra USB" (chi la huong dan, LANE chua chieu duoc len AA) - giu aaGuide()
                 H("Waze Mod"),
                 A("Nối thẳng Waze Mod", svc?.wazeStatus() ?: "", null) { wazeAccess() },
+                H("VietMap Live"),
+                A("Đọc tin VietMap Live (widget)", (svc?.vmlStatus() ?: "") + " · biển tốc độ, biển sắp tới + khoảng cách, 2 cảnh báo → HUD", null) { vmlAccess() },
             ) },
             // 05/12 (chu du an chon An): muc Dan duong chi hien khi dang dan (de con nut Ket thuc), dan duong dung Waze/GOFA
             if (!Nav.active) null else SettingsView.Cat("dan", "Dẫn đường", { if (Nav.active) "đang dẫn" else if (prefs.hereKey.isEmpty()) "OSRM" else "HERE" }) { listOfNotNull(
@@ -664,6 +666,35 @@ class MainActivity : Activity() {
     private fun wazeAccess() {
         try { startActivityForResult(Intent(WazeModLink.ACTION_REQUEST).setPackage(WazeModLink.PKG), 7) }
         catch (e: Exception) { svc?.logLine("WAZEMOD xin quyen loi ${e.javaClass.simpleName} ${e.message}"); toast(svc?.wazeStatus() ?: "Không mở được Waze Mod (${e.javaClass.simpleName})") }
+    }
+
+    private var vmlPendingId = -1
+
+    /** Gan widget VietMap Live cho app LANE (khong can dat widget ra man hinh chinh). Da gan thi hoi ngat. */
+    private fun vmlAccess() {
+        val s = svc ?: run { toast("Dịch vụ chưa chạy"); return }
+        if (s.vmlBound()) {
+            AlertDialog.Builder(this).setTitle("VietMap Live").setMessage(s.vmlStatus() + "\n\nMở VietMap Live chạy nền để widget cập nhật.")
+                .setPositiveButton("OK", null).setNegativeButton("Ngắt widget") { _, _ -> s.vmlUnbind(); refreshSettings() }.show()
+            return
+        }
+        val (id, ok) = s.vmlAllocate() ?: return
+        if (ok) { vmlDone(id, true); return }
+        vmlPendingId = id
+        try {
+            @Suppress("DEPRECATION") startActivityForResult(Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, VmlWidget.PROVIDER)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_OPTIONS, VmlWidget.options()), 11)
+        } catch (e: Exception) { s.vmlDiscard(id); vmlPendingId = -1; s.logLine("VML xin quyen loi ${e.javaClass.simpleName}"); toast("Máy không cho gắn widget (${e.javaClass.simpleName})") }
+    }
+
+    private fun vmlDone(id: Int, ok: Boolean) {
+        val s = svc ?: return
+        if (ok && s.vmlSave(id)) toast("Đã gắn widget VietMap Live · mở VML chạy nền")
+        else { s.vmlDiscard(id); toast(if (ok) s.vmlStatus() else "Chưa cho phép gắn widget VietMap Live") }
+        s.logLine("VML gan widget ${if (ok) "OK" else "tu choi"}")
+        refreshSettings()
     }
 
     private fun egoModelDialog() {
@@ -775,6 +806,7 @@ class MainActivity : Activity() {
                 prefs.egoGlb = f.absolutePath; applyEgo(); toast("Đã nạp mẫu xe 3D (${f.length() / 1024} KB)")
             } catch (e: Exception) { toast("Lỗi đọc file: ${e.message}") }
         }
+        if (req == 11) { val id = vmlPendingId; vmlPendingId = -1; if (id >= 0) vmlDone(id, res == RESULT_OK); return }
         if (req == 7) { svc?.logLine("WAZEMOD xin quyen ket qua $res"); toast(if (res == RESULT_OK) "Đã nối Waze Mod" else "Waze Mod chưa cho phép (bị đóng ngay hoặc bấm Từ chối)"); svc?.wazeRetry(); refreshSettings() }
     }
 
