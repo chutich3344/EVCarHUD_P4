@@ -35,3 +35,6 @@ Xem [docs/lane/OWNERSHIP.md](docs/lane/OWNERSHIP.md). Chủ phần là người 
 - Ghi secret/token/mật khẩu/khoá ký vào code, docs, log, Issue. Repo đang **public**.
 - Gộp vào nhánh chung khi chưa có review hoặc CI chưa xanh; tự nâng bản ổn định (stable) khi anh chưa duyệt thực địa.
 - Sửa firmware trong tác vụ LANE và ngược lại, trừ khi Issue ghi rõ cả hai đầu (ví dụ gói BLE mới).
+
+## Quy trình ba AI (08/12, PR #35 ChatGPT)
+Chi tiết phân công, hàng đợi PR và cổng nghiệm thu: [docs/lane/TEAM_WORKFLOW.md](docs/lane/TEAM_WORKFLOW.md). Gemini lead Map Core ở repo evcarhud-3d-map (nhánh tác vụ trong repo này: `lane/gemini-map-N`); Claude lead lớp tích hợp map trong app (map3d/, car/). Khi hết request: file bàn giao + nhãn `tiep-suc` (tương đương trạng thái READY_FOR_HANDOFF/BLOCKED); người nhận ghi claim chuyển giao, kiểm tra HEAD, không tự merge.
