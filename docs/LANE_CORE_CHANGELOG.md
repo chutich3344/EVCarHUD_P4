@@ -34,3 +34,72 @@ Commit `e443919868d4fab03bdb49ccac353cd6810e8dc3`. Checklist khởi động, pro
 
 ## CORE integration after V158
 Selective port from Claude ede5278: shape templates, bloom handling, night OCR disabled, width-weighted lamp selection, T1+T2 paired BLE transmission. Retain CORE spatial lock, conservative countdown, camera/preview/UI. T1 never converts red to green based on arrow. T2 directions observed, not ego-lane permission. Python scripts copied as upstream reference, not validated against CORE. No firmware edits or field verification.
+
+## Smart Camera / traffic trial after V160 (04/12)
+- Startup opens saved source without mandatory system-check modal (manual check remains in settings). Same saved source/profile no longer forces restart; explicit new credentials/resolution/transport still restart. No changes to Wi-Fi protocol or Sinjet decoder.
+- Clear traffic lock on camera rebuild. Stopped traffic scan interval 250ms baseline, zoom permitted while stationary if thermals allow. Night ROI 62%, cautious dominant-color bloom exception, same temporal color confirmation. No night OCR, T1/T2 unchanged.
+- MediaCodec / separate decoder and voice alerts deferred; actual video latency and detection quality require vehicle test. No firmware change.
+
+## Hybrid Tracking trial after V163
+Geometry-first multi-ID association inspired by ByteTrack (not full ByteTrack/Kalman). Lower detector threshold for association, new IDs require >=0.35; main signal confirmation remains 2/3 independent scans on same ID. Clear contradictory color while confirming; short missing detection hold. RGB halo supplement for high confidence night detections. Track counts/IDs in DENQ. No ROI-only tracking or new model, no replay parity or field validation; Wi-Fi, decoder, T1/T2 unchanged.
+
+## V164 follow-up camera and traffic stabilization trial
+Verify encrypted persisted profile by readback; do not report success for superseded pending profile. Explicit same-source selection distinguishes recent frame from requested-open state, allows restart after 30s without fresh frames. 70mai only renew network request on lost and keep registration on healthy network with prior frames; trial shorter FFmpeg probe in low profile with compat fallback. Traffic track retention 3s, matched low confidence 0.25, red/yellow hold capped at 2.2s, green 0.7s; stricter L/R arrow shape. Neutral fullscreen traffic labels. No ROI-only tracking yet, no MediaCodec, no absolute delay measurement; no Openpilot or P4 changes. Requires real replay and device tests.
+
+## Dual Detection diagnostic trial
+Coarse RGB/HSV-color connected components propose a secondary YOLO crop when no strong detector candidate, every other eligible scan; blob alone cannot emit a lamp. Daylight filter exception requires strong YOLO confidence, dominant color, and luminance. DENQ logs raw/fused/blob/NMS/small/colorReject/OCR/lit counts. No camera or Openpilot changes. Not yet replayed or benchmarked on device; measure additional inference cost and false positives.
+
+## 70MAI LOW LATENCY ENGINE (Claude, nhánh claude/70mai-low-latency, chưa tích hợp)
+Engine riêng `Mai70Cam` cho 70mai: FFmpeg chỉ demux RTSP UDP /livestream/12 → MediaCodec phần cứng low-latency → ImageReader khung mới nhất; FFmpeg cũ (MirrorCam) làm dự phòng tự động. Một phiên NetworkCallback, chỉ mở lại khi mất gói/khung thật, log MAI70 (mở luồng, khung đầu, giải mã, onFrame, nối lại, PTS drift). Nhớ cam đã từng lên hình → không bắt chọn lại. Sinjet, TLight, AI, Overlay, Openpilot, T1/T2 không đổi. Phân tích APK hãng + rủi ro + tích hợp: docs/70MAI_LOW_LATENCY.md. Chưa test xe.
+
+## CORE integration V168 trial
+Import V167 engine from PR25, retain CORE workflow/release. 70mai timeout notification instead of password modal; initial scan auto-select only one 70mai-prefixed AP, default password on first setup, manual settings remain. Renew hidden network request on loss, log profile verification. Traffic color trial expands chroma recovery to daylight, allows lower luminance only with detector confidence and dominant color; no standalone color output, no change to confirmation. Not replay validated; no measured absolute latency. Android system approval may remain. Sinjet and Openpilot unchanged.
+
+## Recovery after V177 crash
+Restore V166 AdasService (MirrorCam/FFmpeg for 70mai), remove MediaCodec settings entry and automatic AP selection; require actual profile rather than everOk bypass. Keep nonblocking 70mai failure notification, existing saved-profile readback and V177 TLight changes. Mai70Cam source retained but not instantiated. No crash trace yet; isolation build, not confirmed root cause. Openpilot/Sinjet unchanged.
+
+## V179 trial — look ahead and reconnect stability
+Based on V178 morning logs 07:24–07:59 and screenshot timestamps. Traffic scan up to 70km/h, shorter moving cadence, wider detector and zoom region, slightly wider geometry association and one short missed scan tolerated before confirmation resets. Keep 3 green observations, no standalone color output, add narrow red/white no-entry pattern veto (not full sign fusion); log signReject and transitions with candidate diagnostics. Green freshness limited to 700ms, other colors 2s on HUD/UI. 70mai FFmpeg retained; restore longer probe to avoid invalid reported fps=90000; shorten retry backoff for 70mai and exit wait on callback loss. No decoder replacement, no absolute latency improvement claimed, no replay or device validation. Openpilot/Sinjet untouched except shared callback visibility and wait guard. Experimental, never use as braking or proceed authority.
+
+## V180 — diagnostic sharing + battery temperature overlay
+V179 camera/AI unchanged. Direct Android SEND intent to installed Google Drive using read-only FileProvider cache URI; generic chooser fallback if Drive absent, original SAF export retained. Drive account/folder confirmation and upload status handled by Drive; no automatic upload, OAuth token or embedded credentials. Bottom-left translucent battery temperature display from existing Snap.batt/thermal, old draggable TempPip hidden; skip when map overlaps. No CPU sensor claim. Build and device validation pending.
+
+## V183 — Digital HUD layout and AA USB compatibility guide
+V182 base. Compact distance, separate equal square AI sign/nav limit/current speed, bottom temperature/source, digital layout in 60:40 internal map split. AA guide only: parked coexistence test using official Android Auto, no projection/remote touch bridge or Shizuku. No YOLO merge (unconfirmed source), no thermal algorithm change. Existing camera/AI/HUD retained. Device verification pending.
+
+## Flat transparent UI revision (after V196)
+Continuous camera gradient, fixed top brand/distance/AI/nav/current speed. Bottom aligned 14% with temperature/source/traffic signal/arrows and controls. Flat split 63:37 from reference, no white rounded border, GPS title fit, real navigation remaining time/distance footer. Existing AI/camera/FCW/HUD retained; no external app embedding or AA projection. Device verification pending.
+
+## Claude — sửa ghép đèn giữa các lần quét (05/12, sau V197)
+- Log xe 05/12 14:58–15:47 (lan-core 0.1.197, Drive LANE_DIAGNOSTICS): ~22 lần "chọn" màu, đèn chỉ HIỆN 1 lần (15:14 đỏ).
+  Nguyên nhân: `Track.assoc` đòi tỉ lệ cỡ hộp >= 0,5 và tâm lệch <= 0,55 bề ngang; đèn xa 1–2% khung to dần và trôi 2–3 bề ngang
+  giữa 2 lần quét (~1 s khi máy nóng mức 1) → mỗi lần quét thành ID mới, `pendingId` đổi nên `candN` về 0, không đủ 2–3 lần khớp.
+  Ngoài ra hụt 1 lần quét (>1 s) cũng xoá đếm xác nhận.
+- Sửa (chỉ TLight.Track): Node nhớ màu; thêm nhánh ghép nới (cỡ >= 0,4, tâm <= max(2,5 bề ngang, 4% khung) ngang, <= max(1,5 bề cao, 3%) dọc)
+  CHỈ khi cùng màu, điểm thấp hơn ghép IoU/gần để không cướp vết khác. Hụt quét chưa xoá đếm trong 2 s (trước 1 s), đổi ID sau 2,5 s.
+  Không đổi số lần xác nhận (đỏ/vàng 2, xanh 3), ngưỡng màu, giữ thẻ, T1/T2, Camera, Overlay.
+- Chạy lại trên log bằng android-adas/tools/tlreplay: đèn đỏ 15:14 hiện sớm hơn 3 s (4 → 6 lần quét hiện); các lần còn lại là
+  thấy đèn 1 lần lẻ (colorReject ~90% hộp sau NMS, quét ~1/s) nên chưa hiện — cần video 70mai để sửa phần màu. Chưa test xe.
+- Ô MAP (biển Waze/GOFA) trên Digital HUD: bỏ hết hạn 30 s tính từ lúc ĐỔI số (`navLimAt`). HUD P4 (ble_link.c C1) và Waze Data API chỉ gửi khi đổi,
+  nên ô MAP tắt sau 30 s dù GOFA vẫn có biển (log 05/12: BIEN HUD 60 lúc 15:14:53 → ô trống 15:15:23–15:28:30). Ô giữ theo kết nối nguồn
+  (hudOk/Waze ok), nguồn gửi 0 thì xoá. AdasService (dùng chung): chỉ 1 dòng trong hàm dựng Snap, cần ChatGPT review.
+- Cài đặt: dòng "Kêu khi vượt tốc độ" (4 nút + nhãn MỚI) bị ép cột chữ, nhãn MỚI bóp thành sọc dọc → giữ hàng nút NGANG HÀNG tiêu đề (chủ dự án chọn), tiêu đề có weight trong hàng wrap (chỉ tiêu đề co/xuống dòng), MỚI 1 dòng giữ cỡ, 4 nút đệm 15 thay 20 (SettingsView, UI ChatGPT, cần review).
+- Log: thêm dòng `AI TU KIEM <cài đặt> -> <backend> · <kết quả tự kiểm NPU>` khi nạp mô hình (trước chỉ xem được trong Kỹ thuật → Số liệu AI).
+- Cài đặt gọn (chủ dự án yêu cầu bỏ mục chưa làm/hoãn): ẩn "Mẫu xe 3D của mình" (3D đang ẩn, nút 3D GONE) và "Android Auto – kiểm tra USB" (chỉ là hướng dẫn, LANE chưa có màn Android Auto). Giữ nguyên hàm egoModelDialog()/aaGuide() để bật lại.
+- Ẩn mục Cài đặt "Dẫn đường" (vạch tuyến PiP, khoá HERE) theo chủ dự án; chỉ hiện khi đang dẫn (còn nút Kết thúc). Code Route/ShareLink giữ nguyên.
+- Đèn: giàn nhiều bóng cùng hướng — màu có >= 2 bóng và nhiều hơn hẳn màu khác thắng khi chọn màu chính (ảnh 05/12 tối: giàn 3 đèn XANH 56 s, 1 đèn ĐỎ nhỏ lệch trái → app báo DỪNG). Log 0.1.198 (nhánh Android Auto, TLight V160 cũ) chạy lại: chỉ 1/203 lần quét đổi R→G, không làm hỏng lần nào.
+## Issue #31 — VietMap Live widget (07/12/2026, Claude)
+- VmlWidget.kt: AppWidgetHost đọc widget VML 3.4.3 (tốc độ, biển, 2 ô cảnh báo: biển sắp tới + khoảng cách hoặc icon). Không SPP.
+- AdasService: VML là nguồn biển dự phòng sau Waze/GOFA theo luật 19/11; S1 gửi biển VML; gói V1 mới qua HudLink.sendVml.
+- Chưa build, chưa test xe; firmware chưa hiện V1. Chi tiết docs/lane/handoffs/issue-31.md.
+## CORE 2D (Claude) trên nền V160 c2aef74 — nhánh claude/lane-core2d-v160
+Chỉ thay đổi phần AI Vision (YOLO xe + Openpilot + hợp nhất). Không đổi Camera Engine (MirrorCam/CamSource), Digital HUD, BLE/HudLink, TLight; 3D vẫn ẩn. Chưa phát hành APK riêng (commit [skip ci]); chờ ChatGPT/CORE tích hợp.
+- `Fusion.kt` (mới): ByteTrack-lite cho xe/xe máy/tải/buýt/người, ID ổn định; chọn xe trước theo Path openpilot (hành lang ±0,95 m, trễ chuyển, xe chỉ YOLO cần 2 lần); chen ngang (≤20 m, bỏ qua khi rẽ/dưới 7 km/h); cắt ngang; trừ cản xe khi tính cự ly; `Fcw` có chế độ legacy (giống V156) và mới (chống báo giả khi tắc đường).
+- `Op.kt`: thêm laneStd/edgeStd (độ tin cậy vạch/lề) vào `Out`.
+- `AdasService.kt`: VehDet toàn khung cho mọi nguồn cam (bỏ điều kiện `camSrc=="phone" || scene3d`); nhịp VehDet 400/250/200 ms theo tốc độ, 1000 ms khi dừng đèn đỏ (nhường Traffic Light), giãn khi nóng; cặp khung openpilot 200±60 ms (cũ ±120); bỏ kết quả AI quá 700 ms, mất cam >1 s xoá xe trước/cảnh báo; log `PERF2D` 10 s (FPS, ms suy luận, tuổi kết quả, mất track, cảnh báo); 70mai yaw −1°.
+- `Overlay.kt`: khung theo vai trò (xe trước/CHEN/cắt ngang), vạch đỏ cắt quanh khung xe, vạch/lề/đường chỉ vẽ tới đoạn đủ tin cậy (ẩn ở giao lộ).
+- `Bench.kt` (mới) + `MainActivity.kt`: Kỹ thuật › "Báo cáo nhận diện 2D", "Đo hiệu năng AI (CPU/GPU/NPU)".
+- `tools/core2d/`: benchmark 5 video Record 02–03/12 (V156 → CORE 2D: nhảy xe trước 65→27, vàng giả <25 km/h 51→10, rung cự ly đứng yên 0,35→0,17 m).
+- Chưa kiểm nghiệm thực địa. Bàn giao chi tiết: `docs/CORE2D_BAN_GIAO.md`.
+- 04/12 (sửa theo 4 video Record 04/12, chỉ `Fusion.kt`): xe cắt ngang/ngược chiều < 1,5 s không làm xe trước, chặn vận tốc tiếp cận ảo (hết PHANH giả giao lộ 06:44:48); xe trước chỉ YOLO tối đa vàng; cùng vết vừa đo bằng openpilot cần ~1,2 s mới chuyển sang cự ly YOLO + hiệu chỉnh tỉ lệ theo vết; dừng: chống rung/nhảy, sửa lỗi giữ mãi cự ly; openpilot chớp mất xe xa giữ 1 s. 9 video: nhảy xe trước 218→88, rung đứng yên 06:55 1,8→0,1 m. Chi tiết `docs/lane/handoffs/issue-22.md`.
+- 04/12: nhắc khoảng cách theo luật tách khỏi FCW — vàng do thiếu khoảng cách tối thiểu (TT38 / 1 giây) chỉ hiện khi kéo dài 3 s, không kêu; đỏ/PHANH không đổi. 9 video: vàng 134→13.

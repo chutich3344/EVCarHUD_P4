@@ -70,10 +70,14 @@ class Snap(
     /** 1 dong thong so ngan luon hien (AI, xe, vach, hieu chinh, log, camera). */
     var stat = ""
     /** Bien toc do dang ap dung (camera doc), bien vua qua (anh that + bien phu), dang vuot toc do. */
+    var navDisplayLimit: Int? = null
+    var navDisplaySource: String? = null
     var limit: Int? = null
     var objs: List<SignDet.Obj>? = null   // xe/nguoi YOLOX (de ghi loai xe truoc)
     var bd: String? = null   // 30/11: day nha 2 ben duong theo ban do (JSON, RoadInfo.facades) cho canh 3D
     var wide: List<SignDet.Obj>? = null   // xe/nguoi TOAN KHUNG (VehDet) khi man canh 3D dang bat
+    /** CORE 2D: vet xe (ByteTrack), xe truoc hop nhat, chen ngang, gioi han ve vach / duong di. */
+    var fz: Fusion.Res? = null
     var wideSeq = 0L   // moc lan nhan (de canh 3D chi cap nhat vet khi co lan nhan MOI, khong lap lai list cu 20 lan/giay)
     var wideAge = 0L   // tuoi lan nhan do (ms)
     var cal = true     // camera da hieu chinh xong VA thi giac tin duoc (khong: vach openpilot chao -> canh 3D lam muot manh, bo khung vo ly)
@@ -96,6 +100,10 @@ class Snap(
     var tlLamps: List<TLight.Lamp>? = null
     /** Huong duoc di theo mui ten xanh ("U" di thang, "L" re trai, "R" re phai; "" = khong co). */
     var tlGo = ""
+    /** 05/12 thanh so lieu moi (HudBar): bien camera doc (AI) va bien theo app/ban do (MAP) tach rieng + ten nguon. */
+    var limCam: Int? = null
+    var limNav: Int? = null
+    var limNavSrc: String? = null
 }
 
 /**
@@ -123,6 +131,8 @@ class AdasService : Service() {
     var onSnap: ((Snap) -> Unit)? = null
     /** Khung xem truoc tu ve (640x360) tu chinh luong anh AI: nhieu may khong cho mo 2 luong camera cung luc. */
     var onPreview: ((Bitmap) -> Unit)? = null
+    /** 05/12: chia 1 anh xem cho ca man dien thoai va man xe (Android Auto). */
+    private val prevFan: (Bitmap) -> Unit = { bm -> if (uiVisible) onPreview?.invoke(bm); com.evcarhud.adas.car.CarBus.preview(bm) }
     private val prevBmp = Array(2) { Bitmap.createBitmap(PW, PH, Bitmap.Config.ARGB_8888) }
     private val prevPx = IntArray(PW * PH)
     private val sharpPx = IntArray(PW * PH)      // bo dem lam net preview (unsharp nhe)
@@ -138,6 +148,8 @@ class AdasService : Service() {
     @Volatile private var measHz = 0
     var uiVisible = false
         set(v) { field = v; main.post { applyRate() } }
+    /** 05/12: giao dien dang mo tren dien thoai HOAC man xe Android Auto (car/CarBus). */
+    private val showing get() = uiVisible || com.evcarhud.adas.car.CarBus.active
 
     // ---- trang thai (luong chinh) ----
     @Volatile private var targetHz = 10
@@ -214,12 +226,46 @@ class AdasService : Service() {
     private var wide: List<SignDet.Obj>? = null
     private var wideAt = 0L
     private var laneMk: IntArray? = null; private var laneMkAt = 0L
+    // ---- CORE 2D (03/12): YOLO + openpilot hop nhat ----
+    // CORE 2D: doi nguon / mat hinh lau -> thay moi Fusion + FCW (khong mang vet, cu ly, van toc tuong doi cua cam cu)
+    private val fusLock = Any()
+    @Volatile private var fus = Fusion()
+    @Volatile private var fcw = Fcw(false)
+    /** Moc reset (elapsedRealtime): ket qua YOLO / openpilot cua khung truoc moc nay (dang chay do dang) bi bo. */
+    @Volatile private var aiEpoch = 0L
+    /** Dang do hieu nang (Bench): tam dung openpilot + YOLO xe de khong tranh may voi ADAS. */
+    @Volatile var benchHold = false
+
+    private fun resetFusion(why: String) {
+        val now = SystemClock.elapsedRealtime()
+        synchronized(fusLock) { aiEpoch = now; fus = Fusion(); fcw = Fcw(false); lastFus = null }
+        vehAt = 0L
+        main.post { wide = null; wideAt = 0L }
+        clog?.line("CORE2D reset $why")
+    }
+
+    /** Toc do hien tai km/h (GPS neu moi, khong thi pose openpilot) - cho MainActivity kiem tra truoc khi do Bench. */
+    fun speedKmh(): Float = if (SystemClock.elapsedRealtime() - gpsAt < 3000 && gpsKmh >= 0) gpsKmh else maxOf(0f, poseKmh)
+    /** GPS con moi (< 3 s): nguon toc do doc lap voi AI (pose dung cap nhat khi benchHold). */
+    fun gpsFresh(): Boolean = SystemClock.elapsedRealtime() - gpsAt < 3000 && gpsKmh >= 0
+    @Volatile private var vehAt = 0L          // moc khung cua lan YOLO moi nhat
+    private var vehN = 0; private var vehNAt = 0L; @Volatile private var vehHz = 0
+    private var ageSum = 0L; private var ageN = 0; private var staleN = 0; private var ageMax = 0L
+    private var pair30 = 0; private var pair60 = 0
+    private var wN1 = 0; private var wN2 = 0; private var wN3 = 0; private var lastLvCnt = 0; private var cutN = 0
     private var limit: Int? = null
     private var limitAt = 0L
     private val votes = ArrayList<Triple<Long, Int, Float>>()
     private var waze: WazeModLink? = null
     private var wazeTry = 0L
     private var navLim: Int? = null     // bien toc do Waze/GOFA tu HUD
+    // VietMap Live doc qua widget (VmlWidget.kt): bien hien tai + 2 canh bao sap toi -> S1 + V1 len HUD
+    private var vml: VmlWidget? = null
+    private var vmlData: VmlWidget.Data? = null
+    private var vmlLim: Int? = null
+    private var vmlLimAt = 0L
+    private var vmlCam = false
+    private var vmlSent = ""; private var vmlSentAt = 0L
     private var navLimAt = 0L
     private var sigSent = -1; private var sigAt = 0L
     @Volatile private var spdAt = 0L   // luc vua thay bien toc do -> doc day hon 2,5 s de du phieu chot so
@@ -228,18 +274,10 @@ class AdasService : Service() {
     private var overBeepAt = 0L
     val beeper = Beeper()
     private var lastLvLog = 0
-    private var vrelF = Float.NaN
-    private var vrelT = 0L
-    private var l3Since = 0L
-    private var l3Hold = 0L
-    private var l2n = 0
     // Do tin thi giac: sai lech |toc do model (poseVx) - GPS|. Cam goc rong meo (70mai) lam model hong
     // (poseVx ~0 du chay 50 km/h) -> van toc/cu ly xe truoc rac -> chan canh bao phanh oan.
     private var poseErrF = Float.NaN
     private var poseErrT = 0L
-    // EMA nhanh/cham cua cu ly xe truoc -> do "xe truoc co THAT SU lai gan khong" (chong phanh ao).
-    private var leadXfast = Float.NaN
-    private var leadXslow = Float.NaN
     private var ldwSide = '-'
     @Volatile private var lastMs = 0
 
@@ -251,6 +289,8 @@ class AdasService : Service() {
     private var calYaw = 0.0
     private var calRoll = 0.0
     private val CAL70_PITCH = -0.22   // 70mai chuc xuong (diem tu duoi tam anh)
+    // 03/12: 4 video Record 02-03/12, huong chuyen dong openpilot thay khi chay thang lech deu -0,9..-1,2 do -> 70mai gan lech ~1 do
+    private val CAL70_YAW = -0.017
     private var gP = Double.NaN
     private var gR = 0.0
     private var geomAt = 0L
@@ -274,7 +314,7 @@ class AdasService : Service() {
         // 70mai gan tren kinh, chuc xuong manh: diem tu nam DUOI tam anh -> pitch ~ -0.22 rad (do bang diem tu
         // 1426,1087 @2880, f=1262). 70mai KHONG tu hieu chinh pitch (chi cam DT) nen phai co mac dinh dung.
         // Neu pitch da luu ~0 (chua hieu chinh) thi nap mac dinh; giu lai neu nguoi dung da keo diem tu that.
-        if (prefs.camSrc == "70mai" && kotlin.math.abs(calPitch) < 0.02) { calPitch = CAL70_PITCH; calYaw = 0.0 }
+        if (prefs.camSrc == "70mai" && kotlin.math.abs(calPitch) < 0.02) { calPitch = CAL70_PITCH; calYaw = CAL70_YAW }
         // 30/11 (log 17:27 cam DT: pitch 1,3-1,5 rad = may dat nam / doc khac kieu ngang): goc vo ly -> bo, ve 0 cho openpilot tu khop
         if (abs(calPitch) > MAX_TILT || abs(calRoll) > MAX_TILT) { calPitch = 0.0; calRoll = 0.0 }
         startGravity()
@@ -283,6 +323,8 @@ class AdasService : Service() {
             try {
                 model = OpModel(this, prefs.accel)
                 loadMsg = ""
+                // 05/12: ghi ket qua tu kiem NPU vao log (truoc chi hien trong Chan doan AI) -> biet vi sao Tu dong (NPU) lai chay CPU
+                model?.let { m -> clog?.line("AI TU KIEM ${prefs.accel} -> ${m.backend} · ${m.selfTest}") }
             } catch (e: Throwable) {
                 Log.e(TAG, "model", e); loadMsg = "Lỗi mô hình: ${e.message}"
             }
@@ -295,9 +337,22 @@ class AdasService : Service() {
         }
         signDb = SignDb(this); camDb = CamDb(this); road = RoadInfo { m -> clog?.line(m) }
         waze = WazeModLink(this, { m -> clog?.line(m) }) { b -> onWaze(b) }.also { it.start() }
+        vml = VmlWidget(this, { m -> clog?.line(m) }) { d -> onVml(d) }.also { it.start() }
         signDet = SignDet(this, { ob -> main.post { objs = ob; objsAt = SystemClock.elapsedRealtime() } }) { hits -> main.post { onSigns(hits) } }
-        vehDet = VehDet(this) { ob, lm, fAt -> main.post { wide = ob; wideAt = fAt; if (lm != null) { laneMk = lm; laneMkAt = wideAt }
-            if (targetHz == 0 && uiVisible) publishScene() } }   // 23/11: AI nghi (xe dung lau) van day xe YOLO len canh 3D
+        vehDet = VehDet(this) { ob, lm, fAt ->
+            // CORE 2D: theo vet + chieu mat duong ngay tren luong YOLO (khong cho luong chinh)
+            val o = lastOut; val g = geom
+            val vms = (if (SystemClock.elapsedRealtime() - gpsAt < 3000 && gpsKmh >= 0) gpsKmh else maxOf(0f, poseKmh)) / 3.6f
+            // khung chup truoc lan reset (doi nguon / noi lai cam): bo, khong dua vao vet moi
+            if (fAt < aiEpoch) return@VehDet
+            synchronized(fusLock) {
+                if (fAt < aiEpoch) return@VehDet
+                fus.camH = prefs.camH; fus.hood = minOf(prefs.hood, 0.97f)
+                fus.onDets(ob.map { Fusion.Box(it.cls, it.conf, it.x1, it.y1, it.x2, it.y2) }, fAt, g, o, vms, o?.poseRz ?: 0f)
+            }
+            vehAt = fAt; vehN++
+            main.post { wide = ob; wideAt = fAt; if (lm != null) { laneMk = lm; laneMkAt = wideAt }
+            if (targetHz == 0 && showing) publishScene() } }   // 23/11: AI nghi (xe dung lau) van day xe YOLO len canh 3D
         tlight = TLight(this) { r -> main.post { onTLight(r) } }
         hud = HudLink(this) { m, ok -> hudMsg = m; hudOk = ok; publishIdle() }.also {
             it.onMac = { a -> prefs.hudMac = a; clog?.hudMac = a }
@@ -338,7 +393,7 @@ class AdasService : Service() {
         Nav.listeners -= navL
         try { (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locL) } catch (_: Exception) {}
         ai.post { model?.close(); model = null; aiThread.quitSafely() }
-        waze?.stop(); signDet?.release(); vehDet?.release(); tlight?.release(); road?.release(); signDb?.flush(); camDb?.flush()
+        waze?.stop(); vml?.stop(); signDet?.release(); vehDet?.release(); tlight?.release(); road?.release(); signDb?.flush(); camDb?.flush()
         clog?.line("dung app"); clog?.close()
         super.onDestroy()
     }
@@ -354,19 +409,46 @@ class AdasService : Service() {
         // bo bao loi cua nguon cu (vd. cam guong da tat sau khi doi ve camera dien thoai)
         val err: (String) -> Unit = { e -> main.post { if (me == null || cam === me) { loadMsg = e; publishIdle() } } }
         try {
-            me = if (prefs.camSrc != "phone") MirrorCam(this, ::onFrame, err, { main.post { rebuildGeom() } }, { clog?.line("cam wifi: $it") }, prefs.camSrc, prefs.camHd)
+            // 06/12: cong tac thu 'Giai ma nhanh 70mai' (mac dinh tat) -> Mai70Cam; tat = MirrorCam/FFmpeg nhu V179
+            // 06/12 Kevin bat thu -> den + vang app (loi native, khong bat duoc). Dau "dang thu": ghi TRUOC khi mo (commit),
+            // xoa sau 20 s co hinh. Mo app lai ma dau con -> lan truoc vang -> tu tat cong tac, ve FFmpeg.
+            val sp70 = getSharedPreferences("mai70_engine", MODE_PRIVATE)
+            if (prefs.mai70Fast && sp70.getBoolean("trying", false)) {
+                prefs.mai70Fast = false; sp70.edit().putBoolean("trying", false).commit()
+                clog?.line("MAI70 lan truoc vang app -> tu tat Giai ma nhanh, ve FFmpeg")
+                main.post { loadMsg = "Giải mã nhanh 70mai lỗi trên máy này, đã tự tắt"; publishIdle() }
+            }
+            if (prefs.camSrc == "70mai" && prefs.mai70Fast) {
+                sp70.edit().putBoolean("trying", true).commit()
+                main.postDelayed({ if (cam is Mai70Cam && SystemClock.elapsedRealtime() - lastFrameAt < 2000) sp70.edit().putBoolean("trying", false).apply() }, 20_000)
+            }
+            me = if (prefs.camSrc == "70mai" && prefs.mai70Fast) Mai70Cam(this, ::onFrame, err, { main.post { rebuildGeom() } }, { clog?.line("cam wifi: $it") }, prefs.camHd)
+            else if (prefs.camSrc != "phone") MirrorCam(this, ::onFrame, err, { main.post { rebuildGeom() } }, { clog?.line("cam wifi: $it") }, prefs.camSrc, prefs.camHd)
             else CamSource(this, ::onFrame, err)
             cam = me
         } catch (e: Exception) { loadMsg = "Không có camera: ${e.message}" }
     }
 
     private var pendingCam: Runnable? = null
+    fun ensureSavedCam() {
+        if(pendingCam!=null) return
+        val now=SystemClock.elapsedRealtime()
+        if(cam?.isOpen==true) {
+            if(lastFrameAt>0L && now-lastFrameAt<2000L) { clog?.line("CAM165 live reuse ${prefs.camSrc}"); return }
+            if(now-camOpenAt<30000L) { clog?.line("CAM165 connecting ${prefs.camSrc}"); return }
+            if(prefs.camSrc!="phone") { restartCam(); return }
+        }
+        if(cam==null) { makeCam(); rebuildGeom() }
+        applyRate()
+    }
 
     /** Tat DUT cam cu roi moi mo cam moi. Neu cam cu la cam Wi-Fi (MirrorCam) thi cho 2s cho luong+mang cu
      *  dut han (bao "Dang ngat ket noi cu, cho 2s") -> cam moi noi SACH, khong bi 2 cam giành mang. */
     private fun rebuildCamGuarded() {
-        val wifiOld = cam is MirrorCam
+        val wifiOld = cam is MirrorCam || cam is Mai70Cam
         lastFrameAt=0L
+        tlTrack.clear(); tlResAt=0L
+        resetFusion("doi/mo lai cam")
         cam?.release(); cam = null
         pendingCam?.let { main.removeCallbacks(it) }
         val go = Runnable { pendingCam = null; loadMsg = ""; makeCam(); rebuildGeom(); applyRate() }
@@ -379,7 +461,7 @@ class AdasService : Service() {
     /** Doi nguon camera (dien thoai <-> cam guong Wi-Fi). */
     fun switchCam() {
         // cam guong: goc lap tu 3 clip 17/11 (cui -0,04, lech 0,09); tu hieu chinh yaw chay tiep. Dien thoai: lay lai tu trong luc
-        if (prefs.camSrc == "mirror") { calPitch = -0.04; calYaw = 0.09; calRoll = 0.0 } else if (prefs.camSrc == "70mai") { calPitch = CAL70_PITCH; calYaw = 0.0; calRoll = 0.0 } else { calYaw = 0.0; gP = Double.NaN }
+        if (prefs.camSrc == "mirror") { calPitch = -0.04; calYaw = 0.09; calRoll = 0.0 } else if (prefs.camSrc == "70mai") { calPitch = CAL70_PITCH; calYaw = CAL70_YAW; calRoll = 0.0 } else { calYaw = 0.0; gP = Double.NaN }
         prefs.calibrated = false; yawGood = 0
         saveCalib()
         rebuildCamGuarded()
@@ -431,7 +513,7 @@ class AdasService : Service() {
     fun setAuto(on: Boolean) {
         prefs.autoCalib = on
         if (on) {
-            if (prefs.camSrc == "mirror") { calPitch = -0.04; calYaw = 0.09; calRoll = 0.0 } else if (prefs.camSrc == "70mai") { calPitch = CAL70_PITCH; calYaw = 0.0; calRoll = 0.0 } else { calYaw = 0.0; calRoll = 0.0; gP = Double.NaN }
+            if (prefs.camSrc == "mirror") { calPitch = -0.04; calYaw = 0.09; calRoll = 0.0 } else if (prefs.camSrc == "70mai") { calPitch = CAL70_PITCH; calYaw = CAL70_YAW; calRoll = 0.0 } else { calYaw = 0.0; calRoll = 0.0; gP = Double.NaN }
             prefs.calibrated = false; yawGood = 0
             saveCalib(); rebuildGeom()
             clog?.line("bat tu hieu chinh = hoc lai tu dau")
@@ -453,7 +535,7 @@ class AdasService : Service() {
         val c = cam ?: return "Chưa có camera"
         val hf = if (c.fisheye) Math.toDegrees(c.size.width / c.focalPx) else Math.toDegrees(2 * atan(c.size.width / 2 / c.focalPx))
         fun d(r: Double) = "%.1f°".format(Math.toDegrees(r))
-        return "Camera ${c.size.width}x${c.size.height}, góc ngang ${"%.0f".format(hf)}° (${c.focalSrc}${(c as? MirrorCam)?.let { " · " + it.status } ?: ""})\nCúi ${d(calPitch)} · lệch ${d(calYaw)} · nghiêng ${d(calRoll)}" +
+        return "Camera ${c.size.width}x${c.size.height}, góc ngang ${"%.0f".format(hf)}° (${c.focalSrc}${((c as? MirrorCam)?.status ?: (c as? Mai70Cam)?.status)?.let { " · $it" } ?: ""})\nCúi ${d(calPitch)} · lệch ${d(calYaw)} · nghiêng ${d(calRoll)}" +
             (if (prefs.autoCalib) (if (prefs.calibrated) " · tự hiệu chỉnh xong" else " · đang tự hiệu chỉnh") else " · chỉnh tay") +
             "\n" + aiInfo() + "\n${if (targetHz == 0) 0 else measHz} lần/giây · ${gpsKmh.roundToInt()} km/h · mép taplo ${(prefs.hood * 100).roundToInt()}% · pin ${batt.roundToInt()}°"
     }
@@ -606,10 +688,12 @@ class AdasService : Service() {
         val now = SystemClock.elapsedRealtime()
         // chi coi la "rot that su" khi gap >1.5s (giat nhe cam Wi-Fi binh thuong <1.5s van bao duoc);
         // cho on dinh ngan 0.8s -> khong tat canh bao va cham oan khi cam chi giat vat.
-        if (lastFrameAt != 0L && now - lastFrameAt > 1500) camSettleUntil = now + 800
+        if (lastFrameAt != 0L && now - lastFrameAt > 1500) { camSettleUntil = now + 800; resetFusion("mat hinh ${now - lastFrameAt} ms") }
         lastFrameAt = now
-        val cb = onPreview
-        if (uiVisible && cb != null && now - lastPrev >= (if (hot >= 1) 200 else 100)) { lastPrev = now; try { drawPreview(im, cb) } catch (e: Exception) { Log.w(TAG, "prev", e) } }
+        // 05/12: anh xem gui ca man dien thoai (onPreview) lan man xe (CarBus)
+        val car = com.evcarhud.adas.car.CarBus.active
+        val cb: ((Bitmap) -> Unit)? = if (car) prevFan else if (uiVisible) onPreview else null
+        if (cb != null && now - lastPrev >= (if (hot >= 1) 200 else 100)) { lastPrev = now; try { drawPreview(im, cb) } catch (e: Exception) { Log.w(TAG, "prev", e) } }
         else if (now - lastPrev >= 1000) { lastPrev = now; try { bright = meanY(im) } catch (_: Exception) {} }
         if (now - hoodAt >= 300) { hoodAt = now; try { hoodSample(im) } catch (_: Exception) {} }
         // doc bien: 2 lan/giay khi xe chay, 1 lan/giay khi may am, dung khi nong
@@ -618,11 +702,12 @@ class AdasService : Service() {
             sd.objsOn = true   // nhan loai xe gio chi tren vung quanh xe truoc (192x192), du nhe de luon bat
             sd.offer(im, cam?.flip == true, (if (prefs.perf == 0) 2L else 1L) * when (hot) { 0 -> if (now - spdAt < 2500) 200 else 500; 1 -> if (now - spdAt < 2500) 500 else 1000; else -> 2000 })
         }
-        // man 3D: nhan xe toan khung 4 lan/giay (may am 2, nong thi dung)
-        if (uiVisible && hot < 2 && (prefs.camSrc == "phone" || scene3d)) vehDet?.let { vd ->
+        // CORE 2D (03/12): YOLO toan khung TACH khoi man 3D - chay voi moi nguon cam (70mai, Sinjet, DT), ca khi tat man hinh
+        // (canh bao HUD can no). Tan suat theo toc do / nhiet / den do; nong muc 2 thi dung.
+        if (hot < 2 && !benchHold) vehDet?.let { vd ->
             val g = geom; val p = FloatArray(2)
             val top = if (g != null && g.project(1000f, 0f, 0f, p, 0)) ((p[1] - 0.06f * g.w) / g.h) else 0.3f
-            vd.offer(im, cam?.flip == true, top, if (hot == 0) (if (prefs.camSrc != "phone" || prefs.perf == 0) 250L else 150L) else 500L, g, lastOut)
+            vd.offer(im, cam?.flip == true, top, vehPeriod(now), g, if (scene3d) lastOut else null)
         }
         // den giao thong: chi khi xe cham/dung (gan giao lo), thua; nong thi thua hon, rat nong thi tat
         if (prefs.tlight && hot < 3) tlight?.let { tl ->
@@ -631,9 +716,9 @@ class AdasService : Service() {
             // Nay: dung 450 ms (dung cho do thi AI openpilot da nghi con 2 lan/giay nen du may), chay 600 ms + quet phong to den xa;
             // nong 1 chi x1,5; tiet kiem x1,5.
             if (v < TL_MAX_KMH) {
-                val base = if (v < 3) 300f else if (v < 35) 500f else 850f   // 35..50 km/h: van quet (thua) de bat den tu xa
+                val base = if (v < 3) 250f else if (v < 35) 400f else 500f   // 35..50 km/h: van quet (thua) de bat den tu xa
                 val k = when (hot) { 0 -> 1f; 1 -> 1.5f; else -> 2.5f } * (if (prefs.perf == 0) 1.5f else 1f)
-                tl.offer(im, cam?.flip == true, (base * k).toLong(), zoom = v >= 3 && hot < 2)
+                tl.offer(im, cam?.flip == true, (base * k).toLong(), zoom = hot < 2)
             }
         }
         val hz = targetHz
@@ -654,7 +739,7 @@ class AdasService : Service() {
             } catch (e: Exception) { im.close(); preBusy = false }
             return
         }
-        if (hz <= 0 || busy || model == null || now - lastAccept < per * 0.85 || (hz <= 4 && preAt > lastAccept && (preBusy || now - preAt < 185))) { im.close(); return }
+        if (benchHold || hz <= 0 || busy || model == null || now - lastAccept < per * 0.85 || (hz <= 4 && preAt > lastAccept && (preBusy || now - preAt < 185))) { im.close(); return }
         lastAccept = now
         busy = true
         val yRow: Int; val uvRow: Int; val uvPix: Int
@@ -726,7 +811,7 @@ class AdasService : Service() {
         main.post {
             try {
                 val now=SystemClock.elapsedRealtime()
-                if(now-postedAt<250L && lastFrameAt>0L && now-lastFrameAt<1000L && onPreview===cb) cb(bm)
+                if(now-postedAt<250L && lastFrameAt>0L && now-lastFrameAt<1000L && (onPreview===cb || cb===prevFan)) cb(bm)
                 if(now-previewLogAt>5000L) { previewLogAt=now; clog?.line("PREV157 convert=${postedAt-previewStart}ms mainWait=${now-postedAt}ms") }
             } finally { previewPosted.set(false) }
         }
@@ -863,12 +948,16 @@ class AdasService : Service() {
             val err = abs((ts - ringT[j]) - 200)
             if (err < bestErr) { bestErr = err; best = j }
         }
-        if (bestErr > 120) best = slot
-        pairMs = ts - ringT[best]; pairAll++; if (best == slot) pairBad++
+        // CORE 2D: cap khung phai cach 200 +- 60 ms (truoc +-120 ms: 80-320 ms van nhan -> pose/van toc lech)
+        if (bestErr > PAIR_TOL) best = slot
+        pairMs = ts - ringT[best]; pairAll++; if (best == slot) pairBad++ else if (bestErr <= 30) pair30++ else pair60++
         // 23/11 toi (gop y P0): cap khung hong (2 khung giong nhau) -> KHONG chay mo hinh, giu vach lan truoc
         // (khung nay da vao ring nen lan sau co cap dung). Chi chap nhan cap hong khi da >2 s khong co ket qua (moi mo cam).
         if (best == slot && t0 - goodPairAt < 2000) { pairSkip++; return }
         if (best != slot) goodPairAt = t0
+        // CORE 2D: khung qua cu (cam tre / dồn hang) -> bo, khong chay mo hinh tren anh da qua thoi diem canh bao
+        val fAge = frameAge(ts, wall)
+        if (fAge > STALE_MS) { staleN++; return }
         System.arraycopy(ringMed[best], 0, img, 0, Op.PACK); System.arraycopy(ringMed[slot], 0, img, Op.PACK, Op.PACK)
         System.arraycopy(ringBig[best], 0, big, 0, Op.PACK); System.arraycopy(ringBig[slot], 0, big, Op.PACK, Op.PACK)
 
@@ -898,7 +987,7 @@ class AdasService : Service() {
                 } else java.util.Arrays.fill(feat, k * Op.HID_N, (k + 1) * Op.HID_N, 0f)
             }
             // duong di chi de ve tren man hinh (HUD khong dung): chay nen thi bo cho mat may
-            if (span >= 1500 && uiVisible) m.runPolicy(feat)?.let { Op.parsePlan(it, o) }
+            if (span >= 1500 && showing) m.runPolicy(feat)?.let { Op.parsePlan(it, o) }
         }
         lastMs = (SystemClock.elapsedRealtime() - t0).toInt()
         aiCount++
@@ -930,47 +1019,49 @@ class AdasService : Service() {
         }
         if (side != '-') { ldwSide = side; ldwHoldUntil = wall + 1200 }
         val ldw = if (wall < ldwHoldUntil && prefs.ldwOn) ldwSide else '-'
-        var leadM: Float? = null; var ttc: Float? = null; var level = 0
-        if (o.leadProb > 0.5f && o.leadX > 0) {
-            leadM = o.leadX
-            // cu ly xe truoc THAT SU co lai gan khong (dao ham leadX qua EMA nhanh/cham): model co the bao sai
-            // cu ly (bao gan 5-9m dung yen) -> neu khoang cach khong thuc su co lai thi KHONG phu do PHANH oan.
-            if (wall - vrelT > 1500 || leadXfast.isNaN()) { leadXfast = o.leadX; leadXslow = o.leadX }
-            else { leadXfast += 0.5f * (o.leadX - leadXfast); leadXslow += 0.12f * (o.leadX - leadXslow) }
-            val closingMeas = leadXslow - leadXfast   // >0 = cu ly dang co lai that su
-            // toc do tuong doi: lead v cua mo hinh tru toc do xe theo chinh mo hinh (cung thang do, khong tre nhu GPS), lam muot
-            val ego = if (o.poseVx > 0.5f) o.poseVx else vms
-            val raw = o.leadV - ego
-            vrelF = if (wall - vrelT > 1500 || vrelF.isNaN()) raw else vrelF + 0.3f * (raw - vrelF)
-            vrelT = wall
-            val vrel = vrelF
-            if (vrel < -1f) ttc = o.leadX / -vrel
-            if (v > 5 && o.leadX < Op.safeDist(v)) level = 1
-            // do nhay (cai dat): som / vua / muon
-            val t2 = when (prefs.fcwSens) { 0 -> 3.0f; 2 -> 2.0f; else -> 2.5f }
-            val t3 = when (prefs.fcwSens) { 0 -> 1.8f; 2 -> 1.2f; else -> 1.5f }
-            if (v > 15 && ttc != null && ttc < t2 && vrel < -2f) level = 2
-            if (v > 15 && ttc != null && ttc < t3 && vrel < -3f && o.leadX < 2f * Op.safeDist(v)) level = 3
-            // CHOT CHAN phanh ao:
-            //  (a) thi giac khong tin (cam goc rong meo lam model doan sai van toc/cu ly) -> khong canh bao/phanh.
-            //  (b) PHANH (muc 3) chi khi cu ly DO DUOC dang that su co lai; chi tin van toc model thi ha xuong muc 2.
-            if (level >= 2 && !visReliable) level = minOf(level, 1)
-            if (level >= 3 && closingMeas < 0.5f) level = 2
-        } else { vrelF = Float.NaN; leadXfast = Float.NaN; leadXslow = Float.NaN }
-        // PHANH chi bat khi muc 3 keo dai >= 0,4 s; da bat thi giu 2 s (khong chop tat lien tuc)
-        if (level >= 3) { if (l3Since == 0L) l3Since = wall } else l3Since = 0L
-        if (level >= 3 && wall - l3Since < 400) level = 2
-        if (level >= 3) l3Hold = wall + 2000 else if (wall < l3Hold && leadM != null) level = 3
-        // muc 2 can 2 lan lien tiep
-        if (level == 2) { l2n++; if (l2n < 2) level = 1 } else if (level < 2) l2n = 0
-        // cam vua rot/noi lai: khung dau hay nhay -> chan canh bao gia (khong keu PHANH oan)
-        if (wall < camSettleUntil) { level = 0; ttc = null; vrelF = Float.NaN; l3Since = 0L; l3Hold = 0L; l2n = 0 }
+        // ---- CORE 2D: xe truoc = hop nhat YOLO (vet ByteTrack) + openpilot; FCW chong bao gia khi tac duong ----
+        // khung nay nhan truoc lan reset (doi nguon / noi lai cam trong luc dang suy luan): bo
+        if (wall < aiEpoch) { staleN++; return }
+        val fw = fcw
+        val fr = synchronized(fusLock) {
+            if (wall < aiEpoch) null else {
+                fus.camH = prefs.camH
+                fus.onOp(o, wall)
+                fus.decide(o, wall, vms, o.poseRz, wall - vehAt < 700)
+            }
+        } ?: run { staleN++; return }
+        val leadM: Float? = fr.leadM
+        var level = fw.level(leadM, Float.NaN, fr.leadV ?: Float.NaN, o.poseVx, v, prefs.fcwSens, visReliable, wall, wall < camSettleUntil, fr.cutIn != null, fr.leadSrc == 'Y')
+        val ttc: Float? = fw.ttc
+        // ket qua da qua han luc tinh xong (AI cham / cam dong): khong canh bao tren du lieu cu
+        val doneAge = frameAge(ts, SystemClock.elapsedRealtime())
+        if (doneAge > STALE_MS) { staleN++; level = 0 }
+        ageSum += doneAge; ageN++; ageMax = maxOf(ageMax, doneAge)
+        lastFus = fr
         val near = leadM != null && (level > 0 || (ttc != null && ttc < 4f))
         calibYaw(o, v)
-        main.post { onResult(o, g, v, ldw, off, leadM, ttc, level, near) }
+        // moc khung theo elapsedRealtime (cung mien voi lastFrameAt / VehDet) de onResult kiem tra lai tuoi LUC GUI
+        val frameAt = SystemClock.elapsedRealtime() - doneAge
+        main.post { onResult(o, g, v, ldw, off, leadM, ttc, level, near, frameAt) }
     }
 
     private var lastNear = false
+    @Volatile private var lastFus: Fusion.Res? = null
+
+    /** Tuoi khung (ms) tu luc camera giao toi gio. Cam Wi-Fi: ts = luc giai ma (elapsedRealtime); cam DT: moc camera co the khac goc -> dung luc nhan. */
+    private fun frameAge(tsMs: Long, now: Long): Long = if (abs(now - tsMs) < 5000) maxOf(0L, now - tsMs) else maxOf(0L, now - lastAccept)
+
+    /** Chu ky YOLO toan khung (ms): theo toc do, nhiet, den do, man hinh. */
+    private fun vehPeriod(now: Long): Long {
+        val v = if (now - gpsAt < 3000 && gpsKmh >= 0) gpsKmh else poseKmh
+        var p = when { v < 3 -> 400L; v < 60 -> 250L; else -> 200L }
+        if (tlRest(v)) p = 1000L                      // dung den do: nhuong may cho doc den + dem giay
+        if (hot == 1) p *= 2
+        if (!uiVisible) p = maxOf(p, 333L)            // chay nen (chi HUD): van du cho canh bao
+        if (prefs.perf == 0) p = p * 3 / 2
+        if (targetHz == 0 && !scene3d) p = maxOf(p, 1000L)   // xe do / AI nghi
+        return p
+    }
 
     /** Dong thong so ngan tren man (nhu video demo) de chup man hinh khi chay thu. */
     private fun statLine(o: Op.Out?): String {
@@ -986,6 +1077,7 @@ class AdasService : Service() {
         return "$ai$det$pr · $cal · $src · $lg$sg$tg"
     }
     private var clog: CloudLog? = null
+    private var cutLogId = -1
     private var pairLogAt = 0L
     private var logAt = 0L
     private var lastXc = ""
@@ -1007,24 +1099,46 @@ class AdasService : Service() {
         // chan doan lane 3D (23/11): cap khung vao mo hinh + so lan doi hinh hoc, moi 10 s
         if (now - pairLogAt >= 10_000) { pairLogAt = now
             l.line("CORE cam=${prefs.camSrc} veh=${vehDet?.lastMs ?: -1}ms targetAI=$targetHz actualAI=$measHz hot=$hot")
+            l.line(perfLine()); resetPerf()
             l.line("cap khung ${pairMs}ms · hong $pairBad/$pairAll (bo $pairSkip) · doi hinh hoc $geomN · feed3d ${Scene3D.info}"); pairBad = 0; pairAll = 0; geomN = 0; pairSkip = 0 }
     }
 
-    private fun onResult(o: Op.Out, g: Op.Cam, v: Float, ldw: Char, off: Float?, leadM: Float?, ttc: Float?, level: Int, near: Boolean) {
+    /** P2: bao cao hieu nang 2D (10 s/lan vao log + Ky thuat > Bao cao 2D). */
+    fun perfLine(): String {
+        val now = SystemClock.elapsedRealtime()
+        val span = maxOf(1L, now - vehNAt)
+        vehHz = (vehN * 1000 / span).toInt()
+        val st = synchronized(fusLock) { fus.stats() }
+        return "PERF2D op ${if (targetHz == 0) 0 else measHz}/s ${lastMs}ms ${model?.backend ?: "-"} tuoi ${if (ageN > 0) ageSum / ageN else -1}/${ageMax}ms qua-han $staleN" +
+            " | yolo ${vehHz}/s ${vehDet?.lastMs ?: -1}ms tuoi ${if (vehAt > 0) now - vehAt else -1}ms | $st" +
+            " | canh bao vang $wN1 do $wN2 phanh $wN3 chen $cutN | cap +-30:$pair30 +-60:$pair60 hong $pairBad bo $pairSkip | nong $hot pin ${batt.roundToInt()}"
+    }
+    private fun resetPerf() { vehN = 0; vehNAt = SystemClock.elapsedRealtime(); ageSum = 0; ageN = 0; ageMax = 0; staleN = 0; pair30 = 0; pair60 = 0
+        wN1 = 0; wN2 = 0; wN3 = 0; cutN = 0; synchronized(fusLock) { fus.resetStats() } }
+
+    private fun onResult(o: Op.Out, g: Op.Cam, v: Float, ldw: Char, off: Float?, leadM: Float?, ttc: Float?, level: Int, near: Boolean, frameAt: Long) {
         if(lastFrameAt==0L || SystemClock.elapsedRealtime()-lastFrameAt>2000L) return
+        // CORE 2D: mat hinh > 1 s, hoac ket qua da qua han LUC GUI (luong chinh cham, cho trong hang doi) / thuoc lan truoc reset
+        // -> khong giu canh bao / xe truoc tu ket qua cu (ca man hinh lan goi A1 len HUD)
+        val nowR = SystemClock.elapsedRealtime()
+        val camStale = nowR - lastFrameAt > 1000L || nowR - frameAt > STALE_MS || frameAt < aiEpoch
+        val leadM = if (camStale) null else leadM; val ttc = if (camStale) null else ttc; val level = if (camStale) 0 else level
         lastNear = near
         val offCm = off?.let { (it * 100).roundToInt() }
         val s = Snap(o, g, prefs.camH, v, ldw, offCm, leadM, ttc, level, if (targetHz == 0) 0 else measHz, lastMs, model?.backend ?: "-",
             batt, thermal, stateCode(), stateMsg(), hudMsg, hudOk, lat, lon, bearing, gpsAt > 0)
-        s.hood = prefs.hood; camTag(s)
+        s.hood = prefs.hood; camTag(s); s.fz = lastFus?.takeIf { !camStale && nowR - it.at <= STALE_MS }
         s.stat = if (prefs.showDbg) statLine(o) else ""   // dong test chi hien khi bat "Hien so lieu" (Ky thuat)
         signSnap(s, v)
         if (prefs.showDbg) s.dbg = calibInfo()
         onSnap?.invoke(s)
+        com.evcarhud.adas.car.CarBus.snap(s)
         logTick(o, v, leadM)
         beeper.setVolume(prefs.vol)
         beeper.update(level, ldw, prefs.beep)
-        if (level >= 2 && level != lastLvLog) clog?.line("CANH BAO muc $level xe ${leadM?.roundToInt()} m ttc ${ttc?.let { "%.1f".format(it) }} v ${v.roundToInt()}")
+        if (level >= 2 && level != lastLvLog) clog?.line("CANH BAO muc $level xe ${leadM?.roundToInt()} m ttc ${ttc?.let { "%.1f".format(it) }} v ${v.roundToInt()} nguon ${lastFus?.leadSrc ?: '-'}")
+        if (level > lastLvLog) { if (level >= 1 && lastLvLog < 1) wN1++; if (level >= 2 && lastLvLog < 2) wN2++; if (level >= 3) wN3++ }
+        lastFus?.cutIn?.let { c -> if (c.id != cutLogId) { cutLogId = c.id; cutN++; clog?.line("CHEN NGANG ${SignDet.kind(c.cls)} ${c.X.roundToInt()} m ${if (c.side < 0) "trai" else "phai"} v ${v.roundToInt()}") } }
         lastLvLog = level
         val now = SystemClock.elapsedRealtime()
         if (now - lastSend >= 95) {
@@ -1090,7 +1204,7 @@ class AdasService : Service() {
             .filter { it.third >= 0.55f || it.second >= 2 }
             .maxWithOrNull(compareBy<Triple<Int, Int, Float>> { it.second }.thenBy { it.third })
         if (best != null) {
-            if (limit != best.first) clog?.line("BIEN TOC DO ${best.first} km/h" + (navLim?.let { if (it != best.first) " · LECH ${if (waze?.ok == true) "Waze" else "GOFA"} $it -> theo camera" else " · trung ${if (waze?.ok == true) "Waze" else "GOFA"}" } ?: ""))
+            if (limit != best.first) clog?.line("BIEN TOC DO ${best.first} km/h" + (navLim?.let { if (it != best.first) " · LECH ${navName()} $it -> theo camera" else " · trung ${navName()}" } ?: ""))
             limit = best.first; limitAt = now
         }
         if ((signDb?.size ?: 0) % 5 == 0) signDb?.flush()
@@ -1109,6 +1223,10 @@ class AdasService : Service() {
         val d = f.getOrNull(1)?.toIntOrNull() ?: -1
         setCam(t, d)
     }
+
+    /** 06/12 Kevin: bien HUD chuyen sang khong kem ten app -> truoc day luon ghi GOFA du HUD dang noi Waze.
+     *  Waze Mod noi thang, hoac nguoi dung chon nguon dan duong = Waze tren remote -> ghi Waze. */
+    private fun navName() = if (waze?.ok == true || prefs.navSrc == "waze") "Waze" else "GOFA"
 
     private fun setNavLim(k: Int, src: String) {
         val nl = if (k in 5..150) k else null
@@ -1137,6 +1255,42 @@ class AdasService : Service() {
         setCam(t, d)
     }
 
+    /** Tin VietMap Live tu widget. null = VML im / mat widget. Camera phat nguoi chi lay khi Waze Mod khong noi thang. */
+    private fun onVml(d: VmlWidget.Data?) {
+        vmlData = d
+        val k = d?.limit?.takeIf { it in 5..150 }
+        if (k != vmlLim) { clog?.line("BIEN VML ${k ?: "-"}"); vmlLim = k; vmlLimAt = SystemClock.elapsedRealtime() }
+        if (waze?.ok != true) {
+            val a = d?.alerts?.firstOrNull { it.code == 2 || it.code == 3 }
+            if (a != null) { setCam(if (a.code == 2) 'S' else 'R', a.m); vmlCam = true }
+            else if (vmlCam) { setCam(null, -1); vmlCam = false }
+        }
+        pushVml(SystemClock.elapsedRealtime())
+    }
+
+    /** Goi V1 len HUD: "V1|bien|t1|m1|v1|t2|m2|v2" (t = ma HLP: 8 bien sap toi v = km/h, 2/3 camera, 0 icon chua biet, "-" trong);
+     *  "V1|-" = het. Gui khi doi + 2 s/lan; HUD tu bo sau 5 s (firmware can them xu ly V1, ban cu bo qua goi la). */
+    private fun pushVml(now: Long) {
+        val h = hud ?: return
+        if (!hudOk) { vmlSent = ""; return }
+        val d = vmlData
+        val msg = if (d == null || !prefs.navLimit) "V1|-" else {
+            fun a(i: Int) = d.alerts.getOrNull(i)?.let { "${it.code}|${it.m}|${it.lim}" } ?: "-|0|0"
+            "V1|${d.limit}|${a(0)}|${a(1)}"
+        }
+        if (msg == "V1|-" && (vmlSent == "V1|-" || vmlSent.isEmpty())) return
+        if (msg == vmlSent && now - vmlSentAt < 2000) return
+        vmlSent = msg; vmlSentAt = now
+        h.sendVml(msg.toByteArray())
+    }
+
+    fun vmlStatus() = vml?.status ?: "chưa chạy"
+    fun vmlBound() = vml?.bound == true
+    fun vmlAllocate() = vml?.allocate()
+    fun vmlSave(id: Int) = vml?.save(id) == true
+    fun vmlDiscard(id: Int) { vml?.discard(id) }
+    fun vmlUnbind() { vml?.unbind() }
+
     fun logLine(m: String) { clog?.line(m) }
     fun diagnosticText(): String = clog?.snapshot() ?: ""
     fun wazeStatus() = waze?.status ?: "chưa chạy"
@@ -1163,10 +1317,10 @@ class AdasService : Service() {
         }
         val col = tlTrack.col
         // log tung lan quet (toi da 1 dong / 1,5 s) khi thay den: mau, tin cay %, tam x,y %, rong x cao % -> doi chieu loi tu xa
-        if (now - tlLogAt > 1500) {
+        if (col != before || now - tlLogAt > 1000) {
             tlLogAt = now
             fun p(x: Float) = (x * 100).roundToInt()
-            clog?.line("DENQ${if (r.night) " dem" else ""} ${r.ms}ms hien ${col ?: '-'}${if (tlTrack.go.isNotEmpty()) " di ${tlTrack.go}" else ""} chon ${tlTrack.want ?: '-'} accepted=${tlTrack.cur(now) ?: "-"} quet ${r.col ?: '-'}${r.sec?.let { "/$it" } ?: ""} · " +
+            clog?.line("DENQ${if (r.night) " dem" else ""} ${r.ms}ms hien ${col ?: '-'}${if (tlTrack.go.isNotEmpty()) " di ${tlTrack.go}" else ""} chon ${tlTrack.want ?: '-'} accepted=${tlTrack.cur(now) ?: "-"} ${tlTrack.trackInfo} ${r.diagnostic} quet ${r.col ?: '-'}${r.sec?.let { "/$it" } ?: ""} · " +
                 r.lamps.joinToString(" · ") { l -> "${l.col}${p(l.conf)} @${p((l.x1 + l.x2) / 2)},${p((l.y1 + l.y2) / 2)} ${p(l.x2 - l.x1)}x${p(l.y2 - l.y1)}${l.sec?.let { " so $it" } ?: ""}${l.arrow?.let { " mui $it${l.arrowCol ?: '?'}" } ?: ""}" })
         }
         if (col != before) {
@@ -1176,13 +1330,13 @@ class AdasService : Service() {
             // No proceed chime until ego-lane signal association is validated.
             applyRate()
         }
-        if (targetHz == 0 && uiVisible) publishScene()
+        if (targetHz == 0 && showing) publishScene()
         if (col != null) pushTl(now)                                   // doi mau / doi so: bao HUD ngay (khong cho nhip 1 giay)
     }
     /** Dang dung cho den do/vang: AI openpilot nghi bot. */
     private fun tlRest(v: Float): Boolean {
         val c = tlTrack.col ?: return false
-        return prefs.tlight && (c == 'R' || c == 'Y') && 'U' !in tlTrack.go && v < 3 && SystemClock.elapsedRealtime() - tlTrack.seenAt < tlTrack.holdMs
+        return prefs.tlight && (c == 'R' || c == 'Y') && v < 3 && SystemClock.elapsedRealtime() - tlTrack.seenAt < tlTrack.holdMs
     }
     /** Giu camera mo khi dung xe lau (xe do > 30 s) ma vua thay den trong 2 phut: van doc den / dem giay cho toi luc xanh. */
     private fun tlWait() = prefs.tlight && tlTrack.seenAt > 0 && SystemClock.elapsedRealtime() - tlTrack.seenAt < 120_000
@@ -1205,13 +1359,24 @@ class AdasService : Service() {
             if (camDist < 0 || left > -30) { s.camType = ct; s.camM = if (left >= 0) left else if (camDist < 0) null else 0 }
         }
         // uu tien: bien moi nhat giua bien camera doc va bien Waze/GOFA (HUD chuyen sang); khong co thi toc do mac dinh theo luat
-        val nl = if (prefs.navLimit && (hudOk || waze?.ok == true)) navLim else null
+        val nl0 = if (prefs.navLimit && (hudOk || waze?.ok == true)) navLim else null
+        // 05/12 (log 0.1.197, GOFA): HUD/Waze chi gui khi DOI so -> navLimAt la luc doi, khong phai luc nhan cuoi.
+        // Het han 30 s lam o MAP tat sau 30 s du GOFA van con bien (15:15-15:28 trong log). Giu theo ket noi nguon
+        // (hudOk / Waze ok) va so 0 tu nguon de xoa, khong het han theo thoi gian.
+        if(nl0!=null) { s.navDisplayLimit=nl0; s.navDisplaySource=navName() }
+        // 07/12 (#31): khong co Waze/GOFA thi lay bien VietMap Live (widget) cung luat
+        val useVml = nl0 == null && prefs.navLimit && vmlLim != null
+        val nl = if (useVml) vmlLim else nl0
+        val nlAt = if (useVml) vmlLimAt else navLimAt
         // luat 19/11: camera doc bien that la uu tien nhat. Doc xong so voi Waze/GOFA: trung so -> giu nguyen (van ghi nguon app);
         // khac so -> lay camera. Sau do Waze/GOFA doi so (sang duong khac) thi theo Waze/GOFA cho toi khi camera gap bien moi.
-        if (nl != null && (limit == null || limit == nl || navLimAt > limitAt)) { s.limit = nl; s.limitSrc = if (waze?.ok == true) "Waze" else "GOFA" }
+        if (nl != null && (limit == null || limit == nl || nlAt > limitAt)) { s.limit = nl; s.limitSrc = if (useVml) "VML" else navName() }
         if (s.limit == null && prefs.defLimit && gpsAt > 0) road?.cur?.let { d -> if (d.kmh != null) { s.limit = d.kmh; s.limitWhy = d.why } }
+        s.limCam = limit
+        if (nl != null) { s.limNav = nl; s.limNavSrc = if (useVml) "VML" else navName().uppercase() }
+        else if (prefs.defLimit && gpsAt > 0) road?.cur?.kmh?.let { s.limNav = it; s.limNavSrc = "MAP" }
         if (lastSign != null && now - lastSignAt <= 8000) s.sign = lastSign
-        if (prefs.tlight && s.camLive) { if(tlTrack.col != null && now-tlTrack.seenAt<tlTrack.holdMs) { s.tl=tlTrack.col; s.tlSec=tlTrack.cur(now) }; if(now-tlResAt<1200) { s.tlGo=tlTrack.go; s.tlLamps=tlTrack.lamps } }
+        if (prefs.tlight && s.camLive) { if(tlTrack.col != null && now-tlTrack.seenAt<minOf(tlTrack.holdMs,if(tlTrack.col=='G') 700L else 2000L)) { s.tl=tlTrack.col; s.tlSec=tlTrack.cur(now) }; if(now-tlResAt<1200) { s.tlGo=tlTrack.go; s.tlLamps=tlTrack.lamps } }
         val lim = s.limit
         s.over = lim != null && v > lim + 3
         // chi keu khi vuot bien that; toc do mac dinh chi hien chu (tranh keu sai tren duong ngoai do thi 80-90)
@@ -1232,9 +1397,11 @@ class AdasService : Service() {
 
     /** Snap khong co ket qua openpilot (AI dang nghi): thong so + xe YOLO cho man 3D / lop ve. */
     private fun publishScene() {
-        onSnap?.invoke(Snap(null, geom, prefs.camH, if (gpsAt > 0) maxOf(0f, gpsKmh) else 0f, '-', null, null, null, 0,
+        val s = (Snap(null, geom, prefs.camH, if (gpsAt > 0) maxOf(0f, gpsKmh) else 0f, '-', null, null, null, 0,
             if (targetHz == 0) 0 else measHz, lastMs, model?.backend ?: "-", batt, thermal, stateCode(), stateMsg(), hudMsg, hudOk, lat, lon, bearing, gpsAt > 0)
             .also { it.hood = prefs.hood; camTag(it); it.stat = if (prefs.showDbg) statLine(null) else ""; signSnap(it, it.vKmh); if (prefs.showDbg) it.dbg = calibInfo() })
+        onSnap?.invoke(s)
+        com.evcarhud.adas.car.CarBus.snap(s)
     }
 
     // ---------------- tan suat + nhiet ----------------
@@ -1255,7 +1422,7 @@ class AdasService : Service() {
         targetHz = hz
         val c = cam ?: return
         // Khong can camera: AI dung va khong ai xem man hinh -> tat han camera
-        if (hz == 0 && !uiVisible && !tlWait() && prefs.camSrc == "phone") { if (c.isOpen) c.close() }
+        if (hz == 0 && !showing && !tlWait() && prefs.camSrc == "phone") { if (c.isOpen) c.close() }
         else { if (!c.isOpen) { c.open(); camOpenAt = SystemClock.elapsedRealtime() }; c.setRate(if (hz == 0) 15 else hz) }
     }
 
@@ -1278,6 +1445,7 @@ class AdasService : Service() {
             pushNav()
             pushSign(now)
             pushTl(now)
+            pushVml(now)
             pushClock(now)
             if (now - wazeTry > 30_000 && waze?.ok != true) { wazeTry = now; waze?.start() }
             if (now - lastNotif > 10_000) { lastNotif = now; goForeground(notifText()) }
@@ -1289,7 +1457,10 @@ class AdasService : Service() {
     private fun pushSign(now: Long) {
         val h = hud ?: return
         if (!hudOk) { sigSent = -1; return }
-        val v = if (prefs.hudSign) (limit?.takeIf { now - limitAt <= 15 * 60_000L } ?: 0) else 0
+        val cam = limit?.takeIf { now - limitAt <= 15 * 60_000L }
+        // 07/12: HUD khong nhan VML truc tiep -> gui bien VML qua S1 khi camera chua doc / VML doi so sau camera (luat 19/11)
+        val vl = vmlLim?.takeIf { prefs.navLimit && (cam == null || vmlLimAt > limitAt) }
+        val v = if (prefs.hudSign) (vl ?: cam ?: 0) else 0
         if (v == sigSent && (v == 0 || now - sigAt < 5000)) return
         sigSent = v; sigAt = now
         h.sendSign("S1|$v".toByteArray())
@@ -1320,7 +1491,7 @@ class AdasService : Service() {
         val h=hud ?: return
         if(!hudOk) { tlSent=""; return }
         val fresh=prefs.tlight && lastFrameAt>0L && now-lastFrameAt<2000L
-        val c=tlTrack.col?.takeIf { fresh && now-tlTrack.seenAt<tlTrack.holdMs }
+        val c=tlTrack.col?.takeIf { fresh && now-tlTrack.seenAt<minOf(tlTrack.holdMs,if(tlTrack.col=='G') 700L else 2000L) }
         val dirs=if(fresh && now-tlResAt<1200L) tlTrack.go.filter { it in "LUR" } else ""
         val sec=if(c!=null) tlTrack.cur(now)?.toString() ?: "-" else "-"
         val live=c!=null || dirs.isNotEmpty()
@@ -1417,10 +1588,12 @@ class AdasService : Service() {
     companion object {
         private const val TAG = "AdasService"
         /** Den giao thong chi quet khi xe duoi toc do nay (gan giao lo / cho den). */
-        private const val TL_MAX_KMH = 50f
+        private const val TL_MAX_KMH = 70f
         private const val CH = "adas"
         private const val NID = 7
         const val ACTION_STOP = "stop"
+        private const val PAIR_TOL = 60L     // cap khung openpilot: 200 +- 60 ms
+        private const val STALE_MS = 700L    // ket qua AI cu hon muc nay (tinh tu luc cam giao khung) thi bo
         const val MAX_TILT = 0.55   // rad (~31 do): cui/nghieng lon hon = may dat sai huong, khong tin trong luc
         const val PW = 960            // anh xem (preview) ve 960x540 thay vi 640x360 -> net hon khi phong len man rong (bot nhoe)
         const val HOOD_R = 72

@@ -28,8 +28,22 @@ class MainActivity : Activity() {
     private lateinit var prefs: Prefs
     private lateinit var root: FrameLayout
     private lateinit var overlay: Overlay
+    /** 05/12 thanh so lieu moi (Kevin chot, chung voi man xe Android Auto). */
+    private lateinit var hud: com.evcarhud.adas.car.HudBar
+    /** 05/12 Android Auto: theo doi noi xe de hoi "Dung man hinh xe / tren dien thoai". */
+    private var carConn: androidx.car.app.connection.CarConnection? = null
+    /** 06/12: co hoi theo ca app (khong theo tung MainActivity) — Kevin phai bam 2 lan vi Activity bi tao lai luc noi xe -> 2 popup. */
+    private var carAsked: Boolean
+        get() = com.evcarhud.adas.car.RemoteActivity.asked
+        set(v) { com.evcarhud.adas.car.RemoteActivity.asked = v }
+    private val carObs = androidx.lifecycle.Observer<Int> { t ->
+        if (t == androidx.car.app.connection.CarConnection.CONNECTION_TYPE_PROJECTION) { if (!carAsked) { carAsked = true; com.evcarhud.adas.car.RemoteActivity.ask(this) } }
+        else if (t == androidx.car.app.connection.CarConnection.CONNECTION_TYPE_NOT_CONNECTED) carAsked = false
+    }
     private lateinit var temp: TempPip
     private lateinit var map: TileMap
+    /** 07/12 (Issue #33): ban do 3D MapLibre nam duoi o ban do (Cai dat > Hien thi > Ban do 3D). */
+    private var map3d: com.evcarhud.adas.map3d.Map3DView? = null
     private var svc: AdasService? = null
     private var scene: Scene3D? = null          // man canh 3D (tao khi bat lan dau)
     private lateinit var btn3d: android.widget.TextView
@@ -42,7 +56,7 @@ class MainActivity : Activity() {
             val s = (b as AdasService.LocalBinder).service
             svc = s
             s.camInfo()?.let { overlay.imgW = it.size.width; overlay.imgH = it.size.height }
-            s.onSnap = { sn -> if (!sn.camLive) overlay.frame = null; overlay.snap = sn; temp.snap = sn; if (map.visibility == View.VISIBLE) map.update(sn); scene?.update(sn) }
+            s.onSnap = { sn -> if (!sn.camLive) overlay.frame = null; overlay.snap = sn; hud.snap = sn; hud.visibility = if (setView != null || overlay.pip || overlay.calib || overlay.visibility != View.VISIBLE) View.GONE else View.VISIBLE; temp.snap = sn; if (map.visibility == View.VISIBLE) map.update(sn); scene?.update(sn) }
             s.onPreview = { bm -> overlay.frame = bm; scene?.camFrame(bm) }
             s.uiVisible = started
             s.scene3d = scene?.visibility == View.VISIBLE
@@ -61,12 +75,23 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
         root = FrameLayout(this).apply { setBackgroundColor(0xff0b0e13.toInt()) }
-        overlay = Overlay(this).also { it.overHood = prefs.overHood; it.signScale = SIGN_SCALE[prefs.signSize.coerceIn(0, 3)] }
+        overlay = Overlay(this).also { it.overHood = prefs.overHood; it.signScale = SIGN_SCALE[prefs.signSize.coerceIn(0, 3)]; it.showBatteryTemp=prefs.showTemp }
         temp = TempPip(this)
         map = TileMap(this).apply { source = prefs.mapSrc; autoDayNight = prefs.mapAuto }
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        // 05/12: thanh so lieu moi ve de len camera; Overlay khong ve thanh cu. Theo dung khung camera (toan man / nua trai khi chia doi).
+        overlay.bars = false
+        hud = com.evcarhud.adas.car.HudBar(this)
+        root.addView(hud, FrameLayout.LayoutParams(-1, -1))
+        overlay.addOnLayoutChangeListener { v, l, t, r, b, _, _, _, _ ->
+            val lp = hud.layoutParams
+            if (lp.width != r - l || lp.height != b - t || hud.x != v.x || hud.y != v.y) {
+                hud.layoutParams = FrameLayout.LayoutParams(r - l, b - t); hud.x = v.x; hud.y = v.y
+            }
+        }
         root.addView(temp, FrameLayout.LayoutParams(1, 1))
         root.addView(map, FrameLayout.LayoutParams(1, 1))
+        setMap3d(prefs.map3d)
         btn3d = android.widget.TextView(this).apply {
             text = "3D"; textSize = 15f; setTextColor(android.graphics.Color.WHITE); gravity = android.view.Gravity.CENTER
             typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -86,6 +111,9 @@ class MainActivity : Activity() {
             if (r - l != orr - ol || btm - t != ob - ot) sizePips(r - l)
         }
         overlay.onGear = { settings() }
+        hud.onGear = { settings() }
+        hud.onSplit = { overlay.onSplit() }
+        try { carConn = androidx.car.app.connection.CarConnection(this).also { it.type.observeForever(carObs) } } catch (_: Throwable) {}
         overlay.split = prefs.splitScreen
         overlay.onSplit = { prefs.splitScreen = !prefs.splitScreen; overlay.split = prefs.splitScreen; sizePips(root.width); toast(if (prefs.splitScreen) "Chia đôi màn: trái camera, phải bản đồ" else "Toàn màn camera") }
         overlay.onLead = { x, y, w -> svc?.leadHint(x, y, w) }
@@ -101,7 +129,7 @@ class MainActivity : Activity() {
         }
         askPerms()
         handleNav(intent)
-        if (b == null) root.post { if (!isFinishing) showStartupCheck() }
+        if (b == null && prefs.camSrc != "phone" && CameraWifi.get(this,prefs.camSrc)==null && CameraWifi.hidden(this,prefs.camSrc)) root.post { if (!isFinishing) showStartupCheck() }
     }
 
     override fun onNewIntent(i: Intent) {
@@ -138,11 +166,17 @@ class MainActivity : Activity() {
         place3dBtn(w)
         overlay.pip = false; btnGear.visibility = View.GONE   // applyScene bat lai khi 3D toan man
         if (prefs.scene3d == 1 && !overlay.calib) { applyScene(w); return }
-        if (prefs.splitScreen) { applySplit(w); return }
+        // 06/12: mo trong o hep/vuong (vd o trai Cavio tren man xe) -> khong chia doi, khong PiP ban do: chi cam + thanh so lieu
+        overlay.split = prefs.splitScreen && !narrow
+        hud.showSplit = !narrow; hud.invalidate()
+        if (prefs.splitScreen && !narrow) { applySplit(w); return }
+        map.flatSplit = false
         val u = w / 100f
         overlay.onTap = null; scene?.setOnTouchListener(null)
         // thoat che do chia doi: tra camera ve toan man, ban do ve cua so goc
         overlay.layoutParams = FrameLayout.LayoutParams(-1, -1).also { overlay.x = 0f; overlay.y = 0f }
+        hud.layoutParams = FrameLayout.LayoutParams(-1, -1); hud.x = 0f; hud.y = 0f
+        map.square = false; map.bannerPx = 0f; map.footPx = 0f
         val topMin = { 2.2f * u + 4.6f * u + 1.2f * u + 6f * u }   // duoi hang thong so + so toc do
         temp.layoutParams = FrameLayout.LayoutParams((27 * u).toInt(), (6.2f * u).toInt())
         map.layoutParams = FrameLayout.LayoutParams((26 * u).toInt(), (19.5f * u).toInt())
@@ -154,7 +188,11 @@ class MainActivity : Activity() {
 
     /** Chia doi man: trai = camera + lop ve ADAS, phai = ban do (khong keo duoc, o nhiet an). */
     private fun applySplit(w: Int) {
-        val half = w / 2
+        // 05/12 bo cuc da chot (gia-lap-vinfast-chia-6-4-v2): trai 60% camera + thanh so lieu, phai 40% ban do LANE, mep bang re ngang mep thanh tren
+        val half = (w * 0.6f).toInt()
+        val hh = root.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+        hud.layoutParams = FrameLayout.LayoutParams(half, hh); hud.x = 0f; hud.y = 0f
+        map.square = true; map.bannerPx = hud.topH(half, hh); map.footPx = hud.botH(half, hh)
         overlay.setOnTouchListener(null)            // dam bao overlay nhan cham nut chip o nua trai
         overlay.onTap = null; scene?.setOnTouchListener(null)
         overlay.layoutParams = FrameLayout.LayoutParams(half, -1).also { overlay.x = 0f; overlay.y = 0f }
@@ -217,6 +255,7 @@ class MainActivity : Activity() {
             overlay.pip = false; btnGear.visibility = View.GONE
             overlay.onTap = null
             overlay.layoutParams = FrameLayout.LayoutParams(-1, -1); overlay.x = 0f; overlay.y = 0f
+            hud.layoutParams = FrameLayout.LayoutParams(-1, -1); hud.x = 0f; hud.y = 0f
             // 23/11 toi: khung 3D nho xuong goc DUOI-phai (tren-phai che chip HUD/LANE, nut cai dat va cot bien)
             showScene(px, root.height - ph - 1.6f * u, pw, ph)
             var dx = 0f; var dy = 0f
@@ -249,14 +288,17 @@ class MainActivity : Activity() {
         sizePips(root.width)
     }
 
+    /** Cua so hep/gan vuong (o cua Cavio/chia man): rong < 1,3 x cao. */
+    private val narrow get() = root.width > 0 && root.height > 0 && root.width < root.height * 1.3f
+
     private fun showPips() {
         if (prefs.scene3d == 1 && !overlay.calib) { applyScene(root.width); return }
         overlay.pip = false; btnGear.visibility = View.GONE
         // dang chinh tay diem tu trong che do 3D toan man: tra camera ve toan man de keo
         if (prefs.scene3d == 1 && overlay.calib) { hideScene(); if (!prefs.splitScreen && overlay.layoutParams.width != -1) { sizePips(root.width); return } }
-        if (prefs.splitScreen) { applySplit(root.width); return }
-        val c = overlay.calib || prefs.hidePip      // hidePip = tat nhanh het cua so noi
-        temp.visibility = if (prefs.showTemp && !c) View.VISIBLE else View.GONE
+        if (prefs.splitScreen && !narrow) { applySplit(root.width); return }
+        val c = overlay.calib || prefs.hidePip || narrow      // hidePip = tat nhanh het cua so noi
+        temp.visibility = View.GONE
         map.visibility = if (prefs.showMap && !c) View.VISIBLE else View.GONE
         // canh 3D thay ban do (khong chia doi): nam dung o cua so ban do
         if (prefs.scene3d == 2 && !overlay.calib && map.width > 1) { map.visibility = View.GONE; showScene(map.x, map.y, map.width, map.height) }
@@ -281,7 +323,26 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
+    /** Bat/tat ban do 3D: tao WebView ngay DUOI TileMap (cung khung), TileMap chi ve bang re / thanh duoi de len. */
+    private fun setMap3d(on: Boolean) {
+        val cur = map3d
+        if (on && cur == null) {
+            val m = try { com.evcarhud.adas.map3d.Map3DView(this) } catch (e: Throwable) { android.util.Log.w("LANE", "map3d", e); null } ?: return
+            root.addView(m, root.indexOfChild(map), FrameLayout.LayoutParams(1, 1))
+            m.follow(map)
+            map.under = m
+            map3d = m
+        } else if (!on && cur != null) {
+            map.under = null
+            root.removeView(cur)
+            cur.release()
+            map3d = null
+        }
+    }
+
     override fun onDestroy() {
+        map.under = null; map3d?.release(); map3d = null
+        try { carConn?.type?.removeObserver(carObs) } catch (_: Throwable) {}
         svc?.onSnap = null
         svc?.onPreview = null
         startupDialog?.dismiss()
@@ -298,7 +359,9 @@ class MainActivity : Activity() {
             if (started && failed != null && failed == prefs.camSrc) {
                 CameraWifi.failure = null
                 val ssid = CameraWifi.get(this@MainActivity,failed)?.ssid
-                if (ssid != null && startupDialog?.isShowing != true) AlertDialog.Builder(this@MainActivity).setTitle("Không kết nối được Wi-Fi camera")
+                if (failed=="70mai") {
+                    toast("70mai chưa kết nối · đang tự thử lại. Cài đặt Camera để đổi Wi-Fi hoặc mật khẩu.")
+                } else if (ssid != null && startupDialog?.isShowing != true) AlertDialog.Builder(this@MainActivity).setTitle("Không kết nối được Wi-Fi camera")
                     .setMessage("Có thể sai mật khẩu, camera ngoài vùng phủ hoặc Android chưa cho phép kết nối riêng.")
                     .setPositiveButton("Nhập mật khẩu") { _,_ -> cameraPassword(failed,ssid) }
                     .setNeutralButton("Wi-Fi thường") { _,_ -> CameraWifi.setHidden(this@MainActivity,failed,false); svc?.restartCam(); toast("Kết nối Wi-Fi camera trong cài đặt Android") }
@@ -341,7 +404,7 @@ class MainActivity : Activity() {
             .setNegativeButton("Kiểm tra lại",null)
             .setNeutralButton("Chọn camera"){_,_->
                 AlertDialog.Builder(this).setTitle("Nguồn camera").setItems(arrayOf("Điện thoại","70mai","Sinjet")){_,i->
-                    if(i==0){prefs.camSrc="phone";svc?.switchCam()}else chooseCameraWifi(if(i==1)"70mai" else "mirror")
+                    selectSavedCamera(if(i==0)"phone" else if(i==1)"70mai" else "mirror")
                 }.show()
             }.create()
         startupDialog=d; d.show()
@@ -369,6 +432,15 @@ class MainActivity : Activity() {
         d.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { completed=0;logged=false;cameraUi.removeCallbacks(update);update.run() }
         d.setOnDismissListener {cameraUi.removeCallbacks(update);startupDialog=null}
         update.run()
+    }
+    private fun selectSavedCamera(kind: String) {
+        if(kind!="phone" && CameraWifi.hidden(this,kind) && CameraWifi.get(this,kind)==null) {
+            chooseCameraWifi(kind); return
+        }
+        val changed=prefs.camSrc!=kind
+        prefs.camSrc=kind
+        if(changed) svc?.switchCam() else svc?.ensureSavedCam()
+        refreshSettings()
     }
     private fun chooseCameraWifi(kind: String) {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
@@ -412,7 +484,10 @@ class MainActivity : Activity() {
         }.setNegativeButton("Hủy",null).show()
     }
     private fun connectCameraWifi(kind: String, ssid: String, pass: String) {
+        val old=CameraWifi.get(this,kind)
+        val same=old?.ssid==ssid && old?.password==pass && CameraWifi.hidden(this,kind)
         CameraWifi.failure=null
+        if(same && prefs.camSrc==kind) { svc?.ensureSavedCam(); refreshSettings(); return }
         CameraWifi.select(kind,ssid,pass)
         CameraWifi.setHidden(this,kind,true)
         val changed=prefs.camSrc!=kind
@@ -465,6 +540,7 @@ class MainActivity : Activity() {
         val v = SettingsView(this, settingCats()) { closeSettings() }
         setView = v
         root.addView(v, FrameLayout.LayoutParams(-1, -1))
+        hud.visibility = View.GONE  // 05/12: thanh HudBar khong de len Cai dat
         if (Build.VERSION.SDK_INT >= 31) {
             val blur = android.graphics.RenderEffect.createBlurEffect(28f, 28f, android.graphics.Shader.TileMode.CLAMP)
             overlay.setRenderEffect(blur); temp.setRenderEffect(blur); map.setRenderEffect(blur)
@@ -487,7 +563,7 @@ class MainActivity : Activity() {
     private fun onOff(b: Boolean) = if (b) "bật" else "tắt"
 
     private fun settingCats(): List<SettingsView.Cat> {
-        return listOf(
+        return listOfNotNull(
             SettingsView.Cat("canh", "Cảnh báo", { if (prefs.beep) "ting · ${if (prefs.signs) "biển" else "tắt biển"}" else "im lặng" }) { listOf(
                 T("Tiếng ting cảnh báo", "lệch làn, xe trước quá gần, vượt tốc độ", { prefs.beep }, { b -> prefs.beep = b; if (b) svc?.beeper?.test() }, false),
                 S("Âm lượng", null, listOf("Nhỏ", "Vừa", "To"), { prefs.vol }, { k -> prefs.vol = k; svc?.beeper?.setVolume(k); svc?.beeper?.test() }, true),
@@ -505,11 +581,12 @@ class MainActivity : Activity() {
             SettingsView.Cat("cam", "Camera", { (when (prefs.camSrc) { "mirror" -> "cam gương"; "70mai" -> "70mai"; else -> "ĐT" }) + " · " + (if (!prefs.autoCalib) "chỉnh tay" else if (prefs.calibrated) "đã hiệu chỉnh" else "đang học") }) { listOfNotNull(
                 S("Nguồn camera", null, listOf("Điện thoại", "Cam gương", "70mai"), { when (prefs.camSrc) { "mirror" -> 1; "70mai" -> 2; else -> 0 } }, { k ->
                     val m = when (k) { 1 -> "mirror"; 2 -> "70mai"; else -> "phone" }
-                    if (m == "phone") { prefs.camSrc=m; svc?.switchCam() } else chooseCameraWifi(m)
+                    selectSavedCamera(m)
                 }, false),
                 A("Kiểm tra kết nối", "Wi-Fi kép, Internet, camera, AI", null) { showStartupCheck() },
                 if (prefs.camSrc != "phone") A("Chọn Wi-Fi camera", CameraWifi.get(this,prefs.camSrc)?.ssid ?: "Chưa lưu camera", null) { chooseCameraWifi(prefs.camSrc) } else null,
                 if (prefs.camSrc != "phone") A("Nhập lại mật khẩu", "Nếu mật khẩu mặc định không kết nối được", null) { val k=prefs.camSrc; val ssid=CameraWifi.get(this,k)?.ssid; if(ssid!=null) cameraPassword(k,ssid) else chooseCameraWifi(k) } else null,
+                if (prefs.camSrc == "70mai") T("Giải mã nhanh 70mai (thử)", "Giảm trễ hình bằng giải mã phần cứng như app 70mai; lỗi/khựng thì tắt để về FFmpeg cũ", { prefs.mai70Fast }, { b -> prefs.mai70Fast = b; Mai70Cam.resetEngine(this); svc?.restartCam() }, false) else null,
                 if (prefs.camSrc != "phone") T("Wi-Fi ẩn (thử nghiệm)", "Tách mạng camera khỏi Wi-Fi Internet nếu máy hỗ trợ", { CameraWifi.hidden(this,prefs.camSrc) }, { b -> CameraWifi.setHidden(this,prefs.camSrc,b); svc?.restartCam() }, false) else null,
                 if (prefs.camSrc != "phone") A("Quên camera", "Xóa SSID và mật khẩu đã lưu", null) { CameraWifi.forget(this,prefs.camSrc); prefs.camSrc="phone"; svc?.switchCam(); refreshSettings() } else null,
                 // Cac muc sau chi cho cam Wi-Fi (cam guong / 70mai)
@@ -528,23 +605,31 @@ class MainActivity : Activity() {
             ) },
             SettingsView.Cat("hien", "Hiển thị", { if (prefs.hidePip) "ẩn PiP" else listOfNotNull(if (prefs.showMap) "bản đồ" else null, if (prefs.showTemp) "nhiệt" else null).joinToString(" · ").ifEmpty { "gọn" } }) { listOf(
                 T("Chia đôi màn (camera | bản đồ)", "trái camera + ADAS, phải bản đồ · bật nhanh bằng nút ◫ trên màn", { prefs.splitScreen }, { b -> prefs.splitScreen = b; overlay.split = b; sizePips(root.width) }, true),
-                A("Mẫu xe 3D của mình", "chọn file .glb (vd VF7 tải từ Sketchfab) · tự co về dài 4,6 m", if (prefs.egoGlb.isNotEmpty()) "File .glb" else if (prefs.egoKind == "basic") "Cơ bản" else "VF7 trắng") { egoModelDialog() },
+                // 05/12: an "Mau xe 3D" (3D dang an, nut 3D GONE) - giu egoModelDialog() de bat lai
                 T("Ẩn cửa sổ nổi (PiP)", "ẩn nhanh bản đồ + ô nhiệt để xem camera gọn", { prefs.hidePip }, { b -> prefs.hidePip = b; showPips() }, false),
                 T("Bản đồ góc", "kéo để đổi góc", { prefs.showMap }, { b -> prefs.showMap = b; showPips() }, false),
-                S("Nguồn bản đồ", null, listOf("Google tối", "OpenStreetMap"), { if (prefs.mapSrc == "osm") 1 else 0 }, { k -> prefs.mapSrc = if (k == 1) "osm" else "google"; map.source = prefs.mapSrc }, false),
+                T("Bản đồ 3D (MapLibre)", "nhà 3D, góc nhìn sau xe · mất mạng / lỗi tải tự về bản đồ 2D", { prefs.map3d }, { b -> prefs.map3d = b; setMap3d(b) }, true),
+                S("Nguồn bản đồ", "bản đồ 2D (khi tắt bản đồ 3D)", listOf("Google tối", "OpenStreetMap"), { if (prefs.mapSrc == "osm") 1 else 0 }, { k -> prefs.mapSrc = if (k == 1) "osm" else "google"; map.source = prefs.mapSrc }, false),
                 T("Bản đồ Google tự sáng/tối (ngày/đêm)", "ngày hiện bản đồ sáng, đêm đổi sang nền tối theo giờ mặt trời · chỉ với nguồn Google", { prefs.mapAuto }, { b -> prefs.mapAuto = b; map.autoDayNight = b }, true),
                 S("Cỡ số khoảng cách + biển", "biển tốc độ, biển báo, camera", listOf("Nhỏ", "Vừa", "To", "Rất to"), { prefs.signSize }, { k -> prefs.signSize = k; overlay.signScale = SIGN_SCALE[k]; overlay.invalidate() }, true),
-                T("Ô nhiệt độ máy", null, { prefs.showTemp }, { b -> prefs.showTemp = b; showPips() }, false),
+                S("Nguồn dẫn đường (bản đồ + màn xe Android Auto)", "Waze/Google Maps chạy nền: LANE vẽ bảng rẽ của app đó · Google Maps cần quyền đọc thông báo", listOf("Tự động", "LANE", "Waze", "Google Maps"),
+                    { listOf("auto", "lane", "waze", "gmaps").indexOf(prefs.navSrc).coerceAtLeast(0) },
+                    { k -> prefs.navSrc = listOf("auto", "lane", "waze", "gmaps")[k]; if (k == 3 || k == 0) gmapsAccess() }, true),
+                T("Ô nhiệt độ pin", "Hiển thị nhiệt độ pin ở góc dưới trái", { prefs.showTemp }, { b -> prefs.showTemp = b; overlay.showBatteryTemp = b; showPips() }, false),
                 T("Vạch làn kéo xuống đáy màn", "tắt = cắt ở mép taplo", { prefs.overHood }, { b -> prefs.overHood = b; overlay.overHood = b; overlay.invalidate() }, false),
             ) },
             SettingsView.Cat("hud", "HUD & kết nối", { if (svc?.hudConnected() == true) "đã nối" else "chưa nối" }) { listOf(
                 A("Trạng thái HUD", svc?.hudStatus() ?: "dịch vụ chưa chạy", null) { },
                 A("Tìm lại HUD", "quên HUD cũ, dò lại", null) { svc?.findHudAgain(); toast("Đang tìm HUD…"); refreshSettings() },
                 T("Gửi biển tốc độ lên HUD", "biển camera đọc được (cần firmware 1.0.57)", { prefs.hudSign }, { b -> prefs.hudSign = b }, true),
+                // 05/12: an "Android Auto – kiem tra USB" (chi la huong dan, LANE chua chieu duoc len AA) - giu aaGuide()
                 H("Waze Mod"),
                 A("Nối thẳng Waze Mod", svc?.wazeStatus() ?: "", null) { wazeAccess() },
+                H("VietMap Live"),
+                A("Đọc tin VietMap Live (widget)", (svc?.vmlStatus() ?: "") + " · biển tốc độ, biển sắp tới + khoảng cách, 2 cảnh báo → HUD", null) { vmlAccess() },
             ) },
-            SettingsView.Cat("dan", "Dẫn đường", { if (Nav.active) "đang dẫn" else if (prefs.hereKey.isEmpty()) "OSRM" else "HERE" }) { listOfNotNull(
+            // 05/12 (chu du an chon An): muc Dan duong chi hien khi dang dan (de con nut Ket thuc), dan duong dung Waze/GOFA
+            if (!Nav.active) null else SettingsView.Cat("dan", "Dẫn đường", { if (Nav.active) "đang dẫn" else if (prefs.hereKey.isEmpty()) "OSRM" else "HERE" }) { listOfNotNull(
                 if (Nav.active) A("Kết thúc dẫn đường", Nav.dest?.name, null) { Nav.stop(); refreshSettings() } else null,
                 A("Cách dùng", "mở trạm từ app EVCarHUD Charge, hoặc chia sẻ link HERE WeGo / Google Maps vào app này", null) { },
                 A("Khoá HERE (tính đường)", if (prefs.hereKey.isEmpty()) "chưa có, đang dùng OSRM" else "đã lưu …" + prefs.hereKey.takeLast(4), null) { hereKeyDialog() },
@@ -557,7 +642,10 @@ class MainActivity : Activity() {
             ) },
             SettingsView.Cat("kt", "Kỹ thuật", { "chẩn đoán" }) { listOf(
                 A("Số liệu AI + ghi 1 khung", null, null) { diag() },
+                A("Báo cáo nhận diện 2D", "FPS thực, độ trễ, tuổi kết quả, mất vết, cảnh báo (10 giây gần nhất)", null) { report2d() },
+                A("Đo hiệu năng AI (CPU/GPU/NPU)", "Chỉ khi dừng xe · khoảng 1 phút, máy ấm lên", null) { benchAi() },
                 A("Video Replay AI", "Thử YOLO và đèn từ video đã quay; chỉ dùng khi dừng xe", null) { pickReplay() },
+                A("Gửi log lên Drive", "Chia sẻ file log trực tiếp sang Google Drive khi đã dừng xe", null) { shareDiagnostic() },
                 A("Xuất Diagnostic Log", "Lưu file .txt vào Drive hoặc bộ nhớ khi đã dừng xe", null) { exportDiagnostic() },
                 A("Xem ảnh mô hình AI đang thấy", null, null) { showModelView() },
                 T("Hiện dòng test/log trên màn", "dòng trạng thái AI + dòng \"Cam: FFMPEG…\" + số liệu hiệu chỉnh · tắt thì ẩn hết, vẫn giữ cảnh báo thật", { prefs.showDbg }, { b -> prefs.showDbg = b }, false),
@@ -580,6 +668,35 @@ class MainActivity : Activity() {
     private fun wazeAccess() {
         try { startActivityForResult(Intent(WazeModLink.ACTION_REQUEST).setPackage(WazeModLink.PKG), 7) }
         catch (e: Exception) { svc?.logLine("WAZEMOD xin quyen loi ${e.javaClass.simpleName} ${e.message}"); toast(svc?.wazeStatus() ?: "Không mở được Waze Mod (${e.javaClass.simpleName})") }
+    }
+
+    private var vmlPendingId = -1
+
+    /** Gan widget VietMap Live cho app LANE (khong can dat widget ra man hinh chinh). Da gan thi hoi ngat. */
+    private fun vmlAccess() {
+        val s = svc ?: run { toast("Dịch vụ chưa chạy"); return }
+        if (s.vmlBound()) {
+            AlertDialog.Builder(this).setTitle("VietMap Live").setMessage(s.vmlStatus() + "\n\nMở VietMap Live chạy nền để widget cập nhật.")
+                .setPositiveButton("OK", null).setNegativeButton("Ngắt widget") { _, _ -> s.vmlUnbind(); refreshSettings() }.show()
+            return
+        }
+        val (id, ok) = s.vmlAllocate() ?: return
+        if (ok) { vmlDone(id, true); return }
+        vmlPendingId = id
+        try {
+            @Suppress("DEPRECATION") startActivityForResult(Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, VmlWidget.PROVIDER)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_OPTIONS, VmlWidget.options()), 11)
+        } catch (e: Exception) { s.vmlDiscard(id); vmlPendingId = -1; s.logLine("VML xin quyen loi ${e.javaClass.simpleName}"); toast("Máy không cho gắn widget (${e.javaClass.simpleName})") }
+    }
+
+    private fun vmlDone(id: Int, ok: Boolean) {
+        val s = svc ?: return
+        if (ok && s.vmlSave(id)) toast("Đã gắn widget VietMap Live · mở VML chạy nền")
+        else { s.vmlDiscard(id); toast(if (ok) s.vmlStatus() else "Chưa cho phép gắn widget VietMap Live") }
+        s.logLine("VML gan widget ${if (ok) "OK" else "tu choi"}")
+        refreshSettings()
     }
 
     private fun egoModelDialog() {
@@ -608,6 +725,45 @@ class MainActivity : Activity() {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("video/*"), 10)
         } catch (_: Exception) { toast("Không mở được trình chọn video") }
+    }
+
+    private fun shareDiagnostic() {
+        val service=svc
+        val stamp=java.text.SimpleDateFormat("yyyyMMdd-HHmmss",java.util.Locale.US).format(java.util.Date())
+        val name="lane-${appVer()}-$stamp.txt"
+        Thread {
+            try {
+                val log=service?.diagnosticText()?.takeIf { it.isNotBlank() }
+                    ?: java.io.File(filesDir,"log-lan.txt").readText()
+                val dir=java.io.File(cacheDir,"diagnostic-share").apply { mkdirs() }
+                dir.listFiles()?.filter { it.isFile && System.currentTimeMillis()-it.lastModified()>86400000L }?.forEach { it.delete() }
+                val f=java.io.File(dir,name)
+                f.writeText(log,Charsets.UTF_8)
+                val uri=androidx.core.content.FileProvider.getUriForFile(this,packageName+".diagnostics",f)
+                runOnUiThread {
+                    if(isFinishing || isDestroyed) return@runOnUiThread
+                    val send=Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_STREAM,uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    send.clipData=android.content.ClipData.newRawUri(name,uri)
+                    try {
+                        startActivity(Intent(send).setPackage("com.google.android.apps.docs"))
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        try { startActivity(Intent.createChooser(send,"Gửi Diagnostic Log")) }
+                        catch (_: Exception) { toast("Không có ứng dụng chia sẻ log") }
+                    } catch (_: Exception) { toast("Không mở được Google Drive; dùng Xuất Diagnostic Log") }
+                }
+            } catch (e: Exception) { runOnUiThread { toast("Lỗi chuẩn bị log: ${e.message}") } }
+        }.start()
+    }
+
+    private fun aaGuide() {
+        AlertDialog.Builder(this).setTitle("AA LAB – kiểm tra tương thích")
+            .setMessage("1. Đỗ xe, bật Android Auto trên VinFast.\n2. Cắm cáp USB dữ liệu, mở khóa điện thoại và xác nhận kết nối.\n3. Mở Waze hoặc Google Maps trên màn xe.\n4. Mở LANE trên điện thoại, kiểm tra 70mai và HUD P4 vẫn có dữ liệu.\n5. Tắt màn điện thoại khi xe đỗ, kiểm tra HUD và log; bật lại nếu mất dữ liệu.\n\nBản này chỉ kiểm tra kết nối song song, chưa có AA Bridge hoặc hiển thị LANE trên màn xe. Không cần Shizuku.")
+            .setPositiveButton("Cài đặt Android Auto") { _, _ ->
+                try { startActivity(Intent("android.settings.APPLICATION_DETAILS_SETTINGS",android.net.Uri.parse("package:com.google.android.projection.gearhead"))) }
+                catch (_: Exception) { toast("Tìm Android Auto trong Cài đặt điện thoại") }
+            }.setNegativeButton("Đóng",null).show()
     }
 
     private fun exportDiagnostic() {
@@ -652,6 +808,7 @@ class MainActivity : Activity() {
                 prefs.egoGlb = f.absolutePath; applyEgo(); toast("Đã nạp mẫu xe 3D (${f.length() / 1024} KB)")
             } catch (e: Exception) { toast("Lỗi đọc file: ${e.message}") }
         }
+        if (req == 11) { val id = vmlPendingId; vmlPendingId = -1; if (id >= 0) vmlDone(id, res == RESULT_OK); return }
         if (req == 7) { svc?.logLine("WAZEMOD xin quyen ket qua $res"); toast(if (res == RESULT_OK) "Đã nối Waze Mod" else "Waze Mod chưa cho phép (bị đóng ngay hoặc bấm Từ chối)"); svc?.wazeRetry(); refreshSettings() }
     }
 
@@ -681,6 +838,43 @@ class MainActivity : Activity() {
             .setView(iv).setPositiveButton("Đóng", null).show()
     }
 
+    /** CORE 2D: dong PERF2D (op/yolo/vet/canh bao) doc de hieu. */
+    private fun report2d() {
+        val s = svc ?: return
+        val t = s.perfLine().replace(" | ", "\n")
+        AlertDialog.Builder(this).setTitle("Báo cáo nhận diện 2D").setMessage(t).setPositiveButton("Đóng", null).show()
+    }
+
+    /** P2: do toc do tung bo xu ly tren may that (chay nen, hien ket qua). */
+    private fun benchAi() {
+        // khong do khi dang chay: Bench chiem het CPU/NPU ~1 phut, khong duoc tranh may voi canh bao ADAS
+        val sp = svc?.speedKmh() ?: 0f
+        // review Codex 05/12: khi do, AI tam dung -> pose dong bang; chi tin GPS con moi lam nguon huy
+        if (svc?.gpsFresh() != true) {
+            AlertDialog.Builder(this).setTitle("Đo hiệu năng AI").setMessage("Cần có GPS để đo (dùng GPS để tự dừng đo khi xe chạy).")
+                .setPositiveButton("Đóng", null).show(); return
+        }
+        if (sp > 3f) {
+            AlertDialog.Builder(this).setTitle("Đo hiệu năng AI").setMessage("Chỉ đo khi xe đứng yên (đang ${sp.toInt()} km/h).")
+                .setPositiveButton("Đóng", null).show(); return
+        }
+        if (!Bench.running.compareAndSet(false, true)) { toast("Đang đo hiệu năng, chờ lần trước xong"); return }
+        val tv = android.widget.TextView(this).apply { setTextIsSelectable(true); textSize = 13f; setPadding(32, 16, 32, 16); text = "Đang đo…" }
+        val dlg = AlertDialog.Builder(this).setTitle("Đo hiệu năng AI").setView(android.widget.ScrollView(this).apply { addView(tv) })
+            .setPositiveButton("Đóng", null).show()
+        val s = svc
+        s?.benchHold = true   // tam dung openpilot + YOLO xe trong luc do (canh bao tat, xe dang dung)
+        Thread {
+            val r = try {
+                Bench.run(this, { val a = svc; a == null || !a.gpsFresh() || a.speedKmh() > 5f }) { p -> runOnUiThread { tv.text = "Đang đo: $p (ADAS tạm dừng)" } }
+            } catch (e: Bench.Aborted) { "Đã dừng đo: xe bắt đầu chạy hoặc mất GPS, ADAS chạy lại." }
+            catch (e: Throwable) { "Lỗi: ${e.message}" }
+            finally { s?.benchHold = false; Bench.running.set(false) }
+            svc?.logLine("BENCH " + r.replace("\n", " / "))
+            runOnUiThread { if (dlg.isShowing) tv.text = r }
+        }.start()
+    }
+
     /** So lieu chan doan day du (khong bi cat nhu tieu de) + nut ghi 1 khung de gui phan tich. */
     private fun diag() {
         val s = svc ?: return
@@ -708,6 +902,14 @@ class MainActivity : Activity() {
     }
 
     private fun mapName(k: String) = when (k) { "osm" -> "OpenStreetMap"; else -> "Google (thử nghiệm, nền tối)" }
+
+    /** 05/12: xin quyen doc thong bao (chi duong Google Maps) neu chua co. */
+    private fun gmapsAccess() {
+        val ok = android.provider.Settings.Secure.getString(contentResolver, "enabled_notification_listeners")?.contains(packageName) == true
+        if (ok) return
+        toast("Bật \"EVCarHUD LANE · dẫn đường Google Maps\" để đọc chỉ đường của Google Maps")
+        try { startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (_: Exception) {}
+    }
 
     companion object {
         val VIEWS3D = listOf("chase", "high", "low", "fsd")

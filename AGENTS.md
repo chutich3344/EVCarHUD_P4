@@ -1,12 +1,40 @@
-# EVCarHUD LANE Unified Development — bắt buộc với tác vụ LANE
-Phạm vi android-adas và docs/lane; không sửa firmware, tramsac, main hoặc nhánh Claude cũ.
-Đọc docs/lane/START_HERE.md và các tài liệu được liên kết trước khi sửa. Source chuẩn luôn là HEAD mới nhất của lane/integration, không dùng SHA V160 cố định cho tác vụ sau.
-1. Đọc Issues/PR đang mở; claim bằng comment ghi agent, base SHA, file/hàm, phạm vi, trạng thái IN_PROGRESS. Nếu đã có claim chồng lấn thì phối hợp trước, không sửa.
-2. Tạo nhánh tác vụ mới từ lane/integration: lane/chatgpt-core/issue-N hoặc lane/claude-ai/issue-N. Không force push, không reset nhánh chung. Hai nhánh lane/chatgpt-core và lane/claude-ai là mốc khởi tạo; vì Git không cho ref cha và ref con cùng tồn tại, dùng tên tác vụ dạng lane/chatgpt-core-N hoặc lane/claude-ai-N thay thế.
-3. Tôn trọng OWNERSHIP; file AdasService.kt dùng chung, claim theo hàm. Sửa tối thiểu, không chép cả file từ nhánh cũ.
-4. PR vào lane/integration; ghi Issue, base SHA, changed files/functions, tests/log, limitations, rollback. Cập nhật HANDOFF bằng file riêng docs/lane/handoffs/issue-N.md để giảm conflict. Kiểm tra lại HEAD và conflict trước merge.
-5. Không merge khi CI fail/pending; review bên còn lại hoặc chủ dự án, không tự coi build thành công là test thực địa. Chỉ integration phát hành APK thử unified, không xóa release cũ. Stable chỉ nâng khi chủ dự án duyệt thực địa.
-6. Khi kết thúc, comment Issue bằng PR/commit, trạng thái, bước tiếp theo. Trả lời tiếng Việt. Không ghi secret/token hoặc dữ liệu nhạy cảm vào docs/log.
+# EVCarHUD — luật chung cho mọi AI (Claude, ChatGPT/Codex, Gemini/Jules)
 
-## Quy trình ba AI từ 08/12/2026
-Đọc thêm docs/lane/TEAM_WORKFLOW.md. Gemini phụ trách Map Core ở repo evcarhud-3d-map; mọi tích hợp Android cần claim riêng và review của Claude/ChatGPT. Nhánh tác vụ Gemini dùng lane/gemini-map-N. Không đổi quyền sở hữu Camera/AI/HUD đã ghi trong OWNERSHIP. Khi hết request, ghi handoff và trạng thái BLOCKED hoặc READY_FOR_HANDOFF; agent tiếp quản kiểm tra HEAD, ghi claim chuyển giao, không tự merge. Quy trình firmware và backend chỉ là phối hợp liên repo, không cấp quyền sửa ngoài phạm vi LANE.
+Repo chutich3344/EVCarHUD_P4. Chủ dự án: anh Kevin — người test cuối và duyệt. Ba AI không nói chuyện trực tiếp với nhau: **GitHub là nơi gặp nhau duy nhất**. Mọi thứ AI khác cần để làm tiếp phải nằm trên GitHub (Issue, nhánh, PR, file bàn giao), không nằm trong lịch sử chat. Trả lời và viết tài liệu bằng tiếng Việt. Quy trình đầy đủ: [docs/QUY_TRINH.md](docs/QUY_TRINH.md).
+
+## Nhánh chung (nền duy nhất)
+| Phần | Thư mục | Nhánh chung | Phát hành |
+|---|---|---|---|
+| App LANE | android-adas, docs/lane | `lane/integration` | CI tự đăng `app-lan-unified-0.1.N` (APK) |
+| Firmware HUD P4 | main, c6, CMakeLists.txt | `main` | CI đăng `ban-moi-nhat` (.bin) → /admin OTA |
+| App EVCarHUD Charge | android-tramsac | `main` | CI |
+| Bản đồ 3D | repo chutich3344/evcarhud-3d-map | `main` của repo đó | CI APK riêng; LANE chép vào assets/map3d |
+
+Việc mới luôn tạo nhánh từ HEAD mới nhất của nhánh chung tương ứng. **Không nối PR chồng lên PR khác**; nếu buộc phải chờ PR khác thì ghi “cần #N” trong mô tả và đợi #N gộp xong rồi cập nhật nền.
+
+## Vòng làm việc
+1. **Issue trước.** Việc nào cũng có Issue (mẫu “Việc mới” hoặc “Phản hồi test”). Bàn ở chat nào cũng phải kết thúc bằng Issue hoặc PR.
+2. **Nhận việc.** Gắn nhãn `ai:claude` / `ai:chatgpt` / `ai:gemini` + `dang-lam`, comment: AI, base SHA, file/hàm sẽ sửa, phạm vi. Có người nhận chồng lấn thì phối hợp trên Issue trước, không sửa.
+3. **Nhánh tác vụ.** `lane/claude-ai-N`, `lane/chatgpt-core-N`, `lane/gemini-map-N` (N = số Issue), hoặc nhánh do công cụ của AI đặt sẵn (ghi rõ trong Issue). Không force push, không reset nhánh chung.
+4. **Push nhỏ, thường xuyên** — kể cả việc dở (tiêu đề commit có `WIP`). Việc chưa push coi như chưa có.
+5. **PR vào nhánh chung** theo `.github/PULL_REQUEST_TEMPLATE/lane.md`: Issue, base SHA, file/hàm đổi, test/log, giới hạn, cách quay lui. Ghi changelog (`docs/LANE_CORE_CHANGELOG.md` cho LANE).
+6. **Review chéo.** AI khác review (ChatGPT ↔ Claude; Gemini Code Assist tự review mọi PR). Nếu AI review vắng quá 24 h, CI xanh + Gemini Code Assist + anh Kevin duyệt là đủ. Không merge khi CI đỏ/đang chạy. Build xanh không phải test thực địa.
+7. **Gộp và phát hành.** Chỉ nhánh chung phát hành bản cho anh test. Bản thử từ nhánh tác vụ chỉ khi anh xin (workflow_dispatch, tên có “thử”). Không xoá release cũ.
+8. **Log + video quay về Issue.** App và HUD tự gửi log lên evcarhud.com/api/log kèm số bản; AI lấy log bằng workflow “Đọc log” (Actions → Đọc log, nhập số Issue). Video anh để trên Google Drive, dán link vào Issue.
+
+## Tiếp sức khi hết request / hết hạn mức
+- Cuối mỗi phiên (hoặc khi sắp hết lượt) cập nhật `docs/lane/handoffs/issue-N.md` theo [mẫu](docs/lane/handoffs/TEMPLATE.md): đã làm · đang dở · bước tiếp · cách build/test · rủi ro. Push.
+- Không làm tiếp được: gắn nhãn `tiep-suc`, comment “TIẾP SỨC: cần ai làm tiếp bước …”.
+- AI khác thấy `tiep-suc`: comment “NHẬN TIẾP: <tên AI>”, đổi nhãn ai:*, bỏ `tiep-suc`, làm tiếp **trên đúng nhánh đó** (commit thêm, không viết lại lịch sử), giữ file bàn giao cập nhật.
+- Người nhận tiếp được sửa trong phạm vi Issue kể cả phần không thuộc mình; chủ phần (OWNERSHIP) review khi quay lại.
+
+## Phân quyền
+Xem [docs/lane/OWNERSHIP.md](docs/lane/OWNERSHIP.md). Chủ phần là người review bắt buộc, không phải người duy nhất được sửa. `AdasService.kt` dùng chung: nhận việc theo từng hàm. Sửa tối thiểu, không chép cả file từ nhánh cũ.
+
+## Cấm
+- Ghi secret/token/mật khẩu/khoá ký vào code, docs, log, Issue. Repo đang **public**.
+- Gộp vào nhánh chung khi chưa có review hoặc CI chưa xanh; tự nâng bản ổn định (stable) khi anh chưa duyệt thực địa.
+- Sửa firmware trong tác vụ LANE và ngược lại, trừ khi Issue ghi rõ cả hai đầu (ví dụ gói BLE mới).
+
+## Quy trình ba AI (08/12, PR #35 ChatGPT)
+Chi tiết phân công, hàng đợi PR và cổng nghiệm thu: [docs/lane/TEAM_WORKFLOW.md](docs/lane/TEAM_WORKFLOW.md). Gemini lead Map Core ở repo evcarhud-3d-map (nhánh tác vụ trong repo này: `lane/gemini-map-N`); Claude lead lớp tích hợp map trong app (map3d/, car/). Khi hết request: file bàn giao + nhãn `tiep-suc` (tương đương trạng thái READY_FOR_HANDOFF/BLOCKED); người nhận ghi claim chuyển giao, kiểm tra HEAD, không tự merge.

@@ -16,7 +16,8 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Nhan xe/nguoi TOAN KHUNG cho man canh 3D (chi chay khi man 3D dang bat).
+ * Nhan xe/nguoi TOAN KHUNG. 03/12 CORE 2D: chay voi moi nguon cam (khong con phu thuoc man 3D), ket qua vao Fusion (theo vet).
+ * Doc kieu vach (marks) chi khi man 3D bat (o != null).
  * Dung lai mo hinh YOLOX-Nano COCO co san (xe-coco.onnx, Apache-2.0), dau vao dong h x w:
  * cat 1 dai ngang quanh duong chan troi (ca be ngang anh) -> 640 x 224.
  * Ket qua: toa do chuan hoa 0..1 theo anh hien thi, giong SignDet.Obj.

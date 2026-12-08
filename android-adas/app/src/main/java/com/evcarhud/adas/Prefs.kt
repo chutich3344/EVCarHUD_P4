@@ -5,6 +5,14 @@ import android.content.Context
 /** Cai dat luu tren may. */
 class Prefs(ctx: Context) {
     private val p = ctx.getSharedPreferences("adas", Context.MODE_PRIVATE)
+    init { WazeNav.pick = navSrc }
+    /** 05/12: SharedPreferences goc cho man xe Android Auto (car/CarLayout, nghe thay doi tu dien thoai remote). */
+    val raw get() = p
+
+    /** 05/12 Android Auto: nguon dan duong cho ban do (man phu tren xe + PiP): auto / lane / waze / gmaps. */
+    var navSrc: String
+        get() = p.getString("navSrc", "auto") ?: "auto"
+        set(v) { p.edit().putString("navSrc", v).apply(); WazeNav.pick = v }
 
     var calibrated: Boolean
         get() = p.getBoolean("calib", false)
@@ -46,6 +54,10 @@ class Prefs(ctx: Context) {
     var mapAuto: Boolean
         get() = p.getBoolean("mapauto", false)
         set(v) = p.edit().putBoolean("mapauto", v).apply()
+    /** 07/12 (Issue #33): o ban do dung ban do 3D MapLibre (repo evcarhud-3d-map). Mac dinh BAT; loi tai thi tu ve 2D. */
+    var map3d: Boolean
+        get() = p.getBoolean("map3d", true)
+        set(v) = p.edit().putBoolean("map3d", v).apply()
     /** Chia doi man hinh: trai = camera + ADAS, phai = ban do. Mac dinh TAT. */
     var splitScreen: Boolean
         get() = p.getBoolean("split", false)
@@ -100,6 +112,10 @@ class Prefs(ctx: Context) {
     var camHd: Boolean
         get() = p.getBoolean("camhd", false)
         set(v) = p.edit().putBoolean("camhd", v).apply()
+    /** 06/12 (thu, mac dinh tat): 70mai dung Mai70Cam (MediaCodec low-latency, FFmpeg du phong) thay MirrorCam de giam tre. */
+    var mai70Fast: Boolean
+        get() = p.getBoolean("mai70fast", false)
+        set(v) = p.edit().putBoolean("mai70fast", v).apply()
     /** Lam net anh xem cam Wi-Fi (unsharp nhe tren preview, khong dung cho AI). */
     var camSharpen: Boolean
         get() = p.getBoolean("camsharp", true)

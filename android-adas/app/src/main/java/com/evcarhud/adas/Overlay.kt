@@ -48,12 +48,17 @@ class Overlay(ctx: Context) : View(ctx) {
     /** Trang thai chia doi hien tai (de to mau nut). */
     var split = false
         set(v) { field = v; invalidate() }
+    /** 05/12: false = khong ve thanh so lieu/chip/cot bien cu (thanh moi HudBar ve de len). Mac dinh true nhu cu. */
+    var bars = true
+        set(v) { field = v; invalidate() }
     /** 23/11: camera dang la cua so nho (PiP) tren man 3D toan man -> chi ve hinh + vach, KHONG ve so/chip/nut
      *  (truoc day ve ca cum HUD theo co PiP nen teo, bam khong duoc). Nut Cai dat do MainActivity ve rieng co to. */
     var pip = false
         set(v) { field = v; invalidate() }
 
     // hieu chinh
+    var showBatteryTemp = true
+        set(v) { field=v; invalidate() }
     var calib = false
     /** Co so khoang cach + bien (Cai dat > Hien thi): 1,0 / 1,25 / 1,5 / 1,8. */
     var signScale = 1.25f
@@ -91,7 +96,7 @@ class Overlay(ctx: Context) : View(ctx) {
 
     private fun layoutScale() {
         // 23/11: chia doi man -> camera VUA KHUNG (khong cat, khong meo), nam giua nua trai; toan man van phu kin
-        s = if (split && !calib) minOf(width / imgW.toFloat(), height / imgH.toFloat()) else max(width / imgW.toFloat(), height / imgH.toFloat())
+        s = if (split && !calib && bars) minOf(width / imgW.toFloat(), height / imgH.toFloat()) else max(width / imgW.toFloat(), height / imgH.toFloat())
         ox = (width - imgW * s) / 2
         oy = (height - imgH * s) / 2
     }
@@ -133,9 +138,11 @@ class Overlay(ctx: Context) : View(ctx) {
             cv.drawText("PHANH!", width / 2f, height / 2f + 5 * u, txt)
         }
         if (pip && !calib) { drawPip(cv, sn); return }
-        if (!split && !calib) drawDigital(cv,sn,u) else drawTop(cv, sn, u)
-        if (sn != null && !calib) drawSigns(cv, sn, u)
-        if (split && sn != null && !calib && sn.tl != null) drawTLight(cv, sn, u)
+        if (bars || calib) {
+            if (!split && !calib) drawDigital(cv,sn,u) else drawTop(cv, sn, u)
+            if (split && sn != null && !calib && sn.tl != null) drawTLight(cv, sn, u)
+        } else { gearRect.setEmpty(); gearHit.setEmpty(); splitRect.setEmpty(); splitHit.setEmpty() }
+        if (sn != null && !calib) drawSigns(cv, sn, u)   // cot bien vua qua / camera phat nguoi: giu ca khi dung thanh moi
         sn?.dbg?.let { drawDbg(cv, it, u) }
         if (sn != null && !calib) drawWarn(cv, sn, u)
         if (calib) drawCalib(cv, u)   // thong bao (msg) da ve o giua-tren trong drawTop, bo pill trung o duoi
@@ -147,36 +154,56 @@ class Overlay(ctx: Context) : View(ctx) {
         else -> Color.argb(a, 60, 200, 90)
     }
 
+    /** clipOutRect quanh xe chi co hieu luc trong lan ve canh nay: tu save/restore, khong phu thuoc noi goi. */
     private fun drawScene(cv: Canvas, sn: Snap, o: Op.Out, c: Op.Cam) {
+        val sc = cv.save()
+        try { drawSceneIn(cv, sn, o, c) } finally { cv.restoreToCount(sc) }
+    }
+
+    private fun drawSceneIn(cv: Canvas, sn: Snap, o: Op.Out, c: Op.Cam) {
         val d = resources.displayMetrics.density
-        // duong di
-        if (o.planOk) {
+        // CORE 2D: khong ve vach / duong di XUYEN qua xe (hop YOLO dang theo vet) -> cat bo vung hop khoi lop ve
+        val fz = sn.fz
+        if (fz != null && fusFresh(fz)) for (t in fz.tracks) {
+            if (t.y2 - t.y1 < 0.02f) continue
+            cv.clipOutRect(ox + t.x1 * imgW * s, oy + t.y1 * imgH * s, ox + t.x2 * imgW * s, oy + t.y2 * imgH * s)
+        }
+        // duong di: CORE 2D dung ban da lam muot + chi toi cu ly tin cay (giao lo thieu du lieu -> an), dung o xe truoc
+        val pX = fz?.planX ?: o.planX; val pY = fz?.planY ?: o.planY; val pZ = fz?.planZ ?: o.planZ
+        val pOk = if (fz != null) fz.planOk && fz.pathMax > 0f else o.planOk
+        val pMax = if (fz != null) minOf(fz.pathMax, sn.leadM ?: 999f) else 120f
+        if (pOk) {
             val col = levelColor(sn.level)
             for (k in 0 until Op.N - 1) {
-                val x0 = o.planX[k]; val x1 = o.planX[k + 1]
-                if (x0 < 1f || x1 > 120f) continue
-                val z0 = o.planZ[k] + sn.camH; val z1 = o.planZ[k + 1] + sn.camH
-                if (!proj(c, x0, o.planY[k] - 0.9f, z0, 0) || !proj(c, x0, o.planY[k] + 0.9f, z0, 2)) continue
+                val x0 = pX[k]; val x1 = pX[k + 1]
+                if (x0 < 1f || x1 > pMax) continue
+                val z0 = pZ[k] + sn.camH; val z1 = pZ[k + 1] + sn.camH
+                if (!proj(c, x0, pY[k] - 0.9f, z0, 0) || !proj(c, x0, pY[k] + 0.9f, z0, 2)) continue
                 val a0 = pt[0]; val b0 = pt[1]; val a1 = pt[2]; val b1 = pt[3]
-                if (!proj(c, x1, o.planY[k + 1] + 0.9f, z1, 0) || !proj(c, x1, o.planY[k + 1] - 0.9f, z1, 2)) continue
+                if (!proj(c, x1, pY[k + 1] + 0.9f, z1, 0) || !proj(c, x1, pY[k + 1] - 0.9f, z1, 2)) continue
                 path.reset(); path.moveTo(a0, b0); path.lineTo(a1, b1); path.lineTo(pt[0], pt[1]); path.lineTo(pt[2], pt[3]); path.close()
                 val alpha = (0.6f * (1 - min(1f, x0 / 90f)) * 255).roundToInt()
                 fill.color = (col and 0x00ffffff) or (alpha shl 24)
                 cv.drawPath(path, fill)
             }
         }
-        // vach lan + mep duong
+        // vach lan + mep duong: CORE 2D chi ve doan co do lech chuan thap (fz.laneMax / edgeMax, 0 = an)
         for (i in 0..3) {
             val p = o.laneProb[i]
             if (p < 0.15f) continue
+            val upto = fz?.laneMax?.get(i) ?: 80f
+            if (upto <= 0f) continue
             val inner = i == 1 || i == 2
             val g = if (inner) (150 + 105 * p).roundToInt() else (160 * p).roundToInt()
             line.color = Color.argb(if (inner) 235 else 170, g, g, g)
             line.strokeWidth = (if (inner) 3f else 2f) * d
-            polyline(cv, c, o.laneY[i], o.laneZ[i])
+            polyline(cv, c, o.laneY[i], o.laneZ[i], upto)
         }
         line.color = Color.argb(220, 230, 40, 40); line.strokeWidth = 2f * d
-        for (i in 0..1) polyline(cv, c, o.edgeY[i], o.edgeZ[i])
+        for (i in 0..1) { val upto = fz?.edgeMax?.get(i) ?: 80f; if (upto > 0f) polyline(cv, c, o.edgeY[i], o.edgeZ[i], upto) }
+        fz?.leadCls?.let { k -> if (k >= 0) { kindTxt = SignDet.kind(if ((k == 5 || k == 7)) k else if (k == 0) 3 else k); kindAt = SystemClock.elapsedRealtime() } }
+        // xe truoc da co hop YOLO (vien mau o drawObjects): khong ve them tam giac
+        if (fz != null && fz.leadId >= 0 && fz.tracks.any { it.id == fz.leadId }) return
         // xe phia truoc: tam giac nho duoi xe
         val lx = sn.leadM
         if (lx != null) {
@@ -198,8 +225,43 @@ class Overlay(ctx: Context) : View(ctx) {
         }
     }
 
+    /** CORE 2D: vet xe chi ve khi lan YOLO va lan quyet dinh con moi TAI LUC VE (Snap co the dung yen khi AI/cam treo). */
+    private fun fusFresh(fz: Fusion.Res): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        return fz.detAgeAt(now) in 0..700 && now - fz.at <= 700
+    }
+
+    /** CORE 2D: vet xe (ByteTrack) theo vai tro: xe truoc (mau muc canh bao), chen ngang (cam), cat ngang (xanh), con lai mo. */
+    private fun drawTracks(cv: Canvas, sn: Snap, fz: Fusion.Res) {
+        val d = resources.displayMetrics.density
+        cv.save()
+        cv.clipRect(max(0f, ox), max(0f, oy), min(width.toFloat(), ox + imgW * s), min(height.toFloat(), oy + imgH * s))
+        txt.textAlign = Paint.Align.LEFT; txt.textSize = 11f * d
+        for (t in fz.tracks) {
+            val role = when { t.id == fz.leadId -> Fusion.ROLE_LEAD; fz.cutIn?.id == t.id -> Fusion.ROLE_CUTIN; else -> t.role }
+            val (col, w) = when (role) {
+                Fusion.ROLE_LEAD -> levelColor(sn.level) to 2.5f
+                Fusion.ROLE_CUTIN -> Color.rgb(255, 140, 0) to 2.5f
+                Fusion.ROLE_CROSS -> Color.argb(200, 60, 200, 230) to 1.6f
+                Fusion.ROLE_ONCOMING -> Color.argb(110, 200, 200, 200) to 1f
+                else -> Color.argb(140, 245, 245, 245) to 1.1f
+            }
+            line.color = col; line.strokeWidth = w * d
+            val l = ox + t.x1 * imgW * s; val tp = oy + t.y1 * imgH * s; val r = ox + t.x2 * imgW * s; val b = oy + t.y2 * imgH * s
+            cv.drawRoundRect(l, tp, r, b, 3f * d, 3f * d, line)
+            val lab = when (role) {
+                Fusion.ROLE_LEAD -> sn.leadM?.let { "${it.roundToInt()} m" }
+                Fusion.ROLE_CUTIN -> "CHEN ${t.X.roundToInt()} m"
+                else -> null
+            }
+            if (lab != null) { txt.color = col; cv.drawText(lab, l, max(oy + 12f * d, tp - 4f * d), txt) }
+        }
+        cv.restore()
+    }
+
     /** Fresh YOLO detections only. Associate a lead box to Openpilot geometry, never invent one. */
     private fun drawObjects(cv: Canvas, sn: Snap) {
+        sn.fz?.let { fz -> if (fusFresh(fz)) { drawTracks(cv, sn, fz); return } }
         val boxes = sn.wide ?: return
         if (android.os.SystemClock.elapsedRealtime() - sn.wideSeq > 450L) return
         var lead: SignDet.Obj? = null
@@ -235,11 +297,11 @@ class Overlay(ctx: Context) : View(ctx) {
         cv.restore()
     }
 
-    private fun polyline(cv: Canvas, c: Op.Cam, ys: FloatArray, zs: FloatArray) {
+    private fun polyline(cv: Canvas, c: Op.Cam, ys: FloatArray, zs: FloatArray, upto: Float = 80f) {
         path.reset()
         var started = false
         for (k in 0 until Op.N) {
-            if (Op.X_IDXS[k] > 80f) break
+            if (Op.X_IDXS[k] > minOf(80f, upto)) break
             // 24/11: diem qua sat xe ma lech ngang nhieu (goc > ~55 do) -> ong mat ca 70mai chieu bat ra ngang man (vach mep do bi be ngang) -> bo
             if (kotlin.math.atan2(kotlin.math.abs(ys[k]), Op.X_IDXS[k]) > 0.95f) continue
             if (!proj(c, Op.X_IDXS[k], ys[k], zs[k], 0)) continue
@@ -299,81 +361,109 @@ class Overlay(ctx: Context) : View(ctx) {
     }
 
     private fun drawDigital(cv: Canvas, sn: Snap?, u: Float) {
-        val h=minOf(9f*u,height*0.21f)
-        val y=1.5f*u
-        val mid=width/2f
+        val w=width.toFloat(); val H=height.toFloat()
+        if(w<=0f || H<=0f) return
+        val top=H*0.14f
+        val foot=H*0.14f
+        val bottom=H-foot
         val green=Color.rgb(56,233,128)
         val red=Color.rgb(255,65,72)
         val yellow=Color.rgb(255,204,63)
-        val panel=Color.argb(205,17,22,30)
-        fun box(x:Float,w:Float) { fill.color=panel; cv.drawRoundRect(x,y,x+w,y+h,h*0.14f,h*0.14f,fill) }
-        fun label(s:String,x:Float,base:Float,size:Float,color:Int,align:Paint.Align=Paint.Align.CENTER) {
-            txt.clearShadowLayer();txt.typeface=fBold;txt.textSize=size;txt.textAlign=align;txt.color=color
-            cv.drawText(s,x,base,txt)
+        // Continuous translucent gradient: preserve real camera pixels underneath.
+        fill.shader=android.graphics.LinearGradient(0f,0f,0f,top*1.35f,
+            intArrayOf(Color.argb(215,12,18,25),Color.argb(155,12,18,25),Color.TRANSPARENT),
+            floatArrayOf(0f,0.72f,1f),android.graphics.Shader.TileMode.CLAMP)
+        cv.drawRect(0f,0f,w,top*1.35f,fill); fill.shader=null
+        fill.shader=android.graphics.LinearGradient(0f,bottom-foot*0.35f,0f,H,
+            intArrayOf(Color.TRANSPARENT,Color.argb(158,12,18,25),Color.argb(205,12,18,25)),
+            floatArrayOf(0f,0.35f,1f),android.graphics.Shader.TileMode.CLAMP)
+        cv.drawRect(0f,bottom-foot*0.35f,w,H,fill); fill.shader=null
+        fun label(t:String,x:Float,y:Float,size:Float,c:Int,maxW:Float,align:Paint.Align=Paint.Align.CENTER) {
+            txt.typeface=fBold; txt.textSize=size; txt.textAlign=align; txt.color=c
+            txt.setShadowLayer(maxOf(1f,size*0.06f),0f,1f,Color.BLACK)
+            txt.textScaleX=minOf(1f,maxW/maxOf(1f,txt.measureText(t)))
+            cv.drawText(t,x,y,txt); txt.textScaleX=1f; txt.clearShadowLayer()
         }
+        fun sep(x:Float,y:Float,h:Float) {
+            line.color=Color.argb(95,220,230,238); line.strokeWidth=maxOf(1f,w/900f)
+            cv.drawLine(x,y,x,y+h,line)
+        }
+        val right=w*0.985f
+        val cell=w*0.136f
+        val speedX=right-cell/2
+        val navX=speedX-cell
+        val signX=navX-cell
+        val leadX=signX-cell
+        val base=top*0.60f
+        val brandX=w*0.035f
+        label("EVCarHUD LANE",brandX,top*0.54f,top*0.27f,Color.WHITE,w*0.34f,Paint.Align.LEFT)
+        label(if(sn?.hudOk==true)"HUD ●" else "HUD ○",brandX,top*0.84f,top*0.15f,if(sn?.hudOk==true)green else Color.LTGRAY,w*0.32f,Paint.Align.LEFT)
         val lead=sn?.leadM?.takeIf { sn.camLive && it.isFinite() }
-        val lx=2f*u
-        box(lx,2.65f*h)
-        label(if(lead==null)"--" else "%.1f".format(java.util.Locale.US,lead)+" m",lx+0.18f*h,y+0.57f*h,0.46f*h,Color.WHITE,Paint.Align.LEFT)
-        label("KHOẢNG CÁCH",lx+0.18f*h,y+0.83f*h,0.15f*h,Color.LTGRAY,Paint.Align.LEFT)
+        label(lead?.let { "${it.roundToInt()} m" } ?: "--",leadX,base,top*0.36f,Color.WHITE,cell*0.9f)
+        label("XE TRƯỚC",leadX,top*0.86f,top*0.15f,Color.LTGRAY,cell*0.9f)
+        for(x in listOf(leadX+cell/2,signX+cell/2,navX+cell/2)) sep(x,top*0.18f,top*0.68f)
+        val d=minOf(top*0.58f,cell*0.76f)
+        val sg=sn?.sign?.takeIf { sn.camLive }
+        if(sg!=null) {
+            val v=sg.value
+            if(sg.cls==SignDet.SPEED && v!=null) drawSpeed(cv,v,signX,top*0.41f,d)
+            else {
+                val b=icon(sg.cls) ?: sg.crop
+                val k=minOf(d/b.width,d/b.height)
+                val bw=b.width*k; val bh=b.height*k
+                cv.drawBitmap(b,null,RectF(signX-bw/2,top*0.41f-bh/2,signX+bw/2,top*0.41f+bh/2),bmpPaint)
+            }
+        } else label("--",signX,base,top*0.35f,Color.LTGRAY,cell*0.9f)
+        label("AI",signX,top*0.90f,top*0.17f,green,cell*0.9f)
+        val nav=sn?.navDisplayLimit
+        if(nav!=null) drawSpeed(cv,nav,navX,top*0.41f,d)
+        else label("--",navX,base,top*0.35f,Color.LTGRAY,cell*0.9f)
+        label(sn?.navDisplaySource ?: "MAP",navX,top*0.90f,top*0.15f,Color.LTGRAY,cell*0.9f)
+        label(sn?.vKmh?.roundToInt()?.toString() ?: "--",speedX,top*0.64f,top*0.52f,Color.WHITE,cell*0.9f)
+        label("km/h",speedX,top*0.89f,top*0.16f,Color.LTGRAY,cell*0.9f)
+        val b=sn?.batt?.takeIf { it.isFinite() && it>0f }
+        val tc=when { b==null -> Color.LTGRAY; b>=47f || (sn?.thermal ?: 0)>=3 -> red; b>=43f || (sn?.thermal ?: 0)>=2 -> Color.rgb(255,175,65); b>=40f || (sn?.thermal ?: 0)>=1 -> yellow; else -> Color.WHITE }
+        val src=when { sn?.camTag?.startsWith("70Mai")==true -> "70Mai"; sn?.camTag?.startsWith("Sinjet")==true -> "Khác"; sn?.camTag?.startsWith("Phone")==true -> "Phone"; else -> "--" }
+        val tempEnd=w*0.22f
+        if(showBatteryTemp) {
+            label(b?.let { "${it.roundToInt()}°C" } ?: "--",brandX,bottom+foot*0.49f,foot*0.34f,tc,tempEnd-brandX*1.5f,Paint.Align.LEFT)
+            label("NHIỆT ĐỘ PIN",brandX,bottom+foot*0.79f,foot*0.15f,Color.LTGRAY,tempEnd-brandX*1.5f,Paint.Align.LEFT)
+        }
+        sep(tempEnd,bottom+foot*0.18f,foot*0.64f)
+        label(src,w*0.31f,bottom+foot*0.62f,foot*0.36f,Color.WHITE,w*0.16f)
+        sep(w*0.40f,bottom+foot*0.18f,foot*0.64f)
         val col=sn?.tl?.takeIf { sn.camLive }
-        val arrows=sn?.tlGo.orEmpty().toList().filter { it in "LUR" }.distinct().take(3)
-        if(col!=null || (sn?.camLive==true && arrows.isNotEmpty())) {
-            val w=2.05f*h
-            val x=mid-w/2
-            box(x,w)
-            val cc=when(col){'R'->red;'Y'->yellow;'G'->green;else->Color.LTGRAY}
-            for((i,k) in "RYG".withIndex()){
-                fill.color=if(k==col)cc else Color.rgb(63,65,69)
-                cv.drawCircle(x+0.20f*h,y+(0.20f+i*0.30f)*h,0.105f*h,fill)
-            }
-            val num=sn?.tlSec?.takeIf { col!=null }?.let { "%02d".format(it) }
-            val status=when(col){'R'->"DỪNG";'Y'->"CHẬM";'G'->"ĐÈN XANH";else->""}
-            label(num ?: status,x+(if(arrows.isEmpty())1.12f else 0.81f)*h,y+0.70f*h,if(num!=null)0.56f*h else if(arrows.isEmpty())0.26f*h else 0.19f*h,cc)
-            if(arrows.isNotEmpty()){
-                val ax=x+1.55f*h
-                val step=h/arrows.size
-                arrows.forEachIndexed { i,d ->
-                    val cy=y+step*(i+0.5f)
-                    val r=minOf(0.23f*h,step*0.32f)
-                    val dx=if(d=='L')-1f else if(d=='R')1f else 0f
-                    val dy=if(d=='U')-1f else 0f
-                    line.color=green;line.strokeWidth=r*0.32f
-                    cv.drawLine(ax-dx*r,cy-dy*r,ax+dx*r,cy+dy*r,line)
-                    cv.drawLine(ax+dx*r,cy+dy*r,ax+dx*r*0.25f-dy*r*0.65f,cy+dy*r*0.25f+dx*r*0.65f,line)
-                    cv.drawLine(ax+dx*r,cy+dy*r,ax+dx*r*0.25f+dy*r*0.65f,cy+dy*r*0.25f-dx*r*0.65f,line)
-                }
-            }
+        val arrows=if(sn?.camLive==true) sn.tlGo.filter { it in "LUR" }.toList().distinct().take(3) else emptyList()
+        val cc=when(col){ 'R'->red; 'Y'->yellow; 'G'->green; else->Color.LTGRAY }
+        val lampX=w*0.435f
+        for((i,k) in "RYG".withIndex()) {
+            fill.color=if(k==col)cc else Color.rgb(63,65,69)
+            cv.drawCircle(lampX,bottom+foot*(0.24f+i*0.25f),minOf(foot*0.085f,w*0.012f),fill)
         }
-        val right=width-2f*u
-        val vx=right-0.58f*h
-        box(right-1.16f*h,1.16f*h)
-        label(sn?.vKmh?.roundToInt()?.toString() ?: "--",vx,y+0.64f*h,0.61f*h,Color.WHITE)
-        label("km/h",vx,y+0.89f*h,0.19f*h,Color.LTGRAY)
-        sn?.limit?.let { drawSpeed(cv,it,right-1.76f*h,y+h/2,h) }
-        val by=y+h+0.55f*u
-        label("EVCarHUD LANE",lx,by+1.35f*u,1.2f*u,green,Paint.Align.LEFT)
-        label((sn?.camTag ?: "Camera")+" · "+if(sn?.camLive==true)"LIVE" else "CHỜ HÌNH",lx,by+2.95f*u,1.15f*u,if(sn?.camLive==true)green else yellow,Paint.Align.LEFT)
-        label(if(sn?.hudOk==true)"HUD ●" else "HUD ○",lx,by+4.5f*u,1.15f*u,if(sn?.hudOk==true)green else Color.LTGRAY,Paint.Align.LEFT)
-        if(sn!=null && sn.camLive && sn.level>=2 && sn.ttc!=null) label("TTC %.1f s".format(sn.ttc),lx,by+6f*u,1.4f*u,red,Paint.Align.LEFT)
-        val gw=4.6f*u
-        gearRect.set(right-gw,height-gw-1.5f*u,right,height-1.5f*u)
+        val num=sn?.tlSec?.takeIf { col!=null }?.toString()
+        val status=when(col){ 'R'->"ĐÈN ĐỎ"; 'Y'->"ĐÈN VÀNG"; 'G'->"ĐÈN XANH"; else->"ĐÈN GT" }
+        val tx=w*0.47f
+        val tw=w*0.20f
+        if(num!=null) {
+            label(num,tx,bottom+foot*0.54f,foot*0.48f,cc,tw,Paint.Align.LEFT)
+            label(status,tx,bottom+foot*0.82f,foot*0.15f,cc,tw,Paint.Align.LEFT)
+        } else label(if(col==null)"—" else status,tx,bottom+foot*0.58f,foot*0.25f,cc,tw,Paint.Align.LEFT)
+        if(arrows.isNotEmpty()) label(arrows.joinToString(" ") { when(it){'L'->"←";'R'->"→";else->"↑"} },w*0.70f,bottom+foot*0.61f,foot*0.30f,green,w*0.11f)
+        val gw=minOf(foot*0.62f,w*0.077f)
+        val gy=bottom+(foot-gw)/2
+        gearRect.set(right-gw,gy,right,gy+gw)
+        splitRect.set(gearRect.left-w*0.02f-gw,gy,gearRect.left-w*0.02f,gy+gw)
         gearHit.set(gearRect.left-u,gearRect.top-u,gearRect.right+u,gearRect.bottom+u)
-        fill.color=panel;cv.drawRoundRect(gearRect,u,u,fill)
-        label("⚙",gearRect.centerX(),gearRect.centerY()+0.9f*u,2.7f*u,Color.WHITE)
-        splitRect.set(gearRect.left-gw-u,gearRect.top,gearRect.left-u,gearRect.bottom)
         splitHit.set(splitRect.left-u,splitRect.top-u,splitRect.right+u,splitRect.bottom+u)
-        cv.drawRoundRect(splitRect,u,u,fill)
-        label("◫",splitRect.centerX(),splitRect.centerY()+0.9f*u,2.7f*u,Color.WHITE)
-        val msg=sn?.msg.orEmpty()
-        if(msg.isNotBlank()) {
-            txt.textSize=1.2f*u;txt.textAlign=Paint.Align.CENTER;txt.color=Color.WHITE
-            val maxW=width*0.48f
-            val tw=minOf(txt.measureText(msg),maxW)
-            fill.color=panel;cv.drawRoundRect(mid-tw/2-u,by,mid+tw/2+u,by+2f*u,u,u,fill)
-            txt.textScaleX=minOf(1f,maxW/maxOf(1f,txt.measureText(msg)))
-            cv.drawText(msg,mid,by+1.4f*u,txt);txt.textScaleX=1f
+        for(r in listOf(gearRect,splitRect)) {
+            line.color=Color.argb(155,225,235,245); line.strokeWidth=maxOf(1f,w/800f)
+            cv.drawRoundRect(r,gw*0.12f,gw*0.12f,line)
         }
+        label("⚙",gearRect.centerX(),gearRect.centerY()+gw*0.19f,gw*0.65f,Color.WHITE,gw*0.9f)
+        label("◫",splitRect.centerX(),splitRect.centerY()+gw*0.19f,gw*0.65f,Color.WHITE,gw*0.9f)
+        val msg=sn?.msg.orEmpty()
+        if(msg.isNotBlank()) label(msg,w/2,top*1.22f,top*0.14f,Color.WHITE,w*0.9f)
+        if(sn!=null && sn.camLive && sn.level>=2 && sn.ttc!=null) label("TTC %.1f s".format(sn.ttc),w/2,top*1.43f,top*0.19f,red,w*0.6f)
         txt.textAlign=Paint.Align.LEFT
     }
 
@@ -580,7 +670,7 @@ class Overlay(ctx: Context) : View(ctx) {
         // cot doc ben phai, to hon ban dau (11u ngang); thieu cho (ban do goc che) thi thu nho dan, toi thieu bo the camera roi the bien
         val x1 = width - 2f * u; val top = if(split) 5.6f*u else 2.5f*u+minOf(9f*u,height*0.21f)
         val lim: Int? = null   // bien toc do da dua len goc trai (drawTop)
-        val sg0 = sn.sign?.takeIf { !(it.cls == SignDet.SPEED && it.value == sn.limit) }
+        val sg0: SignDet.Hit? = null // primary sign now in digital row
         val av = avoid()
         val bottom = if (av != null && av.left < x1 && av.right > x1 - 11f * u * signScale && av.top > top) av.top - 0.6f * u else height - 2f * u
         fun need(sg: SignDet.Hit?, cam: Boolean): Float = (if (lim != null) 7.5f else 0f) +
