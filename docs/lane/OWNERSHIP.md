@@ -4,7 +4,7 @@
 | MirrorCam, CameraWifi, StartupCheck, preview | ChatGPT | Claude |
 | Overlay, HudLink, BLE T1/T2, build | ChatGPT | Claude |
 | TLight, VehDet, YOLO, Openpilot, 3D, vision tests | Claude | ChatGPT |
-| map3d/ (bản đồ 3D OSM + MapLibre, Issue #29) | Gemini | Claude |
+| map3d/ (lớp tích hợp bản đồ 3D trong app; Map Core do Gemini làm ở repo evcarhud-3d-map, xem TEAM_WORKFLOW.md) | Claude | ChatGPT |
 | car/ (màn xe Android Auto, remote) | Claude | ChatGPT |
 | AdasService | Shared, claim specific functions | Other agent |
 | Field acceptance / stable promotion | Owner | Both |
