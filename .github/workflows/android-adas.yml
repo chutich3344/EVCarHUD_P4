@@ -69,11 +69,37 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "../lan-$SHORT.apk"
           echo "SHORT=$SHORT" >> "$GITHUB_ENV"
           echo "SHA=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+          # 05/12: ban chay tay them .aab cho CH Play (Thu nghiem noi bo) -> Android Auto chi hien app cai tu CH Play.
+          # .aab ky tam khoa lan-test; truoc khi tai len Play ky lai bang khoa tai len rieng (khong nam trong repo).
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            ./gradlew --no-daemon bundleRelease
+            cp app/build/outputs/bundle/release/app-release.aab "../lan-$SHORT.aab"
+          fi
+
+      - name: Verify APK signatures and integrity
+        working-directory: .
+        run: |
+          set -euo pipefail
+          APK="lan-$SHORT.apk"
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK not found}}"
+          APKSIGNER=$(find "$SDK/build-tools" -name apksigner -type f | sort -V | tail -1)
+          test -x "$APKSIGNER"
+          unzip -tq "$APK"
+          # Default verification starts at manifest minSdk 26 and may skip V1.
+          # Explicitly exercise both signature schemes, including V1.
+          "$APKSIGNER" verify --min-sdk-version 23 --verbose --print-certs "$APK" | tee /tmp/lan-signatures.txt
+          grep -q 'Verified using v1 scheme (JAR signing): true' /tmp/lan-signatures.txt
+          grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' /tmp/lan-signatures.txt
+          sha256sum "$APK" > "$APK.sha256"
+          sha256sum -c "$APK.sha256"
 
       - uses: actions/upload-artifact@v4
         with:
           name: lan-${{ env.SHORT }}
-          path: lan-${{ env.SHORT }}.apk
+          path: |
+            lan-${{ env.SHORT }}.apk
+            lan-${{ env.SHORT }}.aab
+          if-no-files-found: warn
 
   publish:
     needs: build
@@ -95,3 +121,27 @@ jobs:
           test -n "$APK"
           TAG="app-lan-unified-0.1.${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "EVCarHUD LANE Unified 0.1.${GITHUB_RUN_NUMBER}" --notes "Integration build from $GITHUB_SHA. CI passed; road validation pending." --prerelease
+
+  # 05/12 (chu du an duyet): ban thu chay tay (workflow_dispatch) tren nhanh tac vu -> pre-release rieng de tai .apk thang tren dien thoai.
+  # Moi lan 1 tag moi (khong de/xoa ban cu), KHONG phai ban unified/stable.
+  publish-test:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref_name != 'lane/integration'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: lan-*
+          merge-multiple: true
+      - name: Publish branch test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK=$(find . -maxdepth 1 -name 'lan-*.apk' -print -quit)
+          test -n "$APK"
+          TAG="app-lan-thu-$(basename "$APK" .apk | sed 's/^lan-//')-${GITHUB_RUN_NUMBER}"
+          AAB=$(find . -maxdepth 1 -name 'lan-*.aab' -print -quit)
+          gh release create "$TAG" "$APK" $AAB --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "LANE thử ($GITHUB_REF_NAME) $(basename "$APK")" --notes "Bản thử chạy tay từ nhánh $GITHUB_REF_NAME ($GITHUB_SHA). Chưa tích hợp lane/integration, chưa test thực địa." --prerelease
