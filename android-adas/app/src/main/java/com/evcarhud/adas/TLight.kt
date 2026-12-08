@@ -178,7 +178,13 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         var col: Char? = null; var sec: Int? = null
         if (lit.isNotEmpty()) {
             // den to + tin cay + gan giua ngang (den 2 mep vung quet thuong cua huong khac) duoc uu tien
-            val m = (lit.filter { it.ar == null }.ifEmpty { lit }).maxByOrNull { val cxn = (it.b[0] + it.b[2]) / 2f / w; (it.b[2] - it.b[0]).let { bw -> bw*bw } * it.conf * (1f - 1.2f * abs(cxn - 0.5f)) }!!
+            val pool = lit.filter { it.ar == null }.ifEmpty { lit }
+            // 05/12 toi (anh 0.1.200: gian 3 den XANH 56 s, 1 den DO nho lech trai cho huong khac -> app bao DUNG):
+            // gian nhieu den cung huong lap lai cung mau -> mau co tu 2 bong tro len va nhieu hon han mau khac thang.
+            val byCol = pool.groupBy { it.col }
+            val top = byCol.maxByOrNull { it.value.size }
+            val major = top?.takeIf { t -> t.value.size >= 2 && byCol.all { it.key == t.key || it.value.size < t.value.size } }?.value
+            val m = (major ?: pool).maxByOrNull { val cxn = (it.b[0] + it.b[2]) / 2f / w; (it.b[2] - it.b[0]).let { bw -> bw*bw } * it.conf * (1f - 1.2f * abs(cxn - 0.5f)) }!!
             col = m.col
             sec = m.cd?.v // No borrowing countdown from another signal.
         }
@@ -756,31 +762,42 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         private var mainBox: FloatArray? = null
         // Geometry-first multi-object association. Low-score detections can
         // maintain an existing track but cannot create a new one.
-        private data class Node(val id: Int, var box: FloatArray, var at: Long, var hits: Int, val arrow: Char?)
+        private data class Node(val id: Int, var box: FloatArray, var at: Long, var hits: Int, val arrow: Char?, var col: Char? = null)
         private val nodes=ArrayList<Node>()
         private var nextId=1
         private var mainId: Int?=null
         private var pendingId: Int?=null
         private var lastObservation=0L
-        private fun assoc(a: FloatArray,l: Lamp): Float {
+        private fun assoc(n: Node,l: Lamp): Float {
+            val a=n.box
             val aw=a[2]-a[0]; val ah=a[3]-a[1]
             val bw=l.x2-l.x1; val bh=l.y2-l.y1
             if(aw<=0f || ah<=0f || bw<=0f || bh<=0f) return 0f
             val i=boxIou(a,l)
-            val dx=abs((a[0]+a[2]-l.x1-l.x2)*0.5f)/max(aw,bw)
-            val dy=abs((a[1]+a[3]-l.y1-l.y2)*0.5f)/max(ah,bh)
-            if(min(aw,bw)/max(aw,bw)<0.5f || min(ah,bh)/max(ah,bh)<0.5f) return 0f
-            return if(i>=0.25f) i+0.5f else if(dx<=0.55f && dy<=0.45f) 0.3f else 0f
+            val ddx=abs((a[0]+a[2]-l.x1-l.x2)*0.5f); val ddy=abs((a[1]+a[3]-l.y1-l.y2)*0.5f)
+            val dx=ddx/max(aw,bw)
+            val dy=ddy/max(ah,bh)
+            // 05/12 (log 0.1.197): den xa nho (1-2% khung) lon dan va troi 2-3 be ngang hop giua 2 lan quet (~1 s khi nong)
+            // -> moi lan quet thanh ID moi, khong bao gio du 2-3 lan khop. Cho phep lon gap ~2,5 lan va troi xa hon,
+            // nhung nhanh noi long nay chi ghep khi CUNG MAU (2 cum den canh nhau khac mau khong bi nhap).
+            val rw=min(aw,bw)/max(aw,bw); val rh=min(ah,bh)/max(ah,bh)
+            if(rw>=0.5f && rh>=0.5f) {
+                if(i>=0.25f) return i+0.5f
+                if(dx<=0.55f && dy<=0.45f) return 0.3f
+            }
+            if(n.col!=null && n.col==l.col && rw>=0.4f && rh>=0.4f &&
+                ddx<=max(2.5f*max(aw,bw),0.04f) && ddy<=max(1.5f*max(ah,bh),0.03f)) return 0.15f
+            return 0f
         }
         private fun associate(ls: List<Lamp>, now: Long): Map<Lamp,Node> {
             nodes.removeAll { now-it.at>3000L }
             val out=HashMap<Lamp,Node>(); val used=HashSet<Int>()
             for(l in ls.sortedByDescending { it.conf }) {
-                val n=nodes.filter { it.id !in used && it.arrow==l.arrow && assoc(it.box,l)>0f }
-                    .maxByOrNull { assoc(it.box,l) }
+                val n=nodes.filter { it.id !in used && it.arrow==l.arrow && assoc(it,l)>0f }
+                    .maxByOrNull { assoc(it,l) }
                 val box=floatArrayOf(l.x1,l.y1,l.x2,l.y2)
-                if(n!=null) { n.box=box; n.at=now; n.hits++; used.add(n.id); out[l]=n }
-                else if(l.conf>=0.35f) { val nn=Node(nextId++,box,now,1,l.arrow); nodes.add(nn); used.add(nn.id); out[l]=nn }
+                if(n!=null) { n.box=box; n.at=now; n.hits++; n.col=l.col; used.add(n.id); out[l]=n }
+                else if(l.conf>=0.35f) { val nn=Node(nextId++,box,now,1,l.arrow,l.col); nodes.add(nn); used.add(nn.id); out[l]=nn }
             }
             return out
         }
@@ -817,13 +834,14 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             }
             trackInfo="tracks="+nodes.size+" main="+(mainId ?: "-")+" candidate="+(candidate?.let { ids[it]?.id } ?: "-")
             if(candidate==null) {
-                if(now-lastObservation>1000L) { cand=null; candN=0; pendingId=null }; want=null; resetCount()
+                // 05/12: quet ~1 s/lan khi nong -> hut 1 lan quet (khoang 2 s) chua xoa dem xac nhan
+                if(now-lastObservation>2000L) { cand=null; candN=0; pendingId=null }; want=null; resetCount()
                 // Never keep a stale green through an occlusion.
                 if(now-seenAt>minOf(holdMs, if(col=='G') 700L else 2200L)) col=null
                 return
             }
             val id=ids[candidate]?.id ?: return
-            if(pendingId!=id || now-lastObservation>2000L) { cand=null; candN=0 }
+            if(pendingId!=id || now-lastObservation>2500L) { cand=null; candN=0 }
             pendingId=id; lastObservation=now
             val w = candidate.col
             want = w
