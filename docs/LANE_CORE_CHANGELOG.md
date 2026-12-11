@@ -103,3 +103,9 @@ Chỉ thay đổi phần AI Vision (YOLO xe + Openpilot + hợp nhất). Không 
 - Chưa kiểm nghiệm thực địa. Bàn giao chi tiết: `docs/CORE2D_BAN_GIAO.md`.
 - 04/12 (sửa theo 4 video Record 04/12, chỉ `Fusion.kt`): xe cắt ngang/ngược chiều < 1,5 s không làm xe trước, chặn vận tốc tiếp cận ảo (hết PHANH giả giao lộ 06:44:48); xe trước chỉ YOLO tối đa vàng; cùng vết vừa đo bằng openpilot cần ~1,2 s mới chuyển sang cự ly YOLO + hiệu chỉnh tỉ lệ theo vết; dừng: chống rung/nhảy, sửa lỗi giữ mãi cự ly; openpilot chớp mất xe xa giữ 1 s. 9 video: nhảy xe trước 218→88, rung đứng yên 06:55 1,8→0,1 m. Chi tiết `docs/lane/handoffs/issue-22.md`.
 - 04/12: nhắc khoảng cách theo luật tách khỏi FCW — vàng do thiếu khoảng cách tối thiểu (TT38 / 1 giây) chỉ hiện khi kéo dài 3 s, không kêu; đỏ/PHANH không đổi. 9 video: vàng 134→13.
+
+## 11/12 — Claude: đo độ trễ cam bằng màn nháy (Issue #38)
+- Mới `DoTre.kt`: Cài đặt › Camera › “Đo độ trễ camera” (chỉ cam Wi-Fi). Màn ĐT nháy đen/trắng, úp trước ống kính; trễ = lúc đổi màu → khung cam đầu tiên vượt nửa đường độ sáng (vùng giữa, lấy mẫu thưa). Chưa tính thời gian vẽ màn (~1 khung).
+- 70mai: đo lần lượt 4 cấu hình qua `MirrorCam.testVariant70` (0 hiện tại UDP · 1 UDP không đệm max_delay 0/reorder 0/buffer 128 KiB/probesize 32 KiB · 2 TCP · 3 luồng /11), 8 lần mỗi cấu hình, xong trả về 0. Mặc định 0 = không đổi hành vi. Log `DOTRE cam=… cfg=… med=…ms`.
+- `AdasService.onFrame`: 1 dòng gọi `frameTap` (null khi không đo).
+- Chưa biên dịch bằng CI (chỉ kiểm `DoTre.kt` bằng kotlinc + android-all 7.0). Chưa test xe.

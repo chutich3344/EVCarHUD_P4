@@ -690,6 +690,7 @@ class AdasService : Service() {
         // cho on dinh ngan 0.8s -> khong tat canh bao va cham oan khi cam chi giat vat.
         if (lastFrameAt != 0L && now - lastFrameAt > 1500) { camSettleUntil = now + 800; resetFusion("mat hinh ${now - lastFrameAt} ms") }
         lastFrameAt = now
+        frameTap?.let { t -> try { t(im, now) } catch (_: Throwable) {} }   // 11/12 DoTre: do tre cam bang man nhay
         // 05/12: anh xem gui ca man dien thoai (onPreview) lan man xe (CarBus)
         val car = com.evcarhud.adas.car.CarBus.active
         val cb: ((Bitmap) -> Unit)? = if (car) prevFan else if (uiVisible) onPreview else null
@@ -1292,6 +1293,8 @@ class AdasService : Service() {
     fun vmlUnbind() { vml?.unbind() }
 
     fun logLine(m: String) { clog?.line(m) }
+    /** 11/12 (DoTre): nghe moi khung cam (luong cam, dong bo, phai rat nhe). null = tat. */
+    @Volatile var frameTap: ((YuvFrame, Long) -> Unit)? = null
     fun diagnosticText(): String = clog?.snapshot() ?: ""
     fun wazeStatus() = waze?.status ?: "chưa chạy"
     fun wazeRetry() { waze?.retry() }

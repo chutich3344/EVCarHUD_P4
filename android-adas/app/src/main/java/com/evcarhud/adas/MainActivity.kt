@@ -584,6 +584,7 @@ class MainActivity : Activity() {
                     selectSavedCamera(m)
                 }, false),
                 A("Kiểm tra kết nối", "Wi-Fi kép, Internet, camera, AI", null) { showStartupCheck() },
+                if (prefs.camSrc != "phone") A("Đo độ trễ camera", "xe đỗ · úp màn điện thoại trước ống kính, app tự đo", null) { svc?.let { sv -> closeSettings(); DoTre(this, sv, prefs.camSrc).show() } } else null,
                 if (prefs.camSrc != "phone") A("Chọn Wi-Fi camera", CameraWifi.get(this,prefs.camSrc)?.ssid ?: "Chưa lưu camera", null) { chooseCameraWifi(prefs.camSrc) } else null,
                 if (prefs.camSrc != "phone") A("Nhập lại mật khẩu", "Nếu mật khẩu mặc định không kết nối được", null) { val k=prefs.camSrc; val ssid=CameraWifi.get(this,k)?.ssid; if(ssid!=null) cameraPassword(k,ssid) else chooseCameraWifi(k) } else null,
                 if (prefs.camSrc == "70mai") T("Giải mã nhanh 70mai (thử)", "Giảm trễ hình bằng giải mã phần cứng như app 70mai; lỗi/khựng thì tắt để về FFmpeg cũ", { prefs.mai70Fast }, { b -> prefs.mai70Fast = b; Mai70Cam.resetEngine(this); svc?.restartCam() }, false) else null,
