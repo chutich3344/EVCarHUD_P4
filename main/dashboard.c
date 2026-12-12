@@ -123,6 +123,7 @@ typedef struct {
     lv_obj_t *card, *div, *clk;
     int ccy, cch;                             /* the bien dang ve: y, cao (toa do trong trang) */
     lv_area_t xa;                             /* o xADAS ben duoi the (toa do man hinh), x2 < x1 = khong co */
+    bool pb;                                  /* 13/12: bo cuc PA B (man dan duong): so + bien trong the tren-trai, km/h duoi so */
 } head_t;
 /* Dai thong bao: bieu tuong + chu + khoang cach + loa, chop 1 Hz khi nguy hiem / camera / CSGT / vuot toc do */
 typedef struct {
@@ -659,6 +660,49 @@ static hgeo_t head_geo(int y, int hgt, bool three)
     return g;
 }
 
+/* 13/12 PA B (man dan duong, truc "phia truoc"): the tren-trai x B_L_X..B_L_X+B_L_W, so toc do + bien cung cao,
+ * dinh/chan thang hang, "km/h" nho co dinh duoi so canh giua. */
+#define B_L_X    8
+#define B_L_W    318
+#define B_TOP_Y  4
+#define B_TOP_H  142
+#define B_NAV_Y  (B_TOP_Y + B_TOP_H + 6)
+#define B_NAV_H  (BODY_H - 4 - B_NAV_Y)
+#define B_TL_X   (B_L_X + B_L_W + 6)
+#define B_TL_W   (UI_W - 8 - B_TL_X)
+#define B_TL_H   (BODY_H - 8)
+#define B_UH     22                                   /* chu "km/h" duoi so */
+#define B_SLOT_X 196                                  /* o xe truoc / den giao thong trong the duoi (tu mep trai the) */
+static hgeo_t head_geo_b(int y, int hgt, bool three)
+{
+    hgeo_t g;
+    int x0 = B_L_X + 14, W = B_L_W - 28;
+    int rs = hgt - 16 - B_UH;
+    if (rs > 170) rs = 170;
+    int ww = w88 ? w88 : NCAP, gap = 14;
+    if (rs * ww / NCAP + gap + rs > W) rs = (W - gap) * NCAP / (ww + NCAP);
+    int cap = rs, avail;
+    if (three) {
+        int r3 = rs * 80 / 100;
+        avail = W - r3 - gap;
+        int cw = NCAP * avail / (w188 ? w188 : 1);
+        if (cap > cw) cap = cw;
+        rs = r3;
+    } else {
+        avail = W - rs - gap;
+    }
+    int blk = cap + B_UH;
+    g.ncx = x0 + avail / 2;
+    g.rcx = x0 + W - rs / 2;
+    g.rs = rs;
+    g.bd = rs * 115 / 1000;
+    g.cap = cap;
+    g.ncy = g.rcy = y + (hgt - blk) / 2 + cap / 2;
+    g.cy = g.ch = 0;
+    g.clr = x0 + avail;
+    return g;
+}
+
 static head_t mk_head(lv_obj_t *p, int n)
 {
     head_t h = {.n = n};
@@ -714,9 +758,10 @@ static void render_head(head_t *h, const int *w)
     size_t bl = strlen(b);
     bool three = speed >= 100;
     hgeo_t g = {0};
-    bool card = xa2 || h->split;
+    bool card = !h->pb && (xa2 || h->split);
     for (int i = 0; i < h->n; i++) {
-        hgeo_t k = card ? head_geo_card(h->ay[i], h->ah[i], three, h->split) : head_geo(h->ay[i], h->ah[i], three);
+        hgeo_t k = h->pb ? head_geo_b(h->ay[i], h->ah[i], three)
+                 : card ? head_geo_card(h->ay[i], h->ah[i], three, h->split) : head_geo(h->ay[i], h->ah[i], three);
         g.rs += k.rs * w[i]; g.bd += k.bd * w[i]; g.cap += k.cap * w[i];
         g.ncx += k.ncx * w[i]; g.ncy += k.ncy * w[i]; g.rcx += k.rcx * w[i]; g.rcy += k.rcy * w[i];
         g.cy += k.cy * w[i]; g.ch += k.ch * w[i]; g.clr += k.clr * w[i];
@@ -736,7 +781,11 @@ static void render_head(head_t *h, const int *w)
         lv_obj_set_height(h->div, g.ch - 30 > 10 ? g.ch - 30 : 10);
         lv_obj_set_style_bg_color(h->div, night ? lv_color_hex(0x3A4160) : lv_color_hex(0xC9CDD6), 0);
     }
-    if (card && xa2) {                                             /* o xADAS (obstacle_ui ve) ngay duoi the bien */
+    if (h->pb) {                                                   /* PA B: o xe truoc / den giao thong o nua phai the duoi */
+        h->xa.x1 = B_L_X + B_SLOT_X; h->xa.x2 = B_L_X + B_L_W - 9;
+        h->xa.y1 = TOP_H + B_NAV_Y + 8;
+        h->xa.y2 = TOP_H + B_NAV_Y + B_NAV_H - 9;
+    } else if (card && xa2) {                                      /* o xADAS (obstacle_ui ve) ngay duoi the bien */
         h->xa.x1 = CARD_X; h->xa.x2 = CARD_X + CARD_W - 1;
         h->xa.y1 = TOP_H + g.cy + g.ch + 10;
         h->xa.y2 = h->xa.y1 + g.ch - 1;
@@ -765,6 +814,9 @@ static void render_head(head_t *h, const int *w)
     if (strcmp(lv_label_get_text(h->clk), cb)) lv_label_set_text(h->clk, cb);
     lv_obj_set_style_text_color(h->clk, th->fg, 0);
     lv_obj_set_pos(h->clk, g.clr - 80, (TOP_H - (int)ui_font_txt16.line_height) / 2);
+    show(h->clk, !h->pb);
+    if (h->pb)                                                     /* PA B: km/h nho duoi so, canh giua; dong ho len dau truc */
+        lv_obj_set_pos(u, g.ncx - text_w("km/h", &ui_font_txt16) / 2, g.ncy + g.cap / 2 + 4);
 
     lv_obj_set_size(h->ring, g.rs, g.rs);
     lv_obj_set_pos(h->ring, g.rcx - g.rs / 2, g.rcy - g.rs / 2);
@@ -782,8 +834,9 @@ static void render_head(head_t *h, const int *w)
     lv_obj_center(h->rlbl);
 
     /* 07/12: toc do toi thieu (Waze HLP `min`, cao toc): bien tron xanh nho de len goc duoi phai bien gioi han */
-    show(h->mn, min_kmh > 0 && limit > 0);
-    if (min_kmh > 0 && limit > 0) {
+    bool mn_on = min_kmh > 0 && limit > 0 && on_highway();          /* 13/12 anh chot: bien toi thieu chi hien tren cao toc */
+    show(h->mn, mn_on);
+    if (mn_on) {
         int ms = g.rs * 44 / 100;
         lv_obj_set_size(h->mn, ms, ms);
         lv_obj_set_pos(h->mn, g.rcx + g.rs * 36 / 100 - ms / 2, g.rcy + g.rs * 36 / 100 - ms / 2);
@@ -812,13 +865,16 @@ static void fade_part(lv_obj_t *o, int vis)
 
 static void render_cruise(void);
 static void render_nav(void);
+static void render_nav_b(void);
+#define NAV_PA_B 1                                 /* 13/12: man dan duong kieu PA B (truc "phia truoc") */
+static lv_obj_t *b_flash;                          /* PA B: moc canh bao dang chop (gan nhat, 8 giay dau) */
 static void render_highway(void);
 
 static void morph_cb(void *var, int32_t v)
 {
     *(int *)var = v;
     if ((var == &d_t || var == &c_t) && screen == SCR_CRUISE) render_cruise();
-    else if (var == &n_t && screen == SCR_NAV) render_nav();
+    else if (var == &n_t && screen == SCR_NAV) { if (NAV_PA_B) render_nav_b(); else render_nav(); }
     else if (var == &h_t && screen == SCR_HIGHWAY) render_highway();
 }
 
@@ -995,6 +1051,10 @@ static void strip_blink_cb(lv_timer_t *t)
             lv_obj_set_style_opa(all[i]->box, LV_OPA_COVER, 0);
         } else if (all[i]->blink == 1) lv_obj_set_style_opa(all[i]->box, blink_dim ? 89 : LV_OPA_COVER, 0);
         else over_paint(all[i]);                                   /* vuot toc do, chu trang */
+    if (b_flash) {                                                 /* PA B: moc canh bao gan nhat chop 8 giay dau */
+        if (!ev_fresh()) { lv_obj_set_style_opa(b_flash, LV_OPA_COVER, 0); b_flash = NULL; if (screen == SCR_NAV) render_nav_b(); }
+        else lv_obj_set_style_opa(b_flash, blink_dim ? 140 : LV_OPA_COVER, 0);
+    }
     if (n_ac && n_ac_blink) {
         if (!ev_fresh()) { n_ac_blink = false; lv_obj_set_style_opa(n_ac, LV_OPA_COVER, 0); }
         else lv_obj_set_style_opa(n_ac, blink_dim ? 89 : LV_OPA_COVER, 0);
@@ -1431,6 +1491,7 @@ static lv_obj_t *n_ln_arr, *n_ln_d;                /* co hang lan: mui ten re + 
 #define LN_HEAD_W 128
 static uint8_t ln_dir[LN_MAX], ln_sel[LN_MAX];
 static int ln_n;
+static int ln_y = 4;                               /* 13/12: dinh o lan trong cha (PA B: the duoi) */
 static int turn_side(int trn)                                    /* 0 trai, 1 thang, 2 phai */
 {
     switch (trn) {
@@ -1440,10 +1501,81 @@ static int turn_side(int trn)                                    /* 0 trai, 1 th
     }
 }
 
+/* ======================= 13/12 PA B: truc "phia truoc" =======================
+ * Trai tren: so toc do + bien. Trai duoi: mui ten re + khoang cach, gio den / con lai, hang lan; nua phai o xe truoc
+ * hoac den giao thong (obstacle_ui ve qua ui_xa_slot). Cot phai: dong ho + truc doc 600 m, xe minh o day, cho re va
+ * cac canh bao la moc truot dan xuong theo khoang cach; canh bao gan nhat (chop) to mau theo loai. */
+#define B_R      600                                  /* tam nhin truc: 600 m */
+#define B_AX     30                                   /* x truc trong the */
+#define B_AY1    40                                   /* dinh truc (600 m) */
+#define B_AY0    (B_TL_H - 34)                        /* day truc (0 m, xe minh) */
+#define B_MK_N   6
+#define B_MK_H   30
+static lv_obj_t *b_top, *b_nav, *b_tl;
+static lv_obj_t *b_arr, *b_dist, *b_eta, *b_ev[2], *b_el[2];
+static lv_obj_t *b_clk, *b_axis, *b_prog, *b_car, *b_tick_l[3];
+static lv_obj_t *b_mk[B_MK_N], *b_mk_img[B_MK_N], *b_mk_turn[B_MK_N], *b_mk_tarr[B_MK_N], *b_mk_d[B_MK_N], *b_mk_tick[B_MK_N];
+
+static int b_y(int d) { return B_AY0 - (B_AY0 - B_AY1) * (d > B_R ? B_R : d) / B_R; }
+
+static void build_nav_b(lv_obj_t *p)
+{
+    b_top = mk_fill(p, B_L_X, B_TOP_Y, B_L_W, B_TOP_H, 14);
+    card_style(b_top, true);
+    b_nav = mk_fill(p, B_L_X, B_NAV_Y, B_L_W, B_NAV_H, 14);
+    card_style(b_nav, true);
+    b_tl = mk_fill(p, B_TL_X, B_TOP_Y, B_TL_W, B_TL_H, 14);
+    card_style(b_tl, true);
+    b_arr = mk_image(b_nav, 10, 10, 40, 64);
+    lv_obj_set_style_image_recolor_opa(b_arr, LV_OPA_COVER, 0);
+    b_dist = mk_label(b_nav, &ui_font_dist30, 58, 10 + (40 - (int)ui_font_dist30.line_height) / 2, "");
+    lv_obj_set_style_text_letter_space(b_dist, -1, 0);
+    b_eta = mk_label_w(b_nav, &ui_font_txt14, 12, 54, B_SLOT_X - 16, LV_TEXT_ALIGN_LEFT);
+    lv_label_set_long_mode(b_eta, LV_LABEL_LONG_DOT);
+    static const char *const cap[2] = {"Giờ đến", "Còn lại"};
+    for (int i = 0; i < 2; i++) {                                 /* khong co hang lan: gio den / con lai to */
+        int cw = (B_SLOT_X - 16) / 2;
+        b_ev[i] = mk_label_w(b_nav, &ui_font_txt20, 8 + i * cw, 66, cw, LV_TEXT_ALIGN_CENTER);
+        b_el[i] = mk_label_w(b_nav, &ui_font_sm12, 8 + i * cw, 92, cw, LV_TEXT_ALIGN_CENTER);
+        lv_label_set_text(b_el[i], cap[i]);
+    }
+    b_clk = mk_label_w(b_tl, &ui_font_txt20, 0, 7, B_TL_W - 2, LV_TEXT_ALIGN_CENTER);
+    b_axis = mk_fill(b_tl, B_AX, B_AY1, 4, B_AY0 - B_AY1, 2);
+    b_prog = mk_fill(b_tl, B_AX, B_AY1, 4, 10, 2);
+    static const int td[3] = {600, 400, 200};
+    for (int i = 0; i < 3; i++) {
+        b_tick_l[i] = mk_label_w(b_tl, &ui_font_sm12, 0, b_y(td[i]) - (int)ui_font_sm12.line_height / 2, B_AX - 3,
+                                 LV_TEXT_ALIGN_RIGHT);
+        char b[8];
+        snprintf(b, sizeof b, "%d", td[i]);
+        lv_label_set_text(b_tick_l[i], b);
+    }
+    b_car = mk_image(b_tl, B_AX + 2 - 12, B_AY0 + 2, 24, 64);
+    lv_image_set_src(b_car, &arrow_straight);
+    lv_obj_set_style_image_recolor_opa(b_car, LV_OPA_COVER, 0);
+    for (int i = 0; i < B_MK_N; i++) {
+        b_mk_tick[i] = mk_fill(b_tl, B_AX - 4, 0, 12, 2, 1);
+        b_mk[i] = mk_fill(b_tl, B_AX + 12, 0, B_TL_W - B_AX - 12 - 6, B_MK_H, 8);
+        lv_obj_set_style_border_width(b_mk[i], 2, 0);
+        b_mk_img[i] = mk_image(b_mk[i], 2, (B_MK_H - 4 - 24) / 2, 24, 48);
+        b_mk_turn[i] = mk_fill(b_mk[i], 1, (B_MK_H - 4 - 24) / 2, 24, 24, 6);
+        b_mk_tarr[i] = mk_image(b_mk_turn[i], 2, 2, 20, 64);
+        lv_obj_set_style_image_recolor_opa(b_mk_tarr[i], LV_OPA_COVER, 0);
+        lv_obj_set_style_image_recolor(b_mk_tarr[i], lv_color_white(), 0);
+        b_mk_d[i] = mk_label(b_mk[i], &ui_font_txt16, 32, (B_MK_H - 4 - (int)ui_font_txt16.line_height) / 2, "");
+        show(b_mk[i], false);
+        show(b_mk_tick[i], false);
+    }
+    show(b_top, NAV_PA_B);
+    show(b_nav, NAV_PA_B);
+    show(b_tl, NAV_PA_B);
+}
+
 static void build_nav(void)
 {
     lv_obj_t *p = page[SCR_NAV] = mk_box(scr, 0, TOP_H, UI_W, BODY_H);
     int ew = UI_W - 2 * PAD;
+    build_nav_b(p);                                                /* 13/12: the PA B nam duoi so / bien */
     n_hd = mk_head(p, 2);
     n_hd.split = true;
     n_tarr = mk_image(p, 0, 0, 44, 64);
@@ -1501,6 +1633,14 @@ static void build_nav(void)
         show(n_ln_arr, false);
         show(n_ln_d, false);
     }
+    if (NAV_PA_B) {
+        n_hd.pb = true;
+        head_area(&n_hd, 0, B_TOP_Y, B_TOP_H);
+        head_area(&n_hd, 1, B_TOP_Y, B_TOP_H);
+        for (int i = 0; i < LN_MAX; i++) lv_obj_set_parent(n_ln[i], b_nav);
+        ln_y = 74;
+        for (int i = 0; i < LN_MAX; i++) lv_obj_set_height(n_ln[i], B_NAV_H - 8 - 74);
+    }
 }
 
 /* 07/12: ve hang lan trong o gio den, vung [x0, x0 + w) */
@@ -1514,7 +1654,7 @@ static void render_lanes(int x0, int w)
         show(n_ln[i], i < n);
         if (i >= n) continue;
         bool rec = ln_sel[i] != 0;
-        lv_obj_set_pos(n_ln[i], x + i * (cw + gap), 4);
+        lv_obj_set_pos(n_ln[i], x + i * (cw + gap), ln_y);
         lv_obj_set_width(n_ln[i], cw);
         lv_obj_set_style_bg_color(n_ln[i], rec ? th->blue : th->card2, 0);
         lv_obj_set_style_bg_opa(n_ln[i], rec ? LV_OPA_COVER : (th == &TH_NIGHT ? LV_OPA_COVER : LV_OPA_50), 0);
@@ -1668,6 +1808,150 @@ static void render_nav(void)
     show(n_st.box, vis > 0);
 }
 
+static void render_nav_b(void)
+{
+    bool night_ = th == &TH_NIGHT;
+    lv_color_t navc = lv_color_hex(night_ ? 0x5AA0FF : 0x1F5FBF);
+    n_t = T_MAX; n_want = -1;
+    render_head2(&n_hd, T_MAX);
+    /* an cac phan cua bo cuc cu */
+    show(n_hd.card, false);
+    show(n_st.box, false);
+    n_st.blink = 0;
+    show(n_cell[0], false);
+    show(n_eta, false);
+    show(n_tarr, false);
+    show(n_tdist, false);
+    show(n_ac, false);
+    n_ac_blink = false;
+    lv_obj_t *cards[3] = {b_top, b_nav, b_tl};
+    for (int i = 0; i < 3; i++) lv_obj_set_style_bg_color(cards[i], th->card, 0);
+
+    /* the duoi: mui ten + khoang cach, gio den / con lai, hang lan */
+    const lv_image_dsc_t *arr = arrow_for_turn(turn_now);
+    static const lv_image_dsc_t *const base[3] = {&arrow_left, &arrow_straight, &arrow_right};
+    bool wait = !arr && !nav_is_ts;
+    lv_image_set_src(b_arr, arr ? arr : base[turn_side(turn_now)]);
+    lv_obj_set_style_image_recolor(b_arr, th->fg, 0);
+    lv_obj_set_style_image_opa(b_arr, wait ? LV_OPA_60 : LV_OPA_COVER, 0);
+    char num[12], d[24];
+    const char *u;
+    fmt_dist2(num, sizeof num, &u, dist_now);
+    if (wait) snprintf(d, sizeof d, "Chờ GPS");
+    else if (num[0]) snprintf(d, sizeof d, "%s %s", num, u);
+    else d[0] = 0;
+    lv_obj_set_style_text_font(b_dist, wait ? &ui_font_txt20 : &ui_font_dist30, 0);
+    lv_obj_set_y(b_dist, 10 + (40 - (int)(wait ? ui_font_txt20 : ui_font_dist30).line_height) / 2);
+    lv_label_set_text(b_dist, d);
+    lv_obj_set_style_text_color(b_dist, th->fg, 0);
+
+    char v[2][20];
+    if (eta_txt[0]) snprintf(v[0], sizeof v[0], "%s", eta_txt);
+    else if (clk_h >= 0 && eta_rmin > 0) {                        /* GOFA chi gui thoi gian con lai: gio den = gio + phut con lai */
+        int t = (clk_h * 60 + clk_m + eta_rmin) % 1440;
+        snprintf(v[0], sizeof v[0], "%02d:%02d", t / 60, t % 60);
+    } else snprintf(v[0], sizeof v[0], "--:--");
+    fmt_dist(v[1], sizeof v[1], eta_rm > 0 ? eta_rm : -1);
+    if (!v[1][0]) snprintf(v[1], sizeof v[1], "--");
+    bool lanes = ln_n > 0 && nav_on;
+    show(b_eta, lanes && has_route);
+    for (int i = 0; i < 2; i++) {
+        show(b_ev[i], !lanes);
+        show(b_el[i], !lanes);
+        lv_label_set_text(b_ev[i], has_route ? v[i] : "--");
+        lv_obj_set_style_text_color(b_ev[i], th->fg, 0);
+        lv_obj_set_style_text_color(b_el[i], th->fg, 0);
+    }
+    if (lanes && has_route) {
+        char e[64];
+        snprintf(e, sizeof e, "đến %s · còn %s", v[0], v[1]);
+        lv_label_set_text(b_eta, e);
+        lv_obj_set_style_text_color(b_eta, th->fg, 0);
+    }
+    if (lanes) render_lanes(4, B_SLOT_X - 12);
+    else for (int i = 0; i < LN_MAX; i++) show(n_ln[i], false);
+
+    /* cot phai: dong ho + truc 600 m */
+    char cb[8];
+    if (clk_h >= 0) snprintf(cb, sizeof cb, "%02d:%02d", clk_h % 24, clk_m % 60);
+    else snprintf(cb, sizeof cb, "--:--");
+    lv_label_set_text(b_clk, cb);
+    lv_obj_set_style_text_color(b_clk, th->fg, 0);
+    lv_obj_set_style_bg_color(b_axis, night_ ? th->hi : th->card2, 0);
+    for (int i = 0; i < 3; i++) lv_obj_set_style_text_color(b_tick_l[i], th->fg, 0);
+    lv_obj_set_style_image_recolor(b_car, navc, 0);
+    lv_obj_set_style_bg_color(b_prog, navc, 0);
+    bool turn_mk = !wait && dist_now >= 0 && dist_now <= B_R;
+    show(b_prog, turn_mk);
+    if (turn_mk) {
+        int ty = b_y(dist_now);
+        lv_obj_set_y(b_prog, ty);
+        lv_obj_set_height(b_prog, B_AY0 - ty > 4 ? B_AY0 - ty : 4);
+    }
+
+    /* moc: cho re + canh bao co khoang cach trong 600 m, gan nhat o duoi, day nhau len khi sat */
+    struct { int d; const ui_alert_t *a; } mk[B_MK_N];
+    int n = 0;
+    if (turn_mk) { mk[n].d = dist_now; mk[n].a = NULL; n++; }
+    for (int i = 0; i < al_n && n < B_MK_N; i++)
+        if (al_list[i].dist >= 0 && al_list[i].dist <= B_R && sign_for_alert(al_list[i].code)) {
+            mk[n].d = al_list[i].dist; mk[n].a = &al_list[i]; n++;
+        }
+    for (int i = 1; i < n; i++)                                    /* sap xep theo khoang cach */
+        for (int j = i; j > 0 && mk[j].d < mk[j - 1].d; j--) {
+            __typeof__(mk[0]) t = mk[j]; mk[j] = mk[j - 1]; mk[j - 1] = t;
+        }
+    b_flash = NULL;
+    int last = 1 << 20;
+    for (int i = 0; i < B_MK_N; i++) {
+        bool on = i < n;
+        int y = 0;
+        if (on) {
+            y = b_y(mk[i].d);
+            if (y > last - (B_MK_H + 2)) y = last - (B_MK_H + 2);
+            if (y < B_AY1 - 8) on = false;                         /* het cho: bo moc xa */
+        }
+        show(b_mk[i], on);
+        show(b_mk_tick[i], on);
+        if (!on) continue;
+        last = y;
+        lv_obj_set_y(b_mk[i], y - B_MK_H / 2);
+        lv_obj_set_y(b_mk_tick[i], b_y(mk[i].d) - 1);
+        const ui_alert_t *a = mk[i].a;
+        char nb[12], db[24];
+        const char *uu;
+        fmt_dist2(nb, sizeof nb, &uu, mk[i].d);
+        snprintf(db, sizeof db, "%s %s", nb, uu);
+        lv_label_set_text(b_mk_d[i], db);
+        show(b_mk_turn[i], a == NULL);
+        show(b_mk_img[i], a != NULL);
+        lv_obj_set_style_opa(b_mk[i], LV_OPA_COVER, 0);
+        if (!a) {                                                  /* cho re: o xanh duong + mui ten, so mau xanh */
+            lv_obj_set_style_bg_color(b_mk_turn[i], th->blue, 0);
+            lv_image_set_src(b_mk_tarr[i], arr ? arr : base[turn_side(turn_now)]);
+            lv_obj_set_style_bg_opa(b_mk[i], LV_OPA_TRANSP, 0);
+            lv_obj_set_style_border_opa(b_mk[i], LV_OPA_TRANSP, 0);
+            lv_obj_set_style_text_color(b_mk_d[i], navc, 0);
+            lv_obj_set_style_bg_color(b_mk_tick[i], navc, 0);
+            continue;
+        }
+        lv_image_set_src(b_mk_img[i], sign_for_alert(a->code));
+        lv_color_t bg, bd, fg;
+        alert_colors(a->code, &bg, &bd, &fg);
+        bool fl = a == ev_now && urgent_alert(a->code) && ev_fresh();
+        lv_obj_set_style_bg_opa(b_mk[i], LV_OPA_COVER, 0);
+        lv_obj_set_style_border_opa(b_mk[i], LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(b_mk[i], fl ? fg : bg, 0);
+        lv_obj_set_style_border_color(b_mk[i], fl ? fg : bd, 0);
+        lv_obj_set_style_text_color(b_mk_d[i], fl ? (a->code == 1 ? lv_color_white() : lv_color_black()) : fg, 0);
+        lv_obj_set_style_bg_color(b_mk_tick[i], fg, 0);
+        if (fl) {
+            b_flash = b_mk[i];
+            lv_obj_set_style_opa(b_mk[i], blink_dim ? 140 : LV_OPA_COVER, 0);
+        }
+    }
+}
+
 /* ======================= ve tat ca ======================= */
 static void render_all(void)
 {
@@ -1677,7 +1961,7 @@ static void render_all(void)
     switch (screen) {
     case SCR_CRUISE: render_cruise(); break;
     case SCR_HIGHWAY: render_highway(); break;
-    case SCR_NAV: render_nav(); break;
+    case SCR_NAV: if (NAV_PA_B) render_nav_b(); else render_nav(); break;
     default: break;
     }
     lv_obj_move_foreground(frame);
