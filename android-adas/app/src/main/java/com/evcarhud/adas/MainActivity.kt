@@ -50,14 +50,25 @@ class MainActivity : Activity() {
     /** Nut Cai dat co to tren man 3D toan man (camera dang o PiP khong con ve nut). */
     private lateinit var btnGear: android.widget.TextView
     private var started = false
+    /** 12/12 (#38): ve hinh camera bang GPU (null = cach cu, Bitmap trong Overlay). */
+    private var camGl: CamGL? = null
+    private fun syncGl(live: Boolean) {
+        val g = camGl ?: return
+        overlay.imgDst(g.dst)
+        val vis = if (live && overlay.visibility == View.VISIBLE) View.VISIBLE else View.INVISIBLE
+        if (g.visibility != vis) { g.visibility = vis; if (!live) g.clearFrame() }
+        val wifi = prefs.camSrc != "phone"
+        g.colorBoost = wifi && prefs.camColor; g.sharpen = wifi && prefs.camSharpen
+    }
 
     private val conn = object : ServiceConnection {
         override fun onServiceConnected(n: ComponentName?, b: IBinder?) {
             val s = (b as AdasService.LocalBinder).service
             svc = s
             s.camInfo()?.let { overlay.imgW = it.size.width; overlay.imgH = it.size.height }
-            s.onSnap = { sn -> if (!sn.camLive) overlay.frame = null; overlay.snap = sn; hud.snap = sn; hud.visibility = if (setView != null || overlay.pip || overlay.calib || overlay.visibility != View.VISIBLE) View.GONE else View.VISIBLE; temp.snap = sn; if (map.visibility == View.VISIBLE) map.update(sn); scene?.update(sn) }
-            s.onPreview = { bm -> overlay.frame = bm; scene?.camFrame(bm) }
+            s.onSnap = { sn -> if (!sn.camLive) overlay.frame = null; syncGl(sn.camLive); overlay.snap = sn; hud.snap = sn; hud.visibility = if (setView != null || overlay.pip || overlay.calib || overlay.visibility != View.VISIBLE) View.GONE else View.VISIBLE; temp.snap = sn; if (map.visibility == View.VISIBLE) map.update(sn); scene?.update(sn) }
+            s.onPreview = { bm -> if (camGl == null) overlay.frame = bm; scene?.camFrame(bm) }
+            s.glSink = camGl?.let { g -> { im: YuvFrame -> g.flip = s.camFlip(); g.push(im) } }
             s.uiVisible = started
             s.scene3d = scene?.visibility == View.VISIBLE
         }
@@ -78,12 +89,19 @@ class MainActivity : Activity() {
         overlay = Overlay(this).also { it.overHood = prefs.overHood; it.signScale = SIGN_SCALE[prefs.signSize.coerceIn(0, 3)]; it.showBatteryTemp=prefs.showTemp }
         temp = TempPip(this)
         map = TileMap(this).apply { source = prefs.mapSrc; autoDayNight = prefs.mapAuto }
+        // 12/12 (#38): hinh camera ve bang GPU nam DUOI overlay (overlay chi ve HUD/vach/xe de len)
+        if (prefs.gpuPreview) camGl = try { CamGL(this).also { g -> g.colorBoost = prefs.camColor; g.sharpen = prefs.camSharpen; root.addView(g, FrameLayout.LayoutParams(-1, -1)) } } catch (e: Throwable) { null }
+        overlay.glFrame = camGl != null
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         // 05/12: thanh so lieu moi ve de len camera; Overlay khong ve thanh cu. Theo dung khung camera (toan man / nua trai khi chia doi).
         overlay.bars = false
         hud = com.evcarhud.adas.car.HudBar(this)
         root.addView(hud, FrameLayout.LayoutParams(-1, -1))
         overlay.addOnLayoutChangeListener { v, l, t, r, b, _, _, _, _ ->
+            camGl?.let { g ->
+                if (g.layoutParams.width != r - l || g.layoutParams.height != b - t) g.layoutParams = FrameLayout.LayoutParams(r - l, b - t)
+                g.x = v.x; g.y = v.y; overlay.imgDst(g.dst)
+            }
             val lp = hud.layoutParams
             if (lp.width != r - l || lp.height != b - t || hud.x != v.x || hud.y != v.y) {
                 hud.layoutParams = FrameLayout.LayoutParams(r - l, b - t); hud.x = v.x; hud.y = v.y
@@ -245,7 +263,7 @@ class MainActivity : Activity() {
             overlay.layoutParams = FrameLayout.LayoutParams(pw, ph); overlay.x = px; overlay.y = py
             overlay.pip = true
             overlay.onTap = { swap3d = true; sizePips(root.width) }
-            overlay.bringToFront()
+            camGl?.bringToFront(); overlay.bringToFront()
             // nut Cai dat co man hinh (to nhu ban camera toan man), ngay duoi PiP
             val gs = (6.4f * u).toInt()
             btnGear.layoutParams = FrameLayout.LayoutParams(gs, gs); btnGear.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 3.4f * u)
@@ -311,6 +329,7 @@ class MainActivity : Activity() {
         cameraUi.removeCallbacks(wifiMonitor); cameraUi.post(wifiMonitor)
         svc?.uiVisible = true
         if (scene?.visibility == View.VISIBLE) scene?.resume()
+        camGl?.onResume()
     }
 
     override fun onStop() {
@@ -320,6 +339,7 @@ class MainActivity : Activity() {
         svc?.uiVisible = false
         overlay.frame = null
         scene?.pause()
+        camGl?.onPause()
         super.onStop()
     }
 
@@ -345,6 +365,7 @@ class MainActivity : Activity() {
         try { carConn?.type?.removeObserver(carObs) } catch (_: Throwable) {}
         svc?.onSnap = null
         svc?.onPreview = null
+        svc?.glSink = null
         startupDialog?.dismiss()
         if (svc != null) try { unbindService(conn) } catch (_: Exception) {}
         super.onDestroy()
@@ -594,6 +615,7 @@ class MainActivity : Activity() {
                 if (prefs.camSrc != "phone") H("Camera Wi-Fi — hiệu năng & hình ảnh") else null,
                 if (prefs.camSrc != "phone") S("Độ phân giải", "720p mát, mượt, đỡ trễ · AI tự thu nhỏ ảnh nên 720p không giảm độ chính xác", listOf("720p", "1080p"), { if (prefs.camHd) 1 else 0 }, { k -> val hd = k == 1; if (hd != prefs.camHd) { prefs.camHd = hd; svc?.restartCam(); toast(if (hd) "1080p: nét hơn, nóng & trễ hơn" else "720p: mát, mượt, đỡ trễ") } }, true) else null,
                 if (prefs.camSrc != "phone") T("Làm nét vật cản", "tăng nét viền xe/vật phía trước, giảm mờ xung quanh", { prefs.camSharpen }, { b -> prefs.camSharpen = b }, true) else null,
+                T("Vẽ hình camera bằng GPU", "mượt 30 khung/giây, mát máy hơn · tắt = cách cũ (cần mở lại app)", { prefs.gpuPreview }, { b -> prefs.gpuPreview = b; toast("Mở lại app để áp dụng") }, true),
                 if (prefs.camSrc != "phone") T("Cân màu tự động", "chống ám/bệt màu, màu trung thực hơn", { prefs.camColor }, { b -> prefs.camColor = b }, true) else null,
                 H("Hiệu chỉnh"),
                 T("Tự hiệu chỉnh", svc?.calibInfo()?.lineSequence()?.firstOrNull() ?: "bật lại = học lại từ đầu", { prefs.autoCalib }, { b -> svc?.setAuto(b); if (b) toast("Học lại từ đầu: chạy thẳng 1–2 phút trên đường có vạch để app tự học"); refreshSettings() }, false),

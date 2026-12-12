@@ -693,7 +693,10 @@ class AdasService : Service() {
         frameTap?.let { t -> try { t(im, now) } catch (_: Throwable) {} }   // 11/12 DoTre: do tre cam bang man nhay
         // 05/12: anh xem gui ca man dien thoai (onPreview) lan man xe (CarBus)
         val car = com.evcarhud.adas.car.CarBus.active
-        val cb: ((Bitmap) -> Unit)? = if (car) prevFan else if (uiVisible) onPreview else null
+        // 12/12 (#38): man DT ve bang GPU (glSink, moi khung, chi chep Y/U/V); Bitmap chi con cho man xe
+        val gl = glSink
+        if (gl != null && uiVisible && (hot < 2 || now - glAt >= 66)) { glAt = now; try { gl(im) } catch (e: Throwable) { Log.w(TAG, "gl", e) } }
+        val cb: ((Bitmap) -> Unit)? = if (car) prevFan else if (uiVisible && gl == null) onPreview else null
         if (cb != null && now - lastPrev >= (if (hot >= 1) 200 else 100)) { lastPrev = now; try { drawPreview(im, cb) } catch (e: Exception) { Log.w(TAG, "prev", e) } }
         else if (now - lastPrev >= 1000) { lastPrev = now; try { bright = meanY(im) } catch (_: Exception) {} }
         if (now - hoodAt >= 300) { hoodAt = now; try { hoodSample(im) } catch (_: Exception) {} }
@@ -719,7 +722,7 @@ class AdasService : Service() {
             if (v < TL_MAX_KMH) {
                 val base = if (v < 3) 250f else if (v < 35) 400f else 500f   // 35..50 km/h: van quet (thua) de bat den tu xa
                 val k = when (hot) { 0 -> 1f; 1 -> 1.5f; else -> 2.5f } * (if (prefs.perf == 0) 1.5f else 1f)
-                tl.offer(im, cam?.flip == true, (base * k).toLong(), zoom = hot < 2)
+                tl.offer(im, cam?.flip == true, (base * k).toLong(), zoom = hot < 2, still = v < 3 && hot < 2)
             }
         }
         val hz = targetHz
@@ -1295,6 +1298,10 @@ class AdasService : Service() {
     fun logLine(m: String) { clog?.line(m) }
     /** 11/12 (DoTre): nghe moi khung cam (luong cam, dong bo, phai rat nhe). null = tat. */
     @Volatile var frameTap: ((YuvFrame, Long) -> Unit)? = null
+    /** 12/12 (#38): CamGL nhan khung YUV de ve bang GPU tren man DT. null = ve Bitmap nhu cu. */
+    @Volatile var glSink: ((YuvFrame) -> Unit)? = null
+    fun camFlip() = cam?.flip == true
+    private var glAt = 0L
     fun diagnosticText(): String = clog?.snapshot() ?: ""
     fun wazeStatus() = waze?.status ?: "chưa chạy"
     fun wazeRetry() { waze?.retry() }

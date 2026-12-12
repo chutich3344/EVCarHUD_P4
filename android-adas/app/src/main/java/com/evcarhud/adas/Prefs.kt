@@ -117,6 +117,10 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("mai70fast", false)
         set(v) = p.edit().putBoolean("mai70fast", v).apply()
     /** Lam net anh xem cam Wi-Fi (unsharp nhe tren preview, khong dung cho AI). */
+    /** 12/12 (#38): ve hinh camera bang GPU (CamGL) thay doi mau tung diem bang CPU. Tat = cach cu. */
+    var gpuPreview: Boolean
+        get() = p.getBoolean("gpuprev", true)
+        set(v) = p.edit().putBoolean("gpuprev", v).apply()
     var camSharpen: Boolean
         get() = p.getBoolean("camsharp", true)
         set(v) = p.edit().putBoolean("camsharp", v).apply()

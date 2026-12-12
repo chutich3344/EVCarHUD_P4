@@ -34,6 +34,10 @@ class Overlay(ctx: Context) : View(ctx) {
         set(v) { field = v; invalidate() }
     /** Anh camera tu ve (640x360). */
     var frame: android.graphics.Bitmap? = null
+    /** 12/12 (#38): hinh camera do CamGL (GPU) ve ben duoi -> Overlay khong co Bitmap nhung van coi nhu dang co hinh. */
+    var glFrame = false
+    /** Khung anh camera theo toa do view (de CamGL ve trung vach/hop xe). */
+    fun imgDst(out: android.graphics.RectF) { layoutScale(); out.set(ox, oy, ox + imgW * s, oy + imgH * s) }
         set(v) { field = v; invalidate() }
     private val dst = RectF()
     var imgW = 1280
@@ -614,7 +618,7 @@ class Overlay(ctx: Context) : View(ctx) {
         val col = sn.tl ?: return
         val c = when (col) { 'R' -> Color.rgb(255, 59, 48); 'Y' -> Color.rgb(255, 204, 0); else -> Color.rgb(48, 209, 88) }
         val lamps = sn.tlLamps
-        if (lamps != null && frame != null) {
+        if (lamps != null && (frame != null || glFrame)) {
             val sw = imgW * s; val sh = imgH * s
             line.style = Paint.Style.STROKE
             for (l in lamps) {

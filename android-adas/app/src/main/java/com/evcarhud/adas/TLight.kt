@@ -76,16 +76,42 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
     }
 
     /** Goi tu onFrame (truoc khi dong khung). Chep anh roi chay tren luong rieng; toi da 1 lan / periodMs. */
-    fun offer(im: YuvFrame, flip: Boolean, periodMs: Long, zoom: Boolean = false) {
+    fun offer(im: YuvFrame, flip: Boolean, periodMs: Long, zoom: Boolean = false, still: Boolean = false) {
         val now = SystemClock.elapsedRealtime()
-        if (busy || sess == null || now - lastAt < periodMs) return
+        if (busy || sess == null) return
+        // 12/12 (#38, bu tre cam 70mai): xe DUNG + lan quet day du vua thay den chinh -> giua 2 lan quet day du, chi kiem
+        // lai MAU trong dung hop den do (~5 ms, khong chay YOLO) moi QUICK_MS -> doi mau nhan ngay ~0,1 s thay vi 0,3-0,5 s.
+        val quick = now - lastAt < periodMs
+        if (quick && !(still && mainB != null && now - fullAt < 2500 && now - quickAt >= QUICK_MS)) return
         try {
             val p = im.planes
             yA = cp(p[0].buffer, yA); uA = cp(p[1].buffer, uA); vA = cp(p[2].buffer, vA)
             yRow = p[0].rowStride; uvRow = p[1].rowStride; uvPix = p[1].pixelStride; w = im.width; hh = im.height; this.flip = flip; this.zoom = zoom
         } catch (e: Exception) { return }
-        lastAt = now; busy = true
-        h.post { try { run() } catch (e: Throwable) { Log.w(TAG, "run", e) } finally { busy = false } }
+        if (quick) quickAt = now else lastAt = now
+        busy = true
+        h.post { try { if (quick) quickCheck() else run() } catch (e: Throwable) { Log.w(TAG, "run", e) } finally { busy = false } }
+    }
+
+    // Den chinh cua lan quet day du gan nhat (pixel) + ket qua de quet nhanh dung lai.
+    @Volatile private var mainB: IntArray? = null
+    private var mainConf = 0f; private var mainIdx = -1; private var lastRes: Res? = null
+    @Volatile private var fullAt = 0L
+    private var quickAt = 0L
+
+    /** Quet nhanh: chi do lai mau trong hop den chinh (xe dung nen hop khong troi). Khong chac mau -> im, cho lan day du. */
+    private fun quickCheck() {
+        val b = mainB ?: return; val r0 = lastRes ?: return
+        if (b[2] > w || b[3] > hh) return
+        val t0 = SystemClock.elapsedRealtime()
+        val c = lampColor(b, r0.night, mainConf) ?: return
+        val old = r0.lamps.getOrNull(mainIdx) ?: return
+        val sec = if (c == old.col) old.sec else null
+        val nl = Lamp(c, old.conf, old.x1, old.y1, old.x2, old.y2, sec, old.cx1, old.cy1, old.cx2, old.cy2, old.arrow, old.arrowCol)
+        val lamps = r0.lamps.toMutableList().also { it[mainIdx] = nl }
+        val res = Res(c, sec, lamps, SystemClock.elapsedRealtime() - t0, r0.night, "nhanh")
+        lastRes = res
+        onRes(res)
     }
 
     private fun cp(b: ByteBuffer, old: ByteArray): ByteArray {
@@ -187,7 +213,8 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             val m = (major ?: pool).maxByOrNull { val cxn = (it.b[0] + it.b[2]) / 2f / w; (it.b[2] - it.b[0]).let { bw -> bw*bw } * it.conf * (1f - 1.2f * abs(cxn - 0.5f)) }!!
             col = m.col
             sec = m.cd?.v // No borrowing countdown from another signal.
-        }
+            mainB = m.b.copyOf(); mainConf = m.conf; mainIdx = lit.indexOf(m)
+        } else mainB = null
         val fw = w.toFloat(); val fh = hh.toFloat()
         val res = lit.map { l ->
             val c = l.cd
@@ -197,7 +224,10 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         }
         lastMs = SystemClock.elapsedRealtime() - t0
         info = "${lastMs} ms · ${lit.size} đèn${if (col != null) " $col${sec ?: ""}" else ""}"
-        onRes(Res(col, sec, res, lastMs, night, "raw=$rawCount fused=${cand.size} blobs=$blobCount nms=${keep.size} small=$small colorReject=$colorRejected signReject=$signRejected ocr=${cds.size} lit=${lit.size}"))
+        fullAt = SystemClock.elapsedRealtime()
+        val full = Res(col, sec, res, lastMs, night, "raw=$rawCount fused=${cand.size} blobs=$blobCount nms=${keep.size} small=$small colorReject=$colorRejected signReject=$signRejected ocr=${cds.size} lit=${lit.size}")
+        lastRes = full
+        onRes(full)
     }
 
     // Coarse connected components, bounded upper-frame scan. Proposals are
@@ -907,6 +937,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         private const val CONF = 0.20f
         private const val RX0 = 0.06f
         private const val RX1 = 0.94f
+        private const val QUICK_MS = 120L   // 12/12 quet nhanh mau den khi xe dung
         private const val RY1 = 0.62f   // 24/11: den xa nam o chan troi ~0,5-0,6 chieu cao (70mai), 0,5 cat mat
         // vung phong to den xa (dai chan troi giua khung)
         private const val ZX0 = 0.22f
