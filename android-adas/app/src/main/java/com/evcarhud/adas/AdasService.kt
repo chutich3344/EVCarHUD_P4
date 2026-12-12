@@ -97,6 +97,8 @@ class Snap(
     /** Den giao thong (R/Y/G, null = khong thay), so giay con lai (dem lui), hop den/bang dem lan quet gan nhat (moi < 0,8 s). */
     var tl: Char? = null
     var tlSec: Int? = null
+    /** 12/12 (#38): giay do con lai UOC theo chu ky da hoc (giao lo khong bang dem); chi hien "~N", khong gui HUD. */
+    var tlEst: Int? = null
     var tlLamps: List<TLight.Lamp>? = null
     /** Huong duoc di theo mui ten xanh ("U" di thang, "L" re trai, "R" re phai; "" = khong co). */
     var tlGo = ""
@@ -203,6 +205,11 @@ class AdasService : Service() {
     private var signDet: SignDet? = null
     // ---- den giao thong + dem giay (TLight.kt) ----
     private var tlight: TLight? = null
+    /** 12/12 (#38): hoc chu ky den do theo vi tri (giao lo khong co bang dem) + khoang cach toi den OSM phia truoc. */
+    private var tlCycle: TlCycle? = null
+    @Volatile private var sigAhead: Float? = null
+    /** Tre cam (ms) theo nguon: do bang DoTre thi dung so do, chua do thi uoc. Dung de bu so giay dem lui. */
+    private fun camLatMs(): Long = getSharedPreferences("camlat", MODE_PRIVATE).getLong(prefs.camSrc, when (prefs.camSrc) { "70mai" -> 1500L; "mirror" -> 500L; else -> 150L })
     private val tlTrack = TLight.Track()
     private var tlResAt = 0L
     private var tlLogAt = 0L
@@ -354,6 +361,7 @@ class AdasService : Service() {
             main.post { wide = ob; wideAt = fAt; if (lm != null) { laneMk = lm; laneMkAt = wideAt }
             if (targetHz == 0 && showing) publishScene() } }   // 23/11: AI nghi (xe dung lau) van day xe YOLO len canh 3D
         tlight = TLight(this) { r -> main.post { onTLight(r) } }
+        tlCycle = TlCycle(this) { m -> clog?.line(m) }
         hud = HudLink(this) { m, ok -> hudMsg = m; hudOk = ok; publishIdle() }.also {
             it.onMac = { a -> prefs.hudMac = a; clog?.hudMac = a }
             it.onCam = { m -> onCam(m) }
@@ -719,8 +727,10 @@ class AdasService : Service() {
             // 24/11 ("den hien cham, bat tu xa cham, so doi mau cham"): log thuc te quet ~1,7 s/lan khi dung (700 ms x2 vi nong 1).
             // Nay: dung 450 ms (dung cho do thi AI openpilot da nghi con 2 lan/giay nen du may), chay 600 ms + quet phong to den xa;
             // nong 1 chi x1,5; tiet kiem x1,5.
-            if (v < TL_MAX_KMH) {
-                val base = if (v < 3) 250f else if (v < 35) 400f else 500f   // 35..50 km/h: van quet (thua) de bat den tu xa
+            // 12/12 (#38): ban do OSM bao co den giao thong phia truoc <= 250 m -> quet ca khi nhanh hon TL_MAX_KMH, nhip day hon
+            val sig = sigAhead?.takeIf { now - gpsAt < 3000 }
+            if (v < TL_MAX_KMH || (sig != null && v < 90f)) {
+                val base = if (v < 3) 250f else if (sig != null) 300f else if (v < 35) 400f else 500f   // 35..50 km/h: van quet (thua) de bat den tu xa
                 val k = when (hot) { 0 -> 1f; 1 -> 1.5f; else -> 2.5f } * (if (prefs.perf == 0) 1.5f else 1f)
                 tl.offer(im, cam?.flip == true, (base * k).toLong(), zoom = hot < 2, still = v < 3 && hot < 2)
             }
@@ -1318,6 +1328,7 @@ class AdasService : Service() {
         // 24/11 "dem chua lien mach": xe dung cho den thi giu the 6 s khi quet hut, dang chay 3 s
         val vNow = if (now - gpsAt < 3000 && gpsKmh >= 0) gpsKmh else poseKmh
         tlTrack.holdMs = if (vNow < 3) 3500L else 2000L
+        tlTrack.latMs = camLatMs()
         tlTrack.update(r, now)
         if ('U' in tlTrack.go && 'U' !in goBefore) {
             clog?.line("DEN mui ten xanh di thang (den tron ${tlTrack.col ?: '-'})")
@@ -1335,6 +1346,7 @@ class AdasService : Service() {
         }
         if (col != before) {
             clog?.line("DEN ${before ?: '-'} -> ${col ?: '-'}${tlTrack.cur(now)?.let { " con $it s" } ?: ""}")
+            tlCycle?.onChange(before, col, now, lat, lon, bearing, gpsKmh, camLatMs(), now - gpsAt < 3000 && lat != 0.0)
             val v = if (now - gpsAt < 3000 && gpsKmh >= 0) gpsKmh else poseKmh
             // dang dung cho den do/vang -> chuyen xanh: nhac nhe
             // No proceed chime until ego-lane signal association is validated.
@@ -1386,7 +1398,8 @@ class AdasService : Service() {
         if (nl != null) { s.limNav = nl; s.limNavSrc = if (useVml) "VML" else navName().uppercase() }
         else if (prefs.defLimit && gpsAt > 0) road?.cur?.kmh?.let { s.limNav = it; s.limNavSrc = "MAP" }
         if (lastSign != null && now - lastSignAt <= 8000) s.sign = lastSign
-        if (prefs.tlight && s.camLive) { if(tlTrack.col != null && now-tlTrack.seenAt<minOf(tlTrack.holdMs,if(tlTrack.col=='G') 700L else 2000L)) { s.tl=tlTrack.col; s.tlSec=tlTrack.cur(now) }; if(now-tlResAt<1200) { s.tlGo=tlTrack.go; s.tlLamps=tlTrack.lamps } }
+        if (prefs.tlight && s.camLive) { if(tlTrack.col != null && now-tlTrack.seenAt<minOf(tlTrack.holdMs,if(tlTrack.col=='G') 700L else 2000L)) { s.tl=tlTrack.col; s.tlSec=tlTrack.cur(now)
+            if (s.tl == 'R' && s.tlSec == null) s.tlEst = tlCycle?.estimate(now, lat, lon, bearing, camLatMs()) }; if(now-tlResAt<1200) { s.tlGo=tlTrack.go; s.tlLamps=tlTrack.lamps } }
         val lim = s.limit
         s.over = lim != null && v > lim + 3
         // chi keu khi vuot bien that; toc do mac dinh chi hien chu (tranh keu sai tren duong ngoai do thi 80-90)
@@ -1542,6 +1555,7 @@ class AdasService : Service() {
         lat = l.latitude; lon = l.longitude
         if (l.hasBearing() && l.speed > 1.5f) bearing = l.bearing
         road?.onFix(lat, lon, bearing, gpsKmh)
+        sigAhead = road?.signalAhead(lat, lon, bearing)
         if (scene3d) { branches = road?.branches(lat, lon, bearing) ?: emptyList(); branchesAt = SystemClock.elapsedRealtime() }
         // 30/11: day nha 2 ben (OSM) cho canh 3D phu anh cam that
         val skin = scene3d && prefs.scene3dCamSkin; road?.wantBld = skin

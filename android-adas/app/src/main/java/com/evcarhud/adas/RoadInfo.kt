@@ -78,8 +78,9 @@ class RoadInfo(private val log: (String) -> Unit = {}) {
     }
 
     private fun fetch(lat: Double, lon: Double) {
-        val q = "[out:json][timeout:12];way(around:400,%.6f,%.6f)[highway~\"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|road|service)(_link)?$\"][service!~\"parking_aisle|drive-through\"];out tags geom;"
-            .format(java.util.Locale.US, lat, lon)
+        // 12/12 (#38): them nut den giao thong (highway=traffic_signals) trong cung 1 truy van -> biet sap toi den, quet som
+        val q = "[out:json][timeout:12];(way(around:400,%.6f,%.6f)[highway~\"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|road|service)(_link)?$\"][service!~\"parking_aisle|drive-through\"];node(around:400,%.6f,%.6f)[highway=traffic_signals];);out tags geom;"
+            .format(java.util.Locale.US, lat, lon, lat, lon)
         val body = "data=" + URLEncoder.encode(q, "UTF-8")
         var err: Exception? = null
         for (k in HOSTS.indices) {
@@ -92,8 +93,8 @@ class RoadInfo(private val log: (String) -> Unit = {}) {
                 c.outputStream.use { it.write(body.toByteArray()) }
                 if (c.responseCode != 200) { c.disconnect(); throw RuntimeException("HTTP ${c.responseCode}") }
                 val txt = c.inputStream.bufferedReader().use { it.readText() }
-                ways = parse(txt); cLat = lat; cLon = lon; good = hi
-                log("ROAD ${ways.size} duong quanh xe · ${URL(host).host}")
+                ways = parse(txt); sigs = parseSig(txt); cLat = lat; cLon = lon; good = hi
+                log("ROAD ${ways.size} duong quanh xe · ${sigs.size} den · ${URL(host).host}")
                 return
             } catch (e: Exception) { err = e; log("ROAD ${URL(host).host} loi ${e.javaClass.simpleName}") }
         }
@@ -172,6 +173,26 @@ class RoadInfo(private val log: (String) -> Unit = {}) {
         }
         fun js(a: Array<Double?>) = a.joinToString(",", "[", "]") { it?.let { v -> (Math.round(v * 10) / 10.0).toString() } ?: "null" }
         return "{\"l\":" + js(L) + ",\"r\":" + js(Rr) + ",\"hl\":" + js(HL) + ",\"hr\":" + js(HR) + "}"
+    }
+
+    /** Nut den giao thong OSM quanh xe [lat, lon]. */
+    @Volatile private var sigs: List<DoubleArray> = emptyList()
+    private fun parseSig(txt: String): List<DoubleArray> {
+        val el = JSONObject(txt).getJSONArray("elements"); val out = ArrayList<DoubleArray>()
+        for (i in 0 until el.length()) { val e = el.getJSONObject(i); if (e.optString("type") == "node" && e.has("lat")) out += doubleArrayOf(e.getDouble("lat"), e.getDouble("lon")) }
+        return out
+    }
+    /** 12/12 (#38): khoang cach (m) toi den giao thong OSM gan nhat PHIA TRUOC (lech huong <= 40 do), null = khong co trong 250 m. */
+    fun signalAhead(lat: Double, lon: Double, brg: Float): Float? {
+        var best: Float? = null
+        for (g in sigs) {
+            val d = dist(lat, lon, g[0], g[1]); if (d > 250 || d < 3) continue
+            val dy = (g[0] - lat) * 111320.0; val dx = (g[1] - lon) * 111320.0 * Math.cos(Math.toRadians(lat))
+            val b = (Math.toDegrees(Math.atan2(dx, dy)) + 360) % 360
+            var df = Math.abs(b - brg) % 360; if (df > 180) df = 360 - df
+            if (df <= 40 && (best == null || d < best)) best = d.toFloat()
+        }
+        return best
     }
 
     private fun parse(txt: String): List<Way> {

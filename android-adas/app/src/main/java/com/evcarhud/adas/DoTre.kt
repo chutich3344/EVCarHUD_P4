@@ -143,6 +143,8 @@ class DoTre(private val act: Activity, private val svc: AdasService, private val
             sleep(3000)
             measure(r, if (variants.size > 1) 8 else 12)
             log(r)
+            // cau hinh dang dung (0): luu tre do duoc -> AdasService bu so giay dem lui den giao thong
+            if (v == 0 && r.ms.size >= 4) { val sm = r.ms.sorted(); act.getSharedPreferences("camlat", Activity.MODE_PRIVATE).edit().putLong(camSrc, sm[sm.size / 2]).apply() }
         }
         val txt = buildString {
             append("KẾT QUẢ ĐỘ TRỄ CAM ($camSrc)\n\n")

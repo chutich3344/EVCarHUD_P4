@@ -444,7 +444,7 @@ class Overlay(ctx: Context) : View(ctx) {
             fill.color=if(k==col)cc else Color.rgb(63,65,69)
             cv.drawCircle(lampX,bottom+foot*(0.24f+i*0.25f),minOf(foot*0.085f,w*0.012f),fill)
         }
-        val num=sn?.tlSec?.takeIf { col!=null }?.toString()
+        val num=(sn?.tlSec?.toString() ?: sn?.tlEst?.let { "~$it" })?.takeIf { col!=null }   // 12/12 ~N = uoc theo chu ky da hoc
         val status=when(col){ 'R'->"ĐÈN ĐỎ"; 'Y'->"ĐÈN VÀNG"; 'G'->"ĐÈN XANH"; else->"ĐÈN GT" }
         val tx=w*0.47f
         val tw=w*0.20f

@@ -39,7 +39,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
                /** Mui ten sang trong hop: 'U' di thang / 'L' re trai / 'R' re phai (null = khong co), mau mui ten. */
                val arrow: Char? = null, val arrowCol: Char? = null)
     /** Ket qua 1 lan quet: mau den chinh (R/Y/G, null = khong thay), so giay doc duoc (null = khong co/khong doc duoc). */
-    class Res(val col: Char?, val sec: Int?, val lamps: List<Lamp>, val ms: Long, val night: Boolean = false, val diagnostic: String = "") {
+    class Res(val col: Char?, val sec: Int?, val lamps: List<Lamp>, val ms: Long, val night: Boolean = false, val diagnostic: String = "", val quick: Boolean = false) {
         /** Huong duoc di theo mui ten XANH trong lan quet nay (vd "U", "UL"). */
         val go: String get() = lamps.filter { it.arrow != null && it.arrowCol == 'G' }.mapNotNull { it.arrow }.distinct().sorted().joinToString("")
     }
@@ -109,7 +109,7 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
         val sec = if (c == old.col) old.sec else null
         val nl = Lamp(c, old.conf, old.x1, old.y1, old.x2, old.y2, sec, old.cx1, old.cy1, old.cx2, old.cy2, old.arrow, old.arrowCol)
         val lamps = r0.lamps.toMutableList().also { it[mainIdx] = nl }
-        val res = Res(c, sec, lamps, SystemClock.elapsedRealtime() - t0, r0.night, "nhanh")
+        val res = Res(c, sec, lamps, SystemClock.elapsedRealtime() - t0, r0.night, "nhanh", quick = true)
         lastRes = res
         onRes(res)
     }
@@ -893,6 +893,8 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             mainId=id
             mainBox = floatArrayOf(candidate.x1, candidate.y1, candidate.x2, candidate.y2)
             seenPrev = now
+            // 12/12 (#38): lan quet nhanh chi do mau, khong doc so -> KHONG dung vao bo xac nhan dem giay
+            if (r.quick) return
             // Color is independent of OCR. Require a sufficiently large, associated LED
             // region and three consistent observations spanning a real decrement.
             val v = candidate.sec
@@ -917,9 +919,14 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             }
         }
         private fun resetCount() { sec=-1; pendV=-1; countReads=0; countStart=0L; countStartV=-1 }
+        /** 12/12 (#38): tre cam (ms) – so doc tren khung da cu chung nay -> dem bu cho khop den that ngoai duong. */
+        @Volatile var latMs = 0L
         fun cur(now: Long): Int? {
-            if(sec<0 || now-secAt>1200L) return null
-            val v=sec-((now-secAt)/1000L).toInt()
+            // so da xac nhan dem lui dung nhip -> tiep tuc tu dem toi 3 s khi CUNG cot den van dang thay (quet nhanh giu mau),
+            // khong thi chi 1,2 s nhu cu (khong doan so khi mat den).
+            val keep = if (col != null && now - seenAt < 1500L) 3000L else 1200L
+            if(sec<0 || now-secAt>keep) return null
+            val v=sec-((now-secAt+latMs)/1000L).toInt()
             return if(v>=0) v else null
         }
         fun clear() { nodes.clear(); mainId=null; pendingId=null; lastObservation=0L; seenAt=0L; trackInfo=""; mainBox = null; col = null; resetCount(); lamps = emptyList(); cand = null; candN = 0; streak.clear(); goSeen.clear(); go = "" }
