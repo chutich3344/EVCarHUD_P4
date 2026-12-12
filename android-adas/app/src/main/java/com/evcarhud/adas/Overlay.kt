@@ -35,6 +35,10 @@ class Overlay(ctx: Context) : View(ctx) {
     /** Anh camera tu ve (640x360). */
     var frame: android.graphics.Bitmap? = null
         set(v) { field = v; invalidate() }
+    /** 12/12 (#38): hinh camera do CamGL (GPU) ve ben duoi -> Overlay khong co Bitmap nhung van coi nhu dang co hinh. */
+    var glFrame = false
+    /** Khung anh camera theo toa do view (de CamGL ve trung vach/hop xe). */
+    fun imgDst(out: android.graphics.RectF) { layoutScale(); out.set(ox, oy, ox + imgW * s, oy + imgH * s) }
     private val dst = RectF()
     var imgW = 1280
     var imgH = 720
@@ -440,8 +444,8 @@ class Overlay(ctx: Context) : View(ctx) {
             fill.color=if(k==col)cc else Color.rgb(63,65,69)
             cv.drawCircle(lampX,bottom+foot*(0.24f+i*0.25f),minOf(foot*0.085f,w*0.012f),fill)
         }
-        val num=sn?.tlSec?.takeIf { col!=null }?.toString()
-        val status=when(col){ 'R'->"ĐÈN ĐỎ"; 'Y'->"ĐÈN VÀNG"; 'G'->"ĐÈN XANH"; else->"ĐÈN GT" }
+        val num=(sn?.tlSec?.toString() ?: sn?.tlEst?.let { "~$it" })?.takeIf { col!=null }   // 12/12 ~N = uoc theo chu ky da hoc
+        val status=sn?.tlSoon?.takeIf { col!=null }?.let { if(it=='G') "SẮP XANH" else "SẮP ĐỎ" } ?: when(col){ 'R'->"ĐÈN ĐỎ"; 'Y'->"ĐÈN VÀNG"; 'G'->"ĐÈN XANH"; else->"ĐÈN GT" }
         val tx=w*0.47f
         val tw=w*0.20f
         if(num!=null) {
@@ -614,7 +618,7 @@ class Overlay(ctx: Context) : View(ctx) {
         val col = sn.tl ?: return
         val c = when (col) { 'R' -> Color.rgb(255, 59, 48); 'Y' -> Color.rgb(255, 204, 0); else -> Color.rgb(48, 209, 88) }
         val lamps = sn.tlLamps
-        if (lamps != null && frame != null) {
+        if (lamps != null && (frame != null || glFrame)) {
             val sw = imgW * s; val sh = imgH * s
             line.style = Paint.Style.STROKE
             for (l in lamps) {

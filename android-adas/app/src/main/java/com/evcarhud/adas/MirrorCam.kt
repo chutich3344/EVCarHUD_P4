@@ -423,9 +423,10 @@ class MirrorCam(
             // DUNG HAN (log 22/11: lap mo-treo moi 16s). 70mai CHI chay UDP /livestream/12 that su (da xac
             // nhan chay muot 7 phut o 0.1.95). => 70mai ep UDP + /12 luon; cam guong uu tien UDP (2/3 lan),
             // thinh thoang thu TCP phong UDP bi chan.
-            val udp = if (is70) true else (retry % 3 != 2)
-            val pathIdx = 0 // Keep proven /12; fallback uses original buffer, not unverified stream.
-            val low70 = is70 && failed70 % 2 == 0
+            val tv = if (is70) testVariant70 else 0
+            val udp = if (is70) tv != 2 else (retry % 3 != 2)
+            val pathIdx = if (tv == 3) 1 else 0 // Keep proven /12; fallback uses original buffer, not unverified stream.
+            val low70 = is70 && (tv == 1 || failed70 % 2 == 0)
             if(is70) log("RT157 profile=${if(low70) "low" else "compat"} failures=$failed70")
             curUdp = udp; curPath = pathIdx
             if (!want) break    // doi nguon cam giua chung -> khong mo ffmpeg nua
@@ -455,6 +456,9 @@ class MirrorCam(
                     // 06/12 (Issue #27): giai ma H.264 mac dinh chia luong theo KHUNG (frame threads) -> giu lai (so luong - 1)
                     // khung truoc khi tra ra (~8 khung = ~0,27 s o 30 khung/s). 70mai: chi chia luong theo lat (slice) + low_delay.
                     if (is70) { setVideoOption("thread_type", "slice"); setVideoOption("flags", "low_delay") }
+                    // 11/12 DoTre bien the 1 = gan cau hinh ijkplayer app 70mai: khong dem/khong sap lai goi, do nhanh
+                    if (tv == 1) { setOption("max_delay", "0"); setOption("reorder_queue_size", "0"); setOption("buffer_size", "131072")
+                        setOption("probesize", "32768"); setOption("analyzeduration", "100000"); setOption("fflags", "nobuffer+discardcorrupt") }
                     imageMode = FrameGrabber.ImageMode.COLOR
                     // Lay thang YUV420P (I420) tu ffmpeg -> KHONG phai doi mau BGR->YUV tung diem tren Kotlin
                     // (vong lap 2M diem/khung = nang, tre + nong). Chi can chep khoi -> nhanh hon nhieu.
@@ -664,5 +668,7 @@ class MirrorCam(
         private const val TAG = "MirrorCam"
         private val bindLock = Any()
         private var bindOwner: MirrorCam? = null
+        /** 11/12 DoTre (chi khi do tre, mac dinh 0 = cau hinh hien hanh): 1 UDP khong dem, 2 TCP, 3 luong /11. */
+        @Volatile var testVariant70 = 0
     }
 }

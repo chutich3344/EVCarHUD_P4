@@ -100,7 +100,7 @@ class HudBar(ctx: Context) : View(ctx) {
         run {
             val cc = when (col) { 'R' -> red; 'Y' -> yellow; 'G' -> green; else -> Color.rgb(85, 90, 100) }
             val ph = bh * 0.62f; val py = by + (bh - ph) / 2; val r = ph * 0.17f
-            val sec = if (col == null) "--" else sn?.tlSec?.let { "%02d".format(it) } ?: when (col) { 'R' -> "DỪNG"; 'Y' -> "CHẬM"; else -> "ĐI" }
+            val sec = if (col == null) "--" else sn?.tlSoon?.let { if (it == 'G') "SẮP XANH" else "SẮP ĐỎ" } ?: sn?.tlSec?.let { "%02d".format(it) } ?: sn?.tlEst?.let { "~$it" } ?: when (col) { 'R' -> "DỪNG"; 'Y' -> "CHẬM"; else -> "ĐI" }
             // 06/12 anh Kevin chup: "DỪNG" bi nut ◫ de -> o den khong vuot qua nut; chu thu nho cho vua
             val bs = bh * 0.66f
             val maxR = if (showButtons) w - pad - bs * (if (showSplit) 2.2f else 1f) - bh * 0.15f else w - pad
