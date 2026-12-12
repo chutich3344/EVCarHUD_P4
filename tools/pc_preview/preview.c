@@ -129,6 +129,8 @@ int main(int argc, char **argv)
 
     if (getenv("PAB")) {                            /* 13/12: man dan duong PA B (truc "phia truoc"), 10 hinh/giay -> pab_00000.bmp */
         bool dayv = getenv("PABDAY") != NULL;
+        bool gofa = getenv("PABG") != NULL;          /* PABG=1: nguon GOFA (khong lan, khong quang/thoi gian con lai) + xADAS that */
+        if (gofa) ui_set_source(UI_SRC_GOFA);
         ui_set_mode(dayv ? UI_MODE_DAY : UI_MODE_NIGHT);
         ui_set_signal(true);
         ui_set_phone(true);
@@ -145,8 +147,9 @@ int main(int argc, char **argv)
             if (v < 30) v = 30;
             ui_set_speed(v);
             ui_set_nav(true, 3, dist, 0, "Võ Văn Kiệt", 0);
-            ui_set_route("22:27", 4600 - (int)(t * 45), 11);
-            ui_set_lanes(ld, ls, 3);
+            if (gofa) ui_set_route("", 0, 0);        /* GOFA 0x3038 chua co truong 6/7 */
+            else ui_set_route("22:27", 4600 - (int)(t * 45), 11);
+            ui_set_lanes(ld, ls, gofa ? 0 : 3);
             int cam = 300 - (int)(t * 28), cua = 470 - (int)(t * 28), csgt = 760 - (int)(t * 28);
             ui_alert_t al[3];
             int n = 0;
@@ -155,6 +158,14 @@ int main(int argc, char **argv)
             al[n++] = (ui_alert_t){1, csgt, -1, 0};
             if (f % 5 == 0) ui_set_alerts(al, n);   /* dien thoai gui 2 lan/giay */
             int gap = 40 + (int)(t * 2);
+            if (gofa) {                              /* xADAS: an toan -> gan (6-8 s) -> an toan */
+                int g2 = t < 6 ? 45 - (int)(t * 2) : t < 8 ? 24 : 38;
+                xa(1, t >= 6 && t < 8 ? 2 : 1, 0, (uint8_t)v, (uint16_t)g2, (uint16_t)(v * 55 / 100 > 20 ? v * 55 / 100 : 20));
+                if (t >= 9 && f % 10 == 0) obstacle_ui_tlight('R', 30 - (int)t);
+                run(100);
+                snprintf(p, sizeof p, "%s/pab_%05d.bmp", dir, k++); save_bmp(p);
+                continue;
+            }
             char a1[64];
             snprintf(a1, sizeof a1, "A1|-|1|96|95|%d|0|0|0|%d|0", gap, v);
             phone_adas_t pa;
