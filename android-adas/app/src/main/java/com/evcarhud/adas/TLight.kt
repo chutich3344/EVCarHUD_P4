@@ -929,6 +929,15 @@ class TLight(ctx: Context, private val onRes: (Res) -> Unit) {
             val v=sec-((now-secAt+latMs)/1000L).toInt()
             return if(v>=0) v else null
         }
+        /** 12/12 (#38): bang dem (da bu tre cam) ve 0 ma cam chua thay doi mau -> bao TRUOC: 'G' = sap xanh (dang do), 'R' = sap do (dang xanh/vang).
+         *  Chi trong 2,5 s sau moc 0 va khi cung cot den van dang thay; cam xac nhan mau moi thi Track tu doi col -> het "sap". */
+        fun soon(now: Long): Char? {
+            val c = col ?: return null
+            if (sec < 0 || now - seenAt > 1500L) return null
+            val left = sec * 1000L + 500L - (now - secAt + latMs)
+            if (left > 700L || left < -2500L) return null
+            return if (c == 'R') 'G' else 'R'
+        }
         fun clear() { nodes.clear(); mainId=null; pendingId=null; lastObservation=0L; seenAt=0L; trackInfo=""; mainBox = null; col = null; resetCount(); lamps = emptyList(); cand = null; candN = 0; streak.clear(); goSeen.clear(); go = "" }
     }
 

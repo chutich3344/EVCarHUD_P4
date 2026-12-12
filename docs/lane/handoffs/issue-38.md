@@ -10,3 +10,7 @@
 - **Build/test:** gom bản build gộp; không build lẻ.
 - **Rủi ro:** CamGL là SurfaceView: khi Overlay ở PiP (3D toàn màn) đã bringToFront cùng; cần xem thực tế có lệch khung với vạch không. Quét nhanh dựa vào hộp đèn đứng yên.
 - **Rủi ro cũ:** cấu hình 1 (max_delay 0) từng làm luồng rung ở cam gương — chỉ dùng trong lúc đo; luồng /11 có thể không tồn tại (báo “không có hình”).
+
+## 12/12 trưa — báo trước đổi đèn
+- `TLight.Track.soon()` + `Snap.tlSoon` ('G' SẮP XANH / 'R' SẮP ĐỎ), `TlCycle.estimate` trả cả -3..0 (≤0 = tới mốc). Hiện HudBar/Bubble/Overlay. Giả lập ảnh: thư mục dự án cam-70mai/gia-lap-sap-xanh-sap-do-20261212.png.
+- Build gộp thử từ nhánh này (workflow_dispatch) để anh đo DoTre.

@@ -67,7 +67,7 @@ class Bubble(ctx: Context) : View(ctx) {
         if (tl != null) {
             val r = ph * 0.15f; var lx = x + r
             for (k in "RYG") { p.color = if (k == tl) (when (k) { 'R' -> red; 'Y' -> Color.rgb(255, 200, 0); else -> green }) else Color.rgb(63, 65, 69); cv.drawCircle(lx, y0 + ph / 2, r, p); lx += r * 2.5f }
-            val sec = sn?.tlSec?.let { "$it" } ?: sn?.tlEst?.let { "~$it" } ?: when (tl) { 'R' -> "DỪNG"; 'Y' -> "CHẬM"; else -> "ĐI" }
+            val sec = sn?.tlSoon?.let { if (it == 'G') "SẮP XANH" else "SẮP ĐỎ" } ?: sn?.tlSec?.let { "$it" } ?: sn?.tlEst?.let { "~$it" } ?: when (tl) { 'R' -> "DỪNG"; 'Y' -> "CHẬM"; else -> "ĐI" }
             val cc = when (tl) { 'R' -> red; 'Y' -> Color.rgb(255, 200, 0); else -> green }
             txt(sec, lx + r * 0.2f, y0 + ph * 0.66f, ph * 0.5f, cc, Paint.Align.LEFT)
             if (sn?.tlSec != null) txt("giây", lx + r * 0.4f + p.measureText(sec), y0 + ph * 0.62f, ph * 0.17f, grey, Paint.Align.LEFT)

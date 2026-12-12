@@ -61,6 +61,7 @@ class TlCycle(ctx: Context, private val log: (String) -> Unit = {}) {
             v.takeIf { it > 0 }
         } ?: return null
         val left = ((ms - (now - latMs - redStart)) / 1000L).toInt()
-        return if (left in 1..240) left else null
+        // 12/12: <= 0 (toi -3) = da toi moc chu ky -> noi goi bao "SAP XANH"
+        return if (left in -3..240) left else null
     }
 }

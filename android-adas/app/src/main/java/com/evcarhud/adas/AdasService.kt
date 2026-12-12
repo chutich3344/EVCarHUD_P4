@@ -99,6 +99,8 @@ class Snap(
     var tlSec: Int? = null
     /** 12/12 (#38): giay do con lai UOC theo chu ky da hoc (giao lo khong bang dem); chi hien "~N", khong gui HUD. */
     var tlEst: Int? = null
+    /** 12/12 (#38): bao truoc doi mau khi dem (bu tre) ve 0 / chu ky da hoc toi moc: 'G' = SAP XANH, 'R' = SAP DO. */
+    var tlSoon: Char? = null
     var tlLamps: List<TLight.Lamp>? = null
     /** Huong duoc di theo mui ten xanh ("U" di thang, "L" re trai, "R" re phai; "" = khong co). */
     var tlGo = ""
@@ -1399,7 +1401,8 @@ class AdasService : Service() {
         else if (prefs.defLimit && gpsAt > 0) road?.cur?.kmh?.let { s.limNav = it; s.limNavSrc = "MAP" }
         if (lastSign != null && now - lastSignAt <= 8000) s.sign = lastSign
         if (prefs.tlight && s.camLive) { if(tlTrack.col != null && now-tlTrack.seenAt<minOf(tlTrack.holdMs,if(tlTrack.col=='G') 700L else 2000L)) { s.tl=tlTrack.col; s.tlSec=tlTrack.cur(now)
-            if (s.tl == 'R' && s.tlSec == null) s.tlEst = tlCycle?.estimate(now, lat, lon, bearing, camLatMs()) }; if(now-tlResAt<1200) { s.tlGo=tlTrack.go; s.tlLamps=tlTrack.lamps } }
+            s.tlSoon = tlTrack.soon(now); if (s.tlSoon != null) s.tlSec = null
+            if (s.tl == 'R' && s.tlSec == null && s.tlSoon == null) { val e = tlCycle?.estimate(now, lat, lon, bearing, camLatMs()); if (e != null && e <= 0) s.tlSoon = 'G' else s.tlEst = e } }; if(now-tlResAt<1200) { s.tlGo=tlTrack.go; s.tlLamps=tlTrack.lamps } }
         val lim = s.limit
         s.over = lim != null && v > lim + 3
         // chi keu khi vuot bien that; toc do mac dinh chi hien chu (tranh keu sai tren duong ngoai do thi 80-90)
