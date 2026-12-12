@@ -34,11 +34,11 @@ class Overlay(ctx: Context) : View(ctx) {
         set(v) { field = v; invalidate() }
     /** Anh camera tu ve (640x360). */
     var frame: android.graphics.Bitmap? = null
+        set(v) { field = v; invalidate() }
     /** 12/12 (#38): hinh camera do CamGL (GPU) ve ben duoi -> Overlay khong co Bitmap nhung van coi nhu dang co hinh. */
     var glFrame = false
     /** Khung anh camera theo toa do view (de CamGL ve trung vach/hop xe). */
     fun imgDst(out: android.graphics.RectF) { layoutScale(); out.set(ox, oy, ox + imgW * s, oy + imgH * s) }
-        set(v) { field = v; invalidate() }
     private val dst = RectF()
     var imgW = 1280
     var imgH = 720
