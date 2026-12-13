@@ -1840,8 +1840,16 @@ static void render_nav_b(void)
     if (wait) snprintf(d, sizeof d, "Chờ GPS");
     else if (num[0]) snprintf(d, sizeof d, "%s %s", num, u);
     else d[0] = 0;
+    bool lanes = ln_n > 0 && nav_on;
+    /* 13/12: khong co gio den / quang con lai (GOFA chua gui) va khong co lan: bo 2 o "--", mui ten + khoang cach ra giua the */
+    bool eta_ok = has_route && (eta_txt[0] || eta_rmin > 0 || eta_rm > 0);
+    bool solo = !lanes && !eta_ok;
+    int ay = solo ? (B_NAV_H - 2 - 56) / 2 : 10, asz = solo ? 56 : 40;
+    lv_obj_set_pos(b_arr, 10, ay);
+    lv_image_set_scale(b_arr, (uint32_t)(asz * 256 / 64));
+    lv_obj_set_x(b_dist, solo ? 74 : 58);
     lv_obj_set_style_text_font(b_dist, wait ? &ui_font_txt20 : &ui_font_dist30, 0);
-    lv_obj_set_y(b_dist, 10 + (40 - (int)(wait ? ui_font_txt20 : ui_font_dist30).line_height) / 2);
+    lv_obj_set_y(b_dist, ay + (asz - (int)(wait ? ui_font_txt20 : ui_font_dist30).line_height) / 2);
     lv_label_set_text(b_dist, d);
     lv_obj_set_style_text_color(b_dist, th->fg, 0);
 
@@ -1853,16 +1861,15 @@ static void render_nav_b(void)
     } else snprintf(v[0], sizeof v[0], "--:--");
     fmt_dist(v[1], sizeof v[1], eta_rm > 0 ? eta_rm : -1);
     if (!v[1][0]) snprintf(v[1], sizeof v[1], "--");
-    bool lanes = ln_n > 0 && nav_on;
-    show(b_eta, lanes && has_route);
+    show(b_eta, lanes && eta_ok);
     for (int i = 0; i < 2; i++) {
-        show(b_ev[i], !lanes);
-        show(b_el[i], !lanes);
+        show(b_ev[i], !lanes && !solo);
+        show(b_el[i], !lanes && !solo);
         lv_label_set_text(b_ev[i], has_route ? v[i] : "--");
         lv_obj_set_style_text_color(b_ev[i], th->fg, 0);
         lv_obj_set_style_text_color(b_el[i], th->fg, 0);
     }
-    if (lanes && has_route) {
+    if (lanes && eta_ok) {
         char e[64];
         snprintf(e, sizeof e, "đến %s · còn %s", v[0], v[1]);
         lv_label_set_text(b_eta, e);
