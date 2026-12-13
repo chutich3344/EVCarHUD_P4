@@ -1008,6 +1008,8 @@ static bool tl_paint(void)
     const char *lab = nolamp ? "MŨI TÊN" : soon ? "CHUẨN BỊ" : nm[ci];
     int rx = hx + hw + (big ? 14 : 8), rw = w - rx - (big ? 8 : 8) - (na ? as + (full ? 20 : 6) : 0);
     const lv_font_t *lf = full ? &ui_font_txt26 : big ? &ui_font_txt20 : (sec >= 0 ? &ui_font_txt14 : &ui_font_txt16);
+    if (!big && lv_text_get_width(lab, strlen(lab), lf, 0) > rw) lf = &ui_font_sm12;   /* 13/12: o hep (PA B) - nhan nho, khong xuong dong de len so */
+    lv_label_set_long_mode(s_tl_lab, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_text_font(s_tl_lab, lf, 0);
     set_txt(s_tl_lab, lab);
     lv_obj_set_style_text_color(s_tl_lab, sec >= 0 ? (night ? lv_color_white() : lv_color_hex(0x14112B)) : fg, 0);
