@@ -3,6 +3,10 @@
 Agent mới đọc file này, MASTER_TASK_LANE.md và docs/lane/handoffs/ trước khi làm. Không làm lại mục đã nghiệm thu.
 Mỗi checkpoint ghi một mục mới ở đầu danh sách. Không ghi token, email, GPS hay dữ liệu hành trình.
 
+## Checkpoint 2026-12-17 05:53 GMT+7 · Codex · #42 · R0.2 BLOCKED
+- lane/auto-development @ 600194c2c8a1. Cập nhật thay cho nhận định chưa rõ nguyên nhân trước đó. APK OPPO V219 (319) ký 1ec35fd2…ca41 khác R0.1 ký 1bc3dfdd…c06d. Cài đè FAIL. Chủ máy xác nhận nguồn Google Play.
+- Chưa có signer phù hợp được phép dùng. Không build/cài/gỡ. Chờ duyệt gói debug riêng và nền V228. Xem docs/lane/handoffs/issue-42.md.
+
 ## Checkpoint 2026-12-17 05:45 GMT+7 · R0.2 · Codex · #42 · BLOCKED
 - lane/auto-development @ b8e810fba61f. Cài R0.1 đè V219 FAIL theo #41. Kết luận trước về khả năng cài đè chưa được xác minh trên máy.
 - aapt và apksigner xác nhận cùng package và chứng chỉ cho V219, V228 lưu trữ và R0.1 trên Drive. Hash R0.1 trùng bản local. ADB chỉ thấy emulator, chưa xác minh bản đã cài.

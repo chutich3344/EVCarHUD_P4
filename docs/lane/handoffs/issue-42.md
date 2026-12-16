@@ -1,5 +1,20 @@
 # #42 · R0.2 · Codex · BLOCKED · 17/12/2026
 
+## Checkpoint 2026-12-17 05:53 GMT+7 · Codex · #42 · R0.2 BLOCKED
+- lane/auto-development @ 600194c2c8a1. Cập nhật thay cho nhận định chưa rõ nguyên nhân trước đó. APK OPPO V219 (319) ký 1ec35fd2…ca41 khác R0.1 ký 1bc3dfdd…c06d. Cài đè FAIL. Chủ máy xác nhận nguồn Google Play.
+- Chưa có signer phù hợp được phép dùng. Không build/cài/gỡ. Chờ duyệt gói debug riêng và nền V228. Xem docs/lane/handoffs/issue-42.md.
+
+### Bằng chứng và kế hoạch cài song song
+
+aapt dump badging trên LANE-installed.apk xác nhận com.evcarhud.adas 0.1.219. apksigner 36 verify exit 0, v2/v3, một signer SHA-256 1ec35fd236de937bcceaf5a1b7e5d18d8f1af5b871bbc5096384713336c3ca41. Hai cảnh báo thuộc tính v3 không nhận diện. apksigner lineage không đọc được lineage hợp lệ. Không dùng source stamp làm signer. adb -d không thấy USB trong phiên này. Khi máy kết nối lại, dùng adb -d shell pm list packages -i com.evcarhud.adas và dumpsys như bên dưới để đối chiếu installer và lịch sử ký.
+
+1. Sau khi duyệt, claim riêng trên nền ứng viên 4bc100b8e90a. Chỉ debug thêm applicationIdSuffix ".test" và app_name LANE TEST, giữ namespace, gói chính và ký chính. Kiểm tra các nhãn dịch vụ, intent dẫn đường với Claude.
+2. Manifest V228 dùng ${applicationId}.diagnostics và MainActivity.kt:765 dùng packageName+".diagnostics". Kiểm manifest đã gộp, mọi authority và quyền tùy chỉnh phải riêng. Kiểm dữ liệu nội bộ, thư mục xuất, log và quyền mới độc lập, không nhập dữ liệu V219.
+3. Trước cài kiểm package com.evcarhud.adas.test, chữ ký lan-test, model và hash. Không bỏ qua guard package. Khi đỗ xe kiểm hai biểu tượng, V219 còn nguyên, chia sẻ chẩn đoán, từng bản kết nối riêng BLE/HUD và Wi-Fi 70mai, tránh hai nguồn phát. Kiểm Android Auto có dây nhận đúng dịch vụ, điều hướng và kết nối lại. Chưa thử. Rollback chỉ bỏ thay đổi debug, giữ V219.
+4. Dashboard #41 lúc 05:52:09 và LIVE.md 05:53:07 đang chạy #42. Có sự kiện Claude rồi Codex, LIVE báo sai định dạng Claude. Chưa chứng minh hai checkpoint an toàn khác AI, chuỗi báo cáo 10 phút hoặc cách ly khi tranh tài nguyên. Không đổi Runner.
+
+### Lịch sử trước khi có APK OPPO
+
 Tiếp quản #41 theo claim 7788219743 trên lane/auto-development @ b8e810fba61f1f8e8aae3ab7f3574e25f4fc26a9. Chỉ sửa tài liệu này và AUTO_PROGRESS.md. Rollback bằng cách bỏ hai phần ghi nhận #42.
 
 git ls-remote xác nhận integration 067b4b71e224, tag V219 7959928a896b và nhánh PR #39 V228 4bc100b8e90a. git rev-list --left-right --count cho integration...V228 là 0/89. Chưa duyệt nền tính năng.
