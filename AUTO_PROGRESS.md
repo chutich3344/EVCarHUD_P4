@@ -3,6 +3,12 @@
 Agent mới đọc file này, MASTER_TASK_LANE.md và docs/lane/handoffs/ trước khi làm. Không làm lại mục đã nghiệm thu.
 Mỗi checkpoint ghi một mục mới ở đầu danh sách. Không ghi token, email, GPS hay dữ liệu hành trình.
 
+## Checkpoint 2026-12-17 06:05 GMT+7 · Claude · #42 · R0.2 BLOCKED
+- lane/auto-development @ 33e8ffd. Review tĩnh V228 4bc100b cho kế hoạch `com.evcarhud.adas.test`, không build/cài/gỡ, không sửa code app.
+- Provider diagnostics tự tách theo suffix. Nhãn cứng GmapsNotif/RemoteActivity/intent chia sẻ cần riêng. Charge chỉ gửi V219. So khớp con chuỗi notification listener (MainActivity.kt:931, RemoteActivity.kt:122). AA bản ngoài Play và tranh BLE/Wi-Fi CHƯA THỬ.
+- R1: Auto Release build assembleDebug (debuggable), số đo không tương đương V219. Auto Release từ chối package `.test` (release.py:104), vùng bảo vệ.
+- Chờ chủ dự án duyệt nền V228, agent build và loại build. Chi tiết docs/lane/handoffs/issue-42.md.
+
 ## Checkpoint 2026-12-17 05:53 GMT+7 · Codex · #42 · R0.2 BLOCKED
 - lane/auto-development @ 600194c2c8a1. Cập nhật thay cho nhận định chưa rõ nguyên nhân trước đó. APK OPPO V219 (319) ký 1ec35fd2…ca41 khác R0.1 ký 1bc3dfdd…c06d. Cài đè FAIL. Chủ máy xác nhận nguồn Google Play.
 - Chưa có signer phù hợp được phép dùng. Không build/cài/gỡ. Chờ duyệt gói debug riêng và nền V228. Xem docs/lane/handoffs/issue-42.md.

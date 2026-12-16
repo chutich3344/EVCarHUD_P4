@@ -1,4 +1,31 @@
-# #42 · R0.2 · Codex · BLOCKED · 17/12/2026
+# #42 · R0.2 · Codex → Claude · BLOCKED · 17/12/2026
+
+## Checkpoint 2026-12-17 06:05 GMT+7 · Claude (phiên Runner) · #42 · R0.2 BLOCKED · review kế hoạch LANE TEST
+- Tiếp quản sau checkpoint Codex 33e8ffd. Chỉ đọc V228 4bc100b8e90a bằng `git show`/`git grep`, không worktree, không build/cài/gỡ, không sửa code app.
+- Không tự triển khai `com.evcarhud.adas.test`: `build` thuộc ChatGPT (OWNERSHIP), Codex đang chờ duyệt gói debug và nền V228, Auto Release cần sửa vùng bảo vệ. Thực hiện phần Codex giao cho Claude: kiểm dịch vụ, intent dẫn đường, Android Auto.
+
+### Kết quả review tĩnh trên V228 (bằng chứng: file:dòng tại 4bc100b)
+1. Provider `${applicationId}.diagnostics` (AndroidManifest) và `packageName+".diagnostics"` (MainActivity.kt:765) tự tách theo suffix. Không có quyền tùy chỉnh, receiver hay authority cứng khác. Notification channel, SharedPreferences, `filesDir/log-lan.txt` là dữ liệu riêng mỗi package.
+2. `app_name` định nghĩa ở `src/main/res/values/strings.xml`. Đề xuất ghi đè bằng `src/debug/res/values/strings.xml` (LANE TEST), không dùng `resValue` cùng tên để tránh trùng tài nguyên. Dùng cho launcher và LaneCarService (AA).
+3. Nhãn cứng không theo app_name: `GmapsNotif` "EVCarHUD LANE · dẫn đường Google Maps", `RemoteActivity` "LANE · màn hình xe", intent SEND/VIEW "Dẫn đường trên EVCarHUD LANE". Hai bản sẽ trùng tên trong cài đặt Notification access và hộp chọn chia sẻ. Cần nhãn riêng cho bản test.
+4. `com.evcarhud.adas.NAVIGATE`: app Charge gửi bằng `setPackage("com.evcarhud.adas")` (android-tramsac MainActivity.kt:224) nên chỉ V219 nhận. Bản test không nhận trạm sạc từ Charge. Đây là giới hạn đã biết, không sửa Charge.
+5. Lỗi so khớp con chuỗi: MainActivity.kt:931 và car/RemoteActivity.kt:122 dùng `enabled_notification_listeners.contains(packageName)`. Bản chính `com.evcarhud.adas` sẽ báo đã bật khi chỉ bản `.test` được bật. Nên so ComponentName. Đây là đề xuất, chưa sửa.
+6. CloudLog.kt:87 gửi `evcarhud.com/api/log?model=p4&mac=…&v=app-lan-<versionName>`. Hai bản cùng HUD không phân biệt được trừ versionName. Đề xuất `versionNameSuffix "-test"` cho debug.
+7. Waze Mod (WazeModLink.kt:19) nhớ quyền theo gói và chữ ký. Widget VietMap (ACTION_APPWIDGET_BIND) cấp theo app. Bản test phải cấp lại, V219 không bị ảnh hưởng.
+8. Ghi chẩn đoán ra Download công khai bằng MediaStore (AdasService.kt:605) với tên theo giây. Hai bản dùng chung thư mục nên khó phân biệt file. Rủi ro thấp.
+9. Android Auto: hai CarAppService category NAVIGATION. Bản cài ngoài Play thường chỉ hiện khi bật Unknown sources trong cài đặt nhà phát triển Android Auto. Cần kiểm tra trên máy, CHƯA THỬ.
+10. BLE HUD và Wi-Fi 70mai: hai bản cùng chạy sẽ tranh kết nối. Không có receiver tự khởi động, dịch vụ chỉ chạy khi mở app hoặc AA bind. Chỉ chạy một bản mỗi lần, dừng V219 trước khi thử. CHƯA THỬ.
+
+### Phát hiện ảnh hưởng R1 và Runner
+- `release.py:144` build `assembleDebug` rồi ký lại lan-test. R0.1 và mọi bản debug có `debuggable=true`, ART chạy kém tối ưu hơn V219 (bản Play). Số đo độ trễ và nhiệt R1 trên bản debug không tương đương V219. Cần ghi rõ loại build khi đo, hoặc duyệt build type test không debuggable.
+- `release.py:104` từ chối package khác `release.package` (com.evcarhud.adas). Mô tả release (`release.py:193`) ghi "cài đè V219/V228", nay sai với V219 bản Play. Auto Release sẽ báo "sai package" với bản `.test`. tools/autorunner là vùng bảo vệ, cần phiên hạ tầng có giám sát sửa config/mô tả.
+
+### Blocker và cần chủ dự án quyết định
+1. Duyệt nền V228 4bc100b8e90a cho bản LANE TEST và agent thực hiện thay đổi build (ChatGPT theo OWNERSHIP, hoặc chuyển giao Claude bằng claim).
+2. Chọn debug (debuggable) hay build type test không debuggable ký lan-test, vì ảnh hưởng số đo R1.
+3. Phiên hạ tầng cập nhật Auto Release cho package `.test` và sửa mô tả "cài đè".
+- Rollback: bỏ mục checkpoint này. Không có thay đổi code.
+
 
 ## Checkpoint 2026-12-17 05:53 GMT+7 · Codex · #42 · R0.2 BLOCKED
 - lane/auto-development @ 600194c2c8a1. Cập nhật thay cho nhận định chưa rõ nguyên nhân trước đó. APK OPPO V219 (319) ký 1ec35fd2…ca41 khác R0.1 ký 1bc3dfdd…c06d. Cài đè FAIL. Chủ máy xác nhận nguồn Google Play.
