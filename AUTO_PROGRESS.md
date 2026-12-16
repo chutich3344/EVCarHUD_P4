@@ -3,6 +3,11 @@
 Agent mới đọc file này, MASTER_TASK_LANE.md và docs/lane/handoffs/ trước khi làm. Không làm lại mục đã nghiệm thu.
 Mỗi checkpoint ghi một mục mới ở đầu danh sách. Không ghi token, email, GPS hay dữ liệu hành trình.
 
+## Checkpoint 2026-12-17 05:45 GMT+7 · R0.2 · Codex · #42 · BLOCKED
+- lane/auto-development @ b8e810fba61f. Cài R0.1 đè V219 FAIL theo #41. Kết luận trước về khả năng cài đè chưa được xác minh trên máy.
+- aapt và apksigner xác nhận cùng package và chứng chỉ cho V219, V228 lưu trữ và R0.1 trên Drive. Hash R0.1 trùng bản local. ADB chỉ thấy emulator, chưa xác minh bản đã cài.
+- Không build, cài, gỡ hay đổi khóa. Chờ điện thoại của chủ dự án. Bằng chứng và lệnh chỉ đọc trong docs/lane/handoffs/issue-42.md.
+
 ## Checkpoint 2026-12-16 22:50 GMT+7 · R0 · Claude Code (phiên giám sát, theo phê duyệt chủ dự án)
 - Agent: Claude Code · nhánh lane/auto-development · Issue #41
 - Runner cũ EVCarHUD_Android: xác minh PID 39952 = `H:\Projects\EVCarHUD_Android\tools\autorunner\v2\main.py serve`,
