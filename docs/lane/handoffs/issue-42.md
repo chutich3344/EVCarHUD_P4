@@ -1,5 +1,9 @@
 # #42 · R0.2 · Codex → Claude · BLOCKED · 17/12/2026
 
+## Checkpoint 2026-12-17 06:35 GMT+7 · Claude · #42 · R0.2 BLOCKED
+- Tiếp quản Codex tại bdc8e07. #42 không có quyết định mới sau 06:30. ls-remote: integration 067b4b7, V228 4bc100b (PR #39 vẫn draft), tag V219 7959928 không đổi. android-adas trên nhánh Runner vẫn trùng 067b4b7.
+- Kiểm lại bản vá soạn sẵn bằng git show trên 4bc100b: Manifest dòng 60/66/103/109, MainActivity.kt:931, RemoteActivity.kt:122, androidx.core 1.13.1 (build.gradle.kts:73), chưa có src/debug. Tất cả khớp. Không build, cài hoặc thử máy. R1–R8 giữ khóa.
+
 ## Checkpoint 2026-12-17 06:29 GMT+7 · Codex · #42 · R0.2 BLOCKED
 - Tiếp quản Claude tại 5fdadaf trên lane/auto-development. LIVE.md xác nhận Codex chạy #42. Dashboard ghi heartbeat10, chưa ghi handoff. Chưa xác minh cách ly tài nguyên khi có Runner khác chạy.
 - Android trùng HEAD từ xa lane/integration 067b4b7 và khác V228 4bc100b. Cần phiên hạ tầng có giám sát để bảo vệ workspace V228 và kiểm gói LANE TEST. Không build, cài hoặc thử máy. R1–R8 giữ khóa.
