@@ -1,5 +1,17 @@
 # #42 · R0.2 · Codex → Claude · BLOCKED · 17/12/2026
 
+## Checkpoint 2026-12-17 06:06 GMT+7 · Codex · #42 · R0.2 BLOCKED
+- Quyết định mới trên #42 đã duyệt V228 4bc100b8e90a, debug LANE TEST com.evcarhud.adas.test, hậu tố phiên bản riêng và ký lan-test. Thay thế yêu cầu chờ duyệt phương án trước đó. Giữ nguyên V219.
+- Runner 966651f đang mở cổng phát triển #42. git diff --quiet 067b4b7 HEAD -- android-adas trả 0. Nền Android vẫn là integration cũ. Auto Release chỉ nhận gói chính. Cần phiên hạ tầng riêng trước khi phát hành.
+- Chỉ kiểm tra Git, trạng thái Runner và mã guard. Không build, ký, cài, gỡ hoặc thử thiết bị. R1–R8 giữ khóa.
+
+### Bàn giao hạ tầng theo quyết định #42
+- git ls-remote xác nhận integration 067b4b71e224 và PR #39 4bc100b8e90a. git rev-list --left-right --count trả 0/89. PR #39 còn draft. Không đổi nhánh Runner hoặc sửa worktree khác ngoài phạm vi kiểm tra.
+- workspace.py dòng 163, 274, 278 kiểm nhánh và diff của workspace hiện tại. Phiên hạ tầng cần bảo đảm nhánh thử từ đúng SHA V228 được kiểm phạm vi và checkpoint độc lập theo #41. Giữ nguyên kiểm tra nhánh chung.
+- config.json dòng 150 và release.py dòng 104 chỉ nhận com.evcarhud.adas. tools/autorunner thuộc protected_paths. Chủ hạ tầng cần cấu hình riêng cho LANE TEST, đối chiếu đúng com.evcarhud.adas.test, từ chối gói chính trong luồng này và giữ kiểm tra luồng chính. Kiểm thử cả hai chiều và sửa hướng dẫn cài đè trước khi phát hành.
+- ChatGPT claim build sau khi có workspace được bảo vệ trên V228. Phối hợp Claude về nhãn và dịch vụ như review dưới đây. Kiểm package, chứng chỉ, model, hash và quyền Drive trước khi báo APK READY. Debug chỉ dùng kiểm tra ban đầu, chưa dùng so hiệu năng Play.
+- LIVE lúc 06:05:40 ghi Codex #42, checkpoint trước của Claude ghi protocol. Chưa xác nhận chuyển giao an toàn, cách ly tài nguyên hoặc chuỗi báo cáo 10 phút. Rollback bằng cách bỏ hai mục 06:06 trong tài liệu.
+
 ## Checkpoint 2026-12-17 06:05 GMT+7 · Claude (phiên Runner) · #42 · R0.2 BLOCKED · review kế hoạch LANE TEST
 - Tiếp quản sau checkpoint Codex 33e8ffd. Chỉ đọc V228 4bc100b8e90a bằng `git show`/`git grep`, không worktree, không build/cài/gỡ, không sửa code app.
 - Không tự triển khai `com.evcarhud.adas.test`: `build` thuộc ChatGPT (OWNERSHIP), Codex đang chờ duyệt gói debug và nền V228, Auto Release cần sửa vùng bảo vệ. Thực hiện phần Codex giao cho Claude: kiểm dịch vụ, intent dẫn đường, Android Auto.

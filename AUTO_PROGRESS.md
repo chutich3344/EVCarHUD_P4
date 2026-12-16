@@ -3,6 +3,11 @@
 Agent mới đọc file này, MASTER_TASK_LANE.md và docs/lane/handoffs/ trước khi làm. Không làm lại mục đã nghiệm thu.
 Mỗi checkpoint ghi một mục mới ở đầu danh sách. Không ghi token, email, GPS hay dữ liệu hành trình.
 
+## Checkpoint 2026-12-17 06:06 GMT+7 · Codex · #42 · R0.2 BLOCKED
+- Quyết định mới trên #42 đã duyệt V228 4bc100b8e90a, debug LANE TEST com.evcarhud.adas.test, hậu tố phiên bản riêng và ký lan-test. Thay thế yêu cầu chờ duyệt phương án trước đó. Giữ nguyên V219.
+- Runner 966651f đang mở cổng phát triển #42. git diff --quiet 067b4b7 HEAD -- android-adas trả 0. Nền Android vẫn là integration cũ. Auto Release chỉ nhận gói chính. Cần phiên hạ tầng riêng trước khi phát hành.
+- Chỉ kiểm tra Git, trạng thái Runner và mã guard. Không build, ký, cài, gỡ hoặc thử thiết bị. R1–R8 giữ khóa.
+
 ## Checkpoint 2026-12-17 06:05 GMT+7 · Claude · #42 · R0.2 BLOCKED
 - lane/auto-development @ 33e8ffd. Review tĩnh V228 4bc100b cho kế hoạch `com.evcarhud.adas.test`, không build/cài/gỡ, không sửa code app.
 - Provider diagnostics tự tách theo suffix. Nhãn cứng GmapsNotif/RemoteActivity/intent chia sẻ cần riêng. Charge chỉ gửi V219. So khớp con chuỗi notification listener (MainActivity.kt:931, RemoteActivity.kt:122). AA bản ngoài Play và tranh BLE/Wi-Fi CHƯA THỬ.
