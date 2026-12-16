@@ -171,6 +171,46 @@ class Workspace(Runner):
             bad.append(f"file cấm được git theo dõi: {tracked}")
         return bad
 
+    def resources_busy(self):
+        """Tài nguyên dùng chung (Runner 3D Map, Runner LANE cũ, Gradle/Runner ngoài repo) đang bận?
+        Chỉ đọc. Trả lý do hoặc None. Không dừng hay sửa Runner khác."""
+        iso_cfg = self.cfg.get("isolation", {})
+        for home in iso_cfg.get("foreign_homes", []):
+            h = Path(home)
+            label = h.parent.name
+            if any((h / n).exists() for n in ("lock", "bridge.lock")):
+                return f"{label}: đang giữ khóa"
+            st = load(h / "state.json", {})
+            if st.get("claim") or any(r.get("outcome") == "running" for r in st.get("runs", [])[-5:]):
+                return f"{label}: đang có phiên AI"
+            ctl = load(h / "v2" / "control.json", {})
+            if ctl.get("active") or ctl.get("phase") in ("running", "probe", "preparing", "checkpoint"):
+                return f"{label}: Runner V2 đang chạy phiên"
+        return self.foreign_processes()
+
+    _proc_cache = (0.0, None)
+
+    def foreign_processes(self):
+        if os.name != "nt":
+            return None
+        at, value = Workspace._proc_cache
+        if time.time() - at < self.cfg.get("isolation", {}).get("process_cache_s", 60):
+            return value
+        script = ("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and ($_.CommandLine -match "
+                  "'autorunner[\\\\/]v2[\\\\/]main\\.py' -or $_.CommandLine -match 'gradle-wrapper\\.jar') } | "
+                  "ForEach-Object { [string]$_.ProcessId + ' ' + $_.CommandLine }")
+        r = bounded(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script], self.repo,
+                    self.env_git, 60)
+        mine = (str(self.repo).lower() + "\\", os.path.expandvars(self.cfg["release"].get("build_root", "")).lower())
+        value = None
+        for line in r.stdout.splitlines():
+            low = line.lower()
+            if not any(m and m in low for m in mine):
+                value = "tiến trình Runner/Gradle khác đang chạy (PID " + line.split(" ", 1)[0] + ")"
+                break
+        Workspace._proc_cache = (time.time(), value)
+        return value
+
     def pre_session_violations(self):
         """Kiểm tra cây làm việc trước phiên và trước publish: thay đổi chưa commit/chưa theo dõi."""
         return self.lane_scope_violations("HEAD")

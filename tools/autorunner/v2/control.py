@@ -17,6 +17,8 @@ from device import Device
 from owned import TreeBusy
 from remote import Github, RateLimited, apply_poll, report
 from livecheck import checklist
+from dashboard import Dashboard
+from release import Release
 from workspace import Workspace, atomic, load, iso, now
 
 
@@ -191,6 +193,39 @@ class Controller:
         self.failures = 0
         self.tools = []
         self.cancel = threading.Event()
+        self.dash_pool = ThreadPoolExecutor(1)
+        self.dash_future = None
+        self.dash_at = float("-inf")
+        self.dash_dirty = True
+        self._rel = None
+
+    @property
+    def rel(self):
+        if self._rel is None:
+            self._rel = Release(self.w)
+        return self._rel
+
+    def dashboard(self, force=False):
+        """Live Status #41: ngay khi đổi pha (cách >= 30 s), định kỳ <= 10 phút. Lỗi mạng không chặn Runner."""
+        cfg = self.cfg.get("dashboard")
+        if not cfg or not getattr(self.w, "repo", None):
+            return
+        if self.dash_future and not self.dash_future.done():
+            return
+        if self.dash_future:
+            try:
+                self.dash_future.result()
+            except Exception as exc:  # noqa: BLE001 – chỉ ghi lại, thử lại kỳ sau
+                self.s["dashboard_error"] = type(exc).__name__
+            self.dash_future = None
+        elapsed = time.monotonic() - self.dash_at
+        if force or elapsed >= cfg.get("max_interval_s", 600) - 60 or (
+                self.dash_dirty and elapsed >= cfg.get("min_interval_s", 30)):
+            self.dash_at = time.monotonic()
+            self.dash_dirty = False
+            snapshot = json.loads(json.dumps(self.s))
+            self.dash_future = self.dash_pool.submit(
+                Dashboard(self.w, self.gh, self.rel.load).update, snapshot)
 
     def save(self):
         atomic(self.path, self.s)
@@ -236,6 +271,7 @@ class Controller:
                 self.mark(phase)
             if s.get("issue") in s["tasks"]:
                 s["tasks"][s["issue"]]["notify"] = True
+            self.dash_dirty = True
             self.save()
             self.event("phase")
 
@@ -327,6 +363,7 @@ class Controller:
             self.event(*self.signals.get())
         self.beat()
         self.network()
+        self.dashboard()
 
     def sync(self):
         # Kiểm lại lệnh trước khi khởi chạy, kể cả khi chưa đến kỳ đọc tiếp.
@@ -402,8 +439,15 @@ class Controller:
             if t["pending_apks"] and outcome == "done":
                 t["status"] = "blocked"
                 outcome = "release"
+            if outcome in ("done", "continue"):
+                prev = s.get("last_safe_agent")
+                if prev and prev != s.get("agent"):
+                    s["handoff_ok"] = True  # bằng chứng chuyển giao Codex/Claude trên checkpoint an toàn
+                s["last_safe_agent"] = s.get("agent")
+            build = bool(self.cfg.get("release", {}).get("auto_build") and outcome in ("done", "continue")
+                         and s["head"] != s["before"]["head"] and self.rel.app_changed(s["head"]))
             if s["head"] != s["before"]["head"] or ready:
-                s["publish"] = dict(issue=n, head=s["head"], apks=ready, base=s["before"]["head"])
+                s["publish"] = dict(issue=n, head=s["head"], apks=ready, base=s["before"]["head"], build=build)
         s.update(active=None, before=None)
         self.phase(t["status"] if t["status"] != "running" else "checkpoint", outcome, n)
 
@@ -438,6 +482,8 @@ class Controller:
                         raise RuntimeError("Drive")
                     s["apk"] = pending["apks"].pop(0)
                     self.save()
+                if pending.get("build") and not pending.get("released"):
+                    self.auto_release(pending, n)
             except (OSError, sp.TimeoutExpired, RuntimeError) as exc:
                 if isinstance(exc, TreeBusy):
                     raise
@@ -451,6 +497,27 @@ class Controller:
                 t["status"] = "blocked" if t.get("stop") else "done"
                 self.phase(t["status"], "", n)
         return True
+
+    def auto_release(self, pending, n):
+        """Build APK lan-test từ commit checkpoint và đưa vào Drive. Lỗi: không upload, không thử lại tự động."""
+        s = self.s
+        s.update(build="start", release_error=None)
+        self.phase("testing", "build", n)
+        try:
+            meta = self.wait(self.rel.build_and_publish, pending["head"], None, s.get("test") or "",
+                             lambda kind, tool: self.signals.put((kind, tool)))
+        except TreeBusy:
+            raise
+        except Exception as exc:  # noqa: BLE001 – mọi lỗi build/ký/Drive đều chặn release
+            pending["build"] = False
+            s.update(build="fail", release_error=str(exc)[:200])
+            self.save()
+            self.dashboard(force=True)
+            return
+        pending["released"] = meta["file"]
+        s.update(build="finish", apk=meta["file"])
+        self.save()
+        self.dashboard(force=True)
 
     def scope_block(self, bad, n=None):
         """Vi phạm phạm vi: chuyển BLOCKED, PAUSED, HOLD. Không tự sửa hay xóa thay đổi."""
@@ -477,6 +544,15 @@ class Controller:
         if bad:
             self.scope_block(bad)
             return False
+        busy = getattr(self.w, "resources_busy", lambda: None)()
+        if busy:
+            # Runner 3D Map/LANE cũ/Gradle ngoài repo đang bận: không chạy song song, báo WAITING.
+            if s.get("resource_wait") != busy:
+                s["resource_wait"] = busy
+                self.dash_dirty = True
+            self.phase("waiting", "resources")
+            return False
+        s.pop("resource_wait", None)
         if not self.publish():
             return False
         n = self.next_issue()
@@ -511,7 +587,8 @@ class Controller:
                     self.phase("waiting", "emulator", n)
                     return False
             if (not self.sync() or self.draining() or not eligible(s, t) or s.get("switch") or no_code != t["no_code"]
-                    or self.w.guard(s) or self.w.violations(None) or self.w.pre_session_violations()):
+                    or self.w.guard(s) or self.w.violations(None) or self.w.pre_session_violations()
+                    or getattr(self.w, "resources_busy", lambda: None)()):
                 return False
             before = self.w.inventory()
             t.update(status="running", cycles=t["cycles"] + 1)
@@ -565,9 +642,16 @@ class Controller:
                     time.sleep(.5)
             self.phase("halt")
             self.sync()
+            self.dashboard(force=True)
+            if self.dash_future:
+                try:
+                    self.dash_future.result(timeout=60)
+                except Exception:  # noqa: BLE001
+                    pass
         except TreeBusy:
             s.update(unsafe=True, paused=True)
             self.phase("blocked", "policy")
             raise
         finally:
             self.pool.shutdown(wait=True)
+            self.dash_pool.shutdown(wait=False)

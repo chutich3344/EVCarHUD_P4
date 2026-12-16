@@ -142,11 +142,21 @@
         "backend": "auto",
         "folder": "auto",
         "remote": "evcarhud",
-        "root": "EVCarHUD LANE/P4 AUTO RELEASES",
+        "root": "EVCarHUD LANE/AUTO RELEASES",
         "rclone": "rclone",
-        "since": "R1.0",
-        "pattern": "LANE-R*-test.apk",
-        "evidence_cap_mb": 60
+        "evidence_cap_mb": 60,
+        "series": "R0",
+        "run_number": 228,
+        "package": "com.evcarhud.adas",
+        "cert_sha256": "1bc3dfddfc5de8954b382185d77f2d9e6ef900c32486a44e40234fb2f192c06d",
+        "model_cache": "%LOCALAPPDATA%\\EVCarHUD\\lane-models",
+        "models": {
+            "driving_vision.onnx": "db06ed46f2369d2f858f8e4759b1d2ccbf101e039fe574015e7f60c4463ac5dc",
+            "driving_policy.onnx": "2de9ccd4de975ae9e3c79848b9ee7550283ec7e642dec2706cf3cc8f461b0be0"
+        },
+        "build_root": "H:\\Projects\\EVCarHUD_LANE_wt",
+        "build_timeout_s": 3600,
+        "auto_build": true
     },
     "forbidden_tracked": [
         "local.properties",
@@ -154,5 +164,17 @@
         "android-adas/local.properties",
         "android-adas/keystore.properties",
         "rclone.conf"
-    ]
+    ],
+    "isolation": {
+        "foreign_homes": [
+            "H:\\Projects\\evcarhud-3d-map\\.autorunner",
+            "H:\\Projects\\EVCarHUD_Android\\.autorunner"
+        ],
+        "process_cache_s": 60
+    },
+    "dashboard": {
+        "issue": 41,
+        "max_interval_s": 600,
+        "min_interval_s": 30
+    }
 }

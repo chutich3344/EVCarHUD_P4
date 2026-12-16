@@ -1,12 +1,13 @@
 # HANDOFF – Issue #41 R0 Auto Runner
 
-- Trạng thái: READY_FOR_HANDOFF (R0 phần thiết lập xong; còn 3 blocker cần chủ dự án)
+- Trạng thái: READY_FOR_HANDOFF (R0 thiết lập xong; Runner cũ đã Drain; APK R0.1 READY trên Drive; chờ chủ dự án thử và kích hoạt)
 - Agent: Claude Code · nhánh lane/auto-development · base 067b4b71e224 (lane/integration)
-- Chi tiết, bằng chứng và lệnh: AUTO_PROGRESS.md (checkpoint 2026-12-16 21:56 GMT+7)
+- Chi tiết, bằng chứng và lệnh: AUTO_PROGRESS.md (checkpoint 2026-12-16 22:50 GMT+7)
+- Auto Release thủ công: `python -B tools/autorunner/v2/release.py <ref> [Rx.y] [ghi chú kiểm thử]`
 - Checklist: MASTER_TASK_LANE.md → Live Status trên Issue #41
 
 ## Lệnh kiểm tra
-- `python -B -m unittest discover -s tools/autorunner/v2 -p "test_*.py"` (27 test)
+- `python -B -m unittest discover -s tools/autorunner/v2 -p "test_*.py"` (41 test)
 - `.\AUTO_RUNNER_LANE.ps1 -Action Check` · `-Action Isolation` · `-Action Status`
 
 ## Kích hoạt (chỉ chủ dự án, sau khi R0 đạt)

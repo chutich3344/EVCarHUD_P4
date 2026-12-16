@@ -11,21 +11,10 @@ phiên hạ tầng có người giám sát cập nhật, kèm bằng chứng tro
 - Quy tắc: AGENTS.md, CLAUDE.md, docs/lane/OWNERSHIP.md, docs/lane/TEAM_WORKFLOW.md
 
 Trạng thái dùng: DONE · RUNNING · WAITING · BLOCKED · LOCKED · TESTING · APK READY.
-Chỉ tick khi có bằng chứng (checkpoint, log test/build). Nghiệm thu thực địa chỉ do chủ dự án xác nhận.
-
-## Trạng thái hiện tại
-- Phiên bản: R0 (thiết lập), chưa có bản R1
-- Agent: Claude Code (phiên giám sát, không phải Runner tự động)
-- Issue: #41
-- Nhánh/commit: lane/auto-development (xem comment Live Status)
-- Runner: HOLD · task LANE P4 Auto Runner V2 Disabled · chưa từng chạy serve
-- Heartbeat cuối: chưa có (Runner chưa kích hoạt)
-- Vừa xong: Scope/Publish Guard mở rộng, 27/27 unit test PASS, build debug V228 PASS
-- Đang làm: báo cáo R0, chờ chủ dự án quyết định blocker
-- Tiếp theo: dừng Runner cũ EVCarHUD_Android, quyết định khóa ký, review nhánh hạ tầng
-- Build/Test: assembleDebug V228 BUILD SUCCESSFUL; unit test Runner 27/27 OK
-- APK: debug V228 cục bộ, chưa upload, SHA256 b17af7e97d0e6456f1aa1f66046cea84e881713325679a14fe524dbfa1470b5e
-- Blocker: Runner cũ PID 39952 còn chạy; APK debug khác khóa ký V219; cách ly 3D Map chưa xác minh đầy đủ
+Chỉ tick khi có bằng chứng (checkpoint, log test/build). Mục có `[auto:khóa]` do Runner tự tick khi có bằng chứng
+(heartbeat10: chuỗi cập nhật ≥ 10 phút, mỗi lần cách ≤ 10 phút; handoff: hai checkpoint an toàn liên tiếp khác AI;
+apk: APK lan-test đã xác minh build, chữ ký và đồng bộ Drive; activated: Runner đã chạy và gửi Live Status).
+Trạng thái Runner, agent, commit, build, APK hiển thị ở đầu comment Live Status. Nghiệm thu thực địa chỉ do chủ dự án xác nhận.
 
 ## R0 – Thiết lập Auto Runner
 - [x] DONE · Xác định đúng repository EVCarHUD_P4
@@ -34,11 +23,11 @@ Chỉ tick khi có bằng chứng (checkpoint, log test/build). Nghiệm thu th�
 - [x] DONE · Xác định V228 làm ứng viên baseline (lane/claude-ai-38, PR #39)
 - [x] DONE · Tạo MASTER CONTROL Issue #41
 - [x] DONE · Task LANE Auto Runner V2 cũ (EVCarHUD_Android) ở trạng thái Disabled
-- [ ] BLOCKED · Tiến trình serve của Runner cũ (PID 39952) dừng hẳn qua Drain – chờ chủ dự án
+- [x] DONE · Runner cũ EVCarHUD_Android dừng hẳn qua Drain (PID 39952 tự thoát, không force kill)
 - [x] DONE · Tạo nhánh lane/auto-development
 - [x] DONE · Sao chép engine Auto Runner V2
 - [x] DONE · Cấu hình GitHub đúng repository chutich3344/EVCarHUD_P4
-- [x] DONE · Cấu hình đường dẫn Drive riêng EVCarHUD LANE/P4 AUTO RELEASES
+- [x] DONE · Cấu hình đường dẫn Drive riêng EVCarHUD LANE/AUTO RELEASES
 - [x] DONE · Tắt auto push
 - [x] DONE · Tắt quản lý emulator dùng chung (emulator.ensure=false)
 - [x] DONE · Cổng HOLD mặc định
@@ -56,18 +45,22 @@ Chỉ tick khi có bằng chứng (checkpoint, log test/build). Nghiệm thu th�
 - [x] DONE · Vi phạm chuyển BLOCKED + PAUSED + HOLD, chỉ mở lại bằng lệnh chủ repo
 - [x] DONE · Xác minh JAVA_HOME (JBR 17.0.14), Android SDK (build-tools 34–36), Gradle 8.14.3
 - [x] DONE · Build thử assembleDebug V228 thành công (worktree riêng, nhánh cục bộ lane/candidate-v228)
-- [x] DONE · Thư mục Drive EVCarHUD LANE riêng tư (chỉ owner, không chia sẻ link); tạo P4 AUTO RELEASES
+- [x] DONE · Thư mục Drive EVCarHUD LANE riêng tư (chỉ owner, không chia sẻ link)
+- [x] DONE · Bản R1.0/R1.1 cũ (EVCarHUD_Android) đánh dấu LEGACY – WRONG REPOSITORY, không xóa
 - [x] DONE · Tạo Scheduled Task riêng LANE P4 Auto Runner V2 (Disabled)
 - [x] DONE · Kiểm tra cách ly tự động (AUTO_RUNNER_LANE.ps1 -Action Isolation) chặn khi Runner khác còn chạy
 - [x] DONE · Tạo GitHub Live Checklist tại Issue #41
 - [x] DONE · Smoke probe hai CLI ở thư mục tạm chỉ đọc: codex pong, claude pong
-- [ ] BLOCKED · Khóa ký: APK debug (Android Debug key) không cài đè được V219/V228 (khóa lan-test) – chờ chủ dự án
+- [x] DONE · Khóa ký lan-test.jks: fingerprint trùng V219 và V228 (1bc3dfdd…c06d), chủ dự án duyệt dùng cho APK kiểm thử
+- [x] DONE · Auto Release: build từ commit checkpoint, ký lan-test, kiểm chữ ký/package/model, không ghi đè, upload Drive riêng tư
+- [x] DONE · Kiểm tra tài nguyên trước mỗi phiên (Runner 3D Map, Runner LANE cũ, Gradle ngoài repo) → WAITING
+- [ ] TESTING · APK kiểm thử đầu tiên được xác minh và đồng bộ Drive [auto:apk]
 - [ ] TESTING · Nghiệm thu baseline V228 (build PASS; chưa cài đặt/thực địa)
-- [ ] BLOCKED · Cách ly tài nguyên với Runner 3D Map (hạn mức CLI dùng chung chưa đo, Runner cũ còn chạy)
-- [ ] WAITING · Nghiệm thu báo cáo tự động 10 phút (cần Runner chạy thật > 10 phút)
-- [ ] WAITING · Nghiệm thu chuyển giao Codex ↔ Claude trên phiên thật
+- [ ] WAITING · Cách ly với Runner 3D Map quan sát trên phiên thật (hạn mức CLI dùng chung tài khoản)
+- [ ] WAITING · Nghiệm thu báo cáo tự động 10 phút (cần Runner chạy thật > 10 phút) [auto:heartbeat10]
+- [ ] WAITING · Nghiệm thu chuyển giao Codex ↔ Claude trên phiên thật [auto:handoff]
 - [ ] WAITING · Nghiệm thu Auto Runner V2 toàn phần
-- [ ] LOCKED · Kích hoạt Auto Runner LANE P4 (chủ dự án chạy -Action Activate sau khi R0 đạt)
+- [ ] LOCKED · Kích hoạt Auto Runner LANE P4 (chủ dự án chạy -Action Activate sau khi R0 đạt) [auto:activated]
 
 ## R1 – 70mai Latency Diagnostics
 - [ ] LOCKED · Đọc Issue #21 và #38
@@ -157,4 +150,5 @@ Chỉ tick khi có bằng chứng (checkpoint, log test/build). Nghiệm thu th�
 ## Cổng mở khóa
 - R1 chỉ mở khi R0 đạt và chủ dự án phê duyệt; không sửa hành vi camera trước khi có số liệu.
 - R2 chỉ mở sau kết quả R1 thực tế và phê duyệt của chủ dự án. R3–R8 là roadmap, chưa được phép triển khai.
-- APK: chỉ Debug, không AAB/Store/release signing; đặt tên LANE-Rx.y-build-test.apk; upload Drive riêng tư khi đã xác minh.
+- APK: chỉ build debug ký khóa kiểm thử lan-test (đã duyệt), không AAB/Store/production signing; tên LANE-Rx.y-<yyyymmddHHMMSS>-test.apk;
+  thư mục Drive riêng tư `EVCarHUD LANE/AUTO RELEASES/Rx.y (<build>)`; LATEST_RELEASE.md chỉ cập nhật khi APK READY.

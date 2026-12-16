@@ -14,6 +14,7 @@ STATUSES = ("DONE", "RUNNING", "WAITING", "BLOCKED", "LOCKED", "TESTING", "APK R
 SECRET = re.compile(r"(gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,}|"
                     r"-----BEGIN [A-Z ]*PRIVATE KEY|password\s*[=:]|token\s*[=:])", re.I)
 ZWSP = chr(0x200B)
+AUTO = re.compile(r"\s*\[auto:([a-z0-9]+)\]")
 
 
 def clean(text, limit=160):
@@ -22,7 +23,7 @@ def clean(text, limit=160):
     return text[:limit]
 
 
-def parse(text):
+def parse(text, evidence=frozenset()):
     sections, status, current = [], [], None
     in_status = False
     for line in text.splitlines():
@@ -41,12 +42,17 @@ def parse(text):
             continue
         m = ITEM.match(line)
         if m and current is not None and not SECRET.search(line):
-            current["items"].append((m.group(1) != " ", clean(m.group(2).strip())))
+            body = m.group(2).strip()
+            auto = AUTO.search(body)
+            done = m.group(1) != " " or bool(auto and auto.group(1) in evidence)
+            if done and auto and m.group(1) == " ":
+                body = re.sub(r"^(WAITING|LOCKED|TESTING|RUNNING|BLOCKED) ·", "DONE ·", body)
+            current["items"].append((done, clean(AUTO.sub("", body))))
     return status, [s for s in sections if s["items"]]
 
 
-def render(text):
-    status, sections = parse(text)
+def render(text, evidence=frozenset()):
+    status, sections = parse(text, evidence)
     done = sum(d for s in sections for d, _ in s["items"])
     total = sum(len(s["items"]) for s in sections)
     pct = round(100 * done / total) if total else 0
@@ -67,10 +73,10 @@ def render(text):
     return "\n".join(out)
 
 
-def checklist(repo):
+def checklist(repo, evidence=frozenset()):
     path = Path(repo) / "MASTER_TASK_LANE.md"
     try:
-        return render(path.read_text(encoding="utf-8"))[:50000]
+        return render(path.read_text(encoding="utf-8"), evidence)[:50000]
     except OSError:
         return "### Live Checklist · thiếu MASTER_TASK_LANE.md"
 

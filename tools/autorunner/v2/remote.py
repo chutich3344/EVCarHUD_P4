@@ -30,6 +30,7 @@ WORDS = {
     "run": "chạy", "resume": "tiếp tục", "live": "trực tiếp", "status": "báo cáo",
     "develop": "mở phát triển", "open": "đã nghiệm thu", "interrupted": "phiên gián đoạn",
     "scope": "vi phạm phạm vi (HOLD)", "publish_hold": "publish tồn đọng bị giữ",
+    "resources": "tài nguyên dùng chung đang bận",
 }
 
 

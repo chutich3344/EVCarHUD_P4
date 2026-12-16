@@ -3,6 +3,27 @@
 Agent mới đọc file này, MASTER_TASK_LANE.md và docs/lane/handoffs/ trước khi làm. Không làm lại mục đã nghiệm thu.
 Mỗi checkpoint ghi một mục mới ở đầu danh sách. Không ghi token, email, GPS hay dữ liệu hành trình.
 
+## Checkpoint 2026-12-16 22:50 GMT+7 · R0 · Claude Code (phiên giám sát, theo phê duyệt chủ dự án)
+- Agent: Claude Code · nhánh lane/auto-development · Issue #41
+- Runner cũ EVCarHUD_Android: xác minh PID 39952 = `H:\Projects\EVCarHUD_Android\tools\autorunner\v2\main.py serve`,
+  phase done, không có phiên/publish tồn đọng → `AUTO_RUNNER_LANE.ps1 -Action Drain` tại EVCarHUD_Android →
+  tiến trình tự thoát sau khoảng 10 s, LIVE.md "đã dừng", task vẫn Disabled. Không force kill. Runner 3D Map không bị đụng (task Ready).
+- Khóa ký: chứng chỉ V219 (lan-0.1.219-20261207.apk) = V228 (lan-unified-0.1.228-20261212.apk) = android-adas/app/lan-test.jks
+  = SHA-256 1bc3dfddfc5de8954b382185d77f2d9e6ef900c32486a44e40234fb2f192c06d. Không tạo khóa mới, không đưa mật khẩu vào docs/log.
+- Phát hiện: build cục bộ thiếu driving_vision.onnx/driving_policy.onnx (CI tải từ Drive + đổi fp32). Lấy 2 model từ APK V228
+  chính thức (trùng SHA256 với V219) vào cache %LOCALAPPDATA%\EVCarHUD\lane-models, kiểm SHA256 trước mỗi build.
+- Mã mới: v2/release.py (Auto Release), v2/dashboard.py (Live Status #41), Workspace.resources_busy()/foreign_processes(),
+  Controller.auto_release()/dashboard(), livecheck [auto:khóa], test_release.py. Unit test 41/41 OK.
+- Drive: AUTO RELEASES giữ nguyên; R1.0/R1.1 + LATEST_RELEASE.md cũ đổi tên "LEGACY – WRONG REPOSITORY – …" và thêm
+  LEGACY_WRONG_REPOSITORY.md (không xóa). Xóa thư mục rỗng P4 AUTO RELEASES do phiên trước tạo.
+- APK READY: **R0.1** build 20261216224652 · LANE-R0.1-20261216224652-test.apk · commit 4bc100b (V228, lane/candidate-v228)
+  · versionCode 328 / 0.1.228 · 168 298 094 byte · SHA256 405674d27022132e939cd734238464cd5b6b9645ab76d0e3f40a5a4df09cb833
+  · ký lan-test v1+v2+v3 · đủ 2 model · Drive `EVCarHUD LANE/AUTO RELEASES/R0.1 (20261216224652)` (đã đồng bộ, chỉ owner).
+  Lần build đầu lỗi (gradlew.bat đường dẫn tương đối) → không upload, worktree đã dọn → sửa → build lại PASS.
+- Chưa cài điện thoại, chưa thử thực địa. versionCode 328 bằng V228 nên cài đè được; cài đè lên V219 (319) cũng được.
+- Tiếp theo: chủ dự án cài thử R0.1 khi đỗ xe; review nhánh; quyết định nền phát triển (lane/auto-development đang ở
+  integration 067b4b7, cũ hơn V228); kích hoạt Runner khi R0 đạt.
+
 ## Checkpoint 2026-12-16 21:56 GMT+7 · R0 · Claude Code (phiên giám sát)
 - Phiên bản: R0 thiết lập (chưa có bản R1)
 - Agent: Claude Code (Opus), tương tác cùng chủ dự án; không phải phiên Runner tự động
