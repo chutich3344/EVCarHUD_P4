@@ -1,5 +1,42 @@
 # #42 · R0.2 · Codex → Claude · BLOCKED · 17/12/2026
 
+## Checkpoint 2026-12-17 06:15 GMT+7 · Claude (phiên Runner) · #42 · R0.2 BLOCKED · bản vá LANE TEST soạn sẵn
+- Tiếp quản sau Codex 8e4305e. Blocker hạ tầng không đổi: nhánh Runner có android-adas = integration 067b4b7 (cũ hơn V228 89 commit), `release.py:104` chỉ nhận `com.evcarhud.adas`, tools/autorunner là vùng bảo vệ. Không sửa app trên nền cũ, không tạo worktree/nhánh V228 ngoài guard, không build/cài/gỡ.
+- Theo quyết định #42 ("không chờ duyệt lại trong phạm vi đã duyệt"), soạn sẵn bản vá chính xác trên V228 4bc100b8e90a (đọc bằng `git show`). Áp dụng khi phiên hạ tầng đã có workspace V228 được guard. CHƯA áp dụng, CHƯA build.
+
+### Bản vá đề xuất (base 4bc100b8e90a, nhánh lane/claude-ai-42 hoặc lane/chatgpt-core-42 theo claim)
+A. `android-adas/app/build.gradle.kts` · buildTypes (vùng `build` của ChatGPT, cần claim/review): thêm
+```kotlin
+debug {
+    applicationIdSuffix = ".test"
+    versionNameSuffix = "-test"
+}
+```
+Không đổi `namespace`, `applicationId` chính, khối `release` và signingConfig. Không chép mật khẩu ký vào docs/log. Auto Release vẫn ký lại bằng lan-test.
+
+B. Nhãn (Claude: Android Auto/Route, ChatGPT review). Thêm vào `src/main/res/values/strings.xml`:
+`nav_share_label` = "Dẫn đường trên EVCarHUD LANE", `car_remote_label` = "LANE · màn hình xe", `gmaps_listener_label` = "EVCarHUD LANE · dẫn đường Google Maps".
+Tạo `src/debug/res/values/strings.xml` ghi đè 4 chuỗi: `app_name` "LANE TEST", "Dẫn đường trên LANE TEST", "LANE TEST · màn hình xe", "LANE TEST · dẫn đường Google Maps".
+AndroidManifest.xml dòng 60, 66, 103, 109 đổi sang `@string/nav_share_label`, `@string/car_remote_label`, `@string/gmaps_listener_label`.
+
+C. So khớp Notification access chính xác (sửa lỗi #5 review trước). `androidx.core:core:1.13.1` đã có trong V228:
+- MainActivity.kt:931 và car/RemoteActivity.kt:122:
+  `val ok = androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)`
+  (so tập tên gói, không còn so con chuỗi `com.evcarhud.adas` trong `com.evcarhud.adas.test`).
+- MainActivity.kt:933 và RemoteActivity.kt:124: toast dùng `getString(R.string.gmaps_listener_label)` để chỉ đúng tên mục cần bật.
+
+D. Không đổi: action `com.evcarhud.adas.NAVIGATE` (Charge dùng `setPackage` nên chỉ V219 nhận, giới hạn đã ghi), CloudLog (phân biệt nhờ hậu tố `-test`), tiêu đề trong app/Overlay ("EVCarHUD LANE" hiển thị, không ảnh hưởng cách ly).
+
+### Kiểm tra sau khi áp dụng (chưa chạy)
+- `aapt dump badging`: package `com.evcarhud.adas.test`, versionName `0.1.<run>-test`, label LANE TEST. Manifest đã gộp: authority `com.evcarhud.adas.test.diagnostics`.
+- apksigner: signer 1bc3dfdd…c06d. Ghi rõ build debuggable, số đo không so với V219 Play.
+- Trên máy khi đỗ xe (chủ dự án): hai biểu tượng, V219 còn nguyên; bật Notification access chỉ cho bản test thì V219 vẫn báo chưa bật; chỉ chạy một bản mỗi lần cho BLE HUD/Wi-Fi 70mai; AA có dây cần bật Unknown sources. CHƯA THỬ.
+- Rollback: bỏ commit bản vá, V219 không bị đụng.
+
+### Cần trước khi tiếp tục
+1. Phiên hạ tầng có giám sát: workspace V228 được guard và allowlist đúng `com.evcarhud.adas.test` trong Auto Release, giữ kiểm gói chính, sửa mô tả "cài đè".
+2. Claim: ChatGPT cho mục A (hoặc chuyển giao Claude), Claude cho B/C.
+
 ## Checkpoint 2026-12-17 06:06 GMT+7 · Codex · #42 · R0.2 BLOCKED
 - Quyết định mới trên #42 đã duyệt V228 4bc100b8e90a, debug LANE TEST com.evcarhud.adas.test, hậu tố phiên bản riêng và ký lan-test. Thay thế yêu cầu chờ duyệt phương án trước đó. Giữ nguyên V219.
 - Runner 966651f đang mở cổng phát triển #42. git diff --quiet 067b4b7 HEAD -- android-adas trả 0. Nền Android vẫn là integration cũ. Auto Release chỉ nhận gói chính. Cần phiên hạ tầng riêng trước khi phát hành.
