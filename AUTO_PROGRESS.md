@@ -1,0 +1,47 @@
+# AUTO_PROGRESS – LANE P4 Auto Runner
+
+Agent mới đọc file này, MASTER_TASK_LANE.md và docs/lane/handoffs/ trước khi làm. Không làm lại mục đã nghiệm thu.
+Mỗi checkpoint ghi một mục mới ở đầu danh sách. Không ghi token, email, GPS hay dữ liệu hành trình.
+
+## Checkpoint 2026-12-16 21:56 GMT+7 · R0 · Claude Code (phiên giám sát)
+- Phiên bản: R0 thiết lập (chưa có bản R1)
+- Agent: Claude Code (Opus), tương tác cùng chủ dự án; không phải phiên Runner tự động
+- Nhánh: lane/auto-development (base 067b4b71e224 = origin/lane/integration); commit xem `git log`
+- Issue: #41
+- File đã sửa/tạo: .gitignore, AUTO_RUNNER_LANE.ps1, MASTER_TASK_LANE.md, AUTO_PROGRESS.md,
+  docs/lane/handoffs/issue-41.md, tools/autorunner/** (engine V2 sao chép + sửa):
+  - v2/workspace.py: `violations()` riêng cho LANE, `protected_fingerprint()`, `pre_session_violations()`,
+    `lane_scope_violations(base, fingerprint)`, MASTER_TASK_LANE.md không còn trong allowed_files
+  - v2/control.py: `cycle()` kiểm tra phạm vi trước phiên/publish, `scope_block()`, `publish()` chặn tồn đọng,
+    `finish()` vi phạm → HOLD, `send_due()` gắn Live Checklist
+  - v2/livecheck.py (mới), v2/test_scope_guard.py (mới), v2/remote.py (2 nhãn), v2/main.py (thông báo)
+  - config.json: `forbidden_tracked`, mở rộng `protected_paths`
+- Hoàn thành:
+  - Unit test Runner: `python -B -m unittest discover -s tools/autorunner/v2 -p "test_*.py"` → 27/27 OK
+    (10 Reporting + 9 Scope Guard + 7 Publish Guard + 1 Live Checklist)
+  - Phát hiện và sửa lỗi: V1 `violations()` coi mọi file tracked trong main/, c6/, .github/workflows/ là vi phạm
+    → Runner sẽ luôn kẹt `guard` ở repo P4
+  - Môi trường: JBR 17.0.14, Android SDK (build-tools 34/35/36), Gradle wrapper 8.14.3;
+    android-adas/local.properties không có → dùng ANDROID_HOME/ANDROID_SDK_ROOT (launcher đặt sẵn)
+  - Build: worktree riêng H:/Projects/EVCarHUD_LANE_wt/v228 (nhánh cục bộ lane/candidate-v228 = 4bc100b),
+    `GITHUB_RUN_NUMBER=228 ./gradlew --no-daemon assembleDebug` → BUILD SUCCESSFUL 1m55s
+  - APK debug: com.evcarhud.adas · versionCode 328 · versionName 0.1.228 · 48 061 050 byte ·
+    SHA256 b17af7e97d0e6456f1aa1f66046cea84e881713325679a14fe524dbfa1470b5e · ký Android Debug key · chưa upload
+  - Drive: thư mục "EVCarHUD LANE" chỉ có quyền owner, visibility PRIVATE (Drive API); tạo "P4 AUTO RELEASES" cục bộ
+  - Scheduled Task `LANE P4 Auto Runner V2` đăng ký Disabled qua `.\AUTO_RUNNER_LANE.ps1 -Action Install`
+  - `-Action Check` exit 0; `-Action Isolation` báo Runner khác PID 39952 → giữ HOLD (đúng thiết kế)
+  - `main.py smoke`: codex pong, claude pong (thư mục tạm, chỉ đọc)
+- Kết quả build: PASS (debug, cục bộ). Kết quả kiểm thử: unit test PASS; chưa cài máy, chưa thực địa
+- Blocker:
+  1. Runner cũ EVCarHUD_Android: task Disabled nhưng `main.py serve` PID 39952 (từ 20:25) còn chạy, heartbeat mới.
+     Không phải tiến trình của phiên này nên không dừng. Chủ dự án: tại H:\Projects\EVCarHUD_Android chạy
+     `.\AUTO_RUNNER_LANE.ps1 -Action Drain` và chờ tiến trình tự thoát.
+  2. Khóa ký: V219/V228 CI dùng `assembleRelease` ký khóa `lan-test.jks`; APK debug ký Android Debug key →
+     không cài đè được, phải gỡ app (mất dữ liệu) hoặc chủ dự án cho phép ký debug bằng khóa lan-test.
+  3. Cách ly 3D Map: Runner 3D Map (task "EVCarHUD Auto Runner", 10 phút) dùng engine khác; hạn mức Codex/Claude
+     dùng chung tài khoản; emulator VF7_2_3_Screen đang chạy do Runner khác sở hữu. Chưa xác minh đủ → HOLD.
+- Hạn chế: Scope Guard là phát hiện sau sự việc (git + mtime), **không phải sandbox**. Agent vẫn có quyền ghi
+  filesystem trong phiên; vi phạm bị chặn ở checkpoint/publish, không bị ngăn tức thời.
+- Tiếp theo: chủ dự án xử lý blocker 1–3, review nhánh lane/auto-development; sau đó Activate (gate vẫn HOLD),
+  quan sát Live Status > 10 phút, thử chuyển giao Codex/Claude trên Issue no-code.
+- Hướng dẫn tiếp quản: đọc docs/lane/handoffs/issue-41.md. Không sửa tools/autorunner trong phiên Runner.

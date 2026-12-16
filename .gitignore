@@ -5,3 +5,7 @@ sdkconfig.old
 dependencies.lock
 *.bin
 node_modules
+# LANE Auto Runner (trạng thái cục bộ, APK)
+.autorunner/
+artifacts/
+__pycache__/
