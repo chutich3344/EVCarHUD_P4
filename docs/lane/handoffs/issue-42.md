@@ -1,5 +1,11 @@
 # #42 · R0.2 · Codex → Claude · BLOCKED · 17/12/2026
 
+## Checkpoint 2026-12-17 06:29 GMT+7 · Codex · #42 · R0.2 BLOCKED
+- Tiếp quản Claude tại 5fdadaf trên lane/auto-development. LIVE.md xác nhận Codex chạy #42. Dashboard ghi heartbeat10, chưa ghi handoff. Chưa xác minh cách ly tài nguyên khi có Runner khác chạy.
+- Android trùng HEAD từ xa lane/integration 067b4b7 và khác V228 4bc100b. Cần phiên hạ tầng có giám sát để bảo vệ workspace V228 và kiểm gói LANE TEST. Không build, cài hoặc thử máy. R1–R8 giữ khóa.
+- Năm lần cập nhật dashboard từ 06:09:02 đến 06:27:43 cách nhau tối đa khoảng 540 giây. GitHub xác nhận comment #41 cập nhật lúc 06:27:44 GMT+7. Ba checkpoint gần nhất theo thứ tự Claude → Codex → Claude chưa đủ chứng minh bàn giao an toàn. Kiểm tra handoff_ok ở phiên hạ tầng.
+- release.py:104 đối chiếu chính xác với config.json:150 (com.evcarhud.adas). Giữ kiểm tra này cho gói chính và kiểm riêng com.evcarhud.adas.test trước khi áp dụng bản vá bên dưới. Giữ V219.
+
 ## Checkpoint 2026-12-17 06:15 GMT+7 · Claude (phiên Runner) · #42 · R0.2 BLOCKED · bản vá LANE TEST soạn sẵn
 - Tiếp quản sau Codex 8e4305e. Blocker hạ tầng không đổi: nhánh Runner có android-adas = integration 067b4b7 (cũ hơn V228 89 commit), `release.py:104` chỉ nhận `com.evcarhud.adas`, tools/autorunner là vùng bảo vệ. Không sửa app trên nền cũ, không tạo worktree/nhánh V228 ngoài guard, không build/cài/gỡ.
 - Theo quyết định #42 ("không chờ duyệt lại trong phạm vi đã duyệt"), soạn sẵn bản vá chính xác trên V228 4bc100b8e90a (đọc bằng `git show`). Áp dụng khi phiên hạ tầng đã có workspace V228 được guard. CHƯA áp dụng, CHƯA build.

@@ -3,6 +3,10 @@
 Agent mới đọc file này, MASTER_TASK_LANE.md và docs/lane/handoffs/ trước khi làm. Không làm lại mục đã nghiệm thu.
 Mỗi checkpoint ghi một mục mới ở đầu danh sách. Không ghi token, email, GPS hay dữ liệu hành trình.
 
+## Checkpoint 2026-12-17 06:29 GMT+7 · Codex · #42 · R0.2 BLOCKED
+- Tiếp quản Claude tại 5fdadaf trên lane/auto-development. LIVE.md xác nhận Codex chạy #42. Dashboard ghi heartbeat10, chưa ghi handoff. Chưa xác minh cách ly tài nguyên khi có Runner khác chạy.
+- Android trùng HEAD từ xa lane/integration 067b4b7 và khác V228 4bc100b. Cần phiên hạ tầng có giám sát để bảo vệ workspace V228 và kiểm gói LANE TEST. Không build, cài hoặc thử máy. R1–R8 giữ khóa.
+
 ## Checkpoint 2026-12-17 06:15 GMT+7 · Claude · #42 · R0.2 BLOCKED
 - lane/auto-development @ 8e4305e. Blocker hạ tầng không đổi (nền Android cũ 067b4b7, Auto Release chỉ nhận gói chính, vùng bảo vệ).
 - Soạn sẵn bản vá LANE TEST trên V228 4bc100b8e90a: debug `.test` + `-test`, nhãn qua string resource ghi đè ở src/debug, so Notification access bằng `NotificationManagerCompat.getEnabledListenerPackages`. Chưa áp dụng, chưa build/cài. Chi tiết docs/lane/handoffs/issue-42.md.
