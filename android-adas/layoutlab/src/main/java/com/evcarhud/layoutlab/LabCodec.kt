@@ -21,6 +21,18 @@ object LabCodec {
         }
     }
 
+    /**
+     * Kẹp hình PiP đọc từ bộ nhớ về vùng hợp lệ 0..1 (kích thước dương, không vượt giới hạn PiP),
+     * để dữ liệu sửa tay/hỏng không làm PiP mất khỏi màn hình. Vùng bảo vệ vẫn do [Placement.clamp] xử lý khi vẽ.
+     */
+    internal fun sane(r: NRect): NRect {
+        val w = r.w.coerceIn(MIN_SIDE, Placement.MAX_PIP_W)
+        val h = r.h.coerceIn(MIN_SIDE, Placement.MAX_PIP_H)
+        return NRect(r.x.coerceIn(0f, 1f - w), r.y.coerceIn(0f, 1f - h), w, h)
+    }
+
+    private const val MIN_SIDE = 0.02f
+
     fun decode(text: String?): LabState {
         val def = LabState()
         if (text == null) return def
@@ -45,7 +57,7 @@ object LabCodec {
                     val kind = PipKind.valueOf(p[0])
                     val f = p.drop(2).map { it.toFloat() }
                     require(f.size == 4 && f.none { it.isNaN() || it.isInfinite() })
-                    pips[kind] = PipState(kind, PipMode.valueOf(p[1]), NRect(f[0], f[1], f[2], f[3]))
+                    pips[kind] = PipState(kind, PipMode.valueOf(p[1]), sane(NRect(f[0], f[1], f[2], f[3])))
                 }
             }
         }

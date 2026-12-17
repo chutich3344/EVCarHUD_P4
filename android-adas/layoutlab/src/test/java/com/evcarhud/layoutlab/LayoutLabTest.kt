@@ -167,4 +167,14 @@ class ControllerTest {
         val s = LabCodec.decode("v1\nL=NOPE,MAP,0.5,true\nW=SPEED,ALWAYS,NaN,0,0.1,0.1")
         assertEquals(LabState(), s)
     }
+    @Test fun outOfRangeStoredPipIsClampedIntoViewport() {
+        val s = LabCodec.decode("v1\nW=SIGN,ALWAYS,-3,1.5,9,-1")
+        val r = s.pips[PipKind.SIGN]!!.rect
+        assertEquals(PipMode.ALWAYS, s.pips[PipKind.SIGN]!!.mode)
+        assertTrue(r.x >= 0f && r.y >= 0f && r.right <= 1f + 1e-5f && r.bottom <= 1f + 1e-5f)
+        assertTrue(r.w > 0f && r.w <= Placement.MAX_PIP_W && r.h > 0f && r.h <= Placement.MAX_PIP_H)
+    }
+    @Test fun defaultPipsSurviveSanitizeUnchanged() {
+        LabState.defaultPips().values.forEach { assertEquals(it.rect, LabCodec.sane(it.rect)) }
+    }
 }

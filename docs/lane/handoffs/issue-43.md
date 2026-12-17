@@ -43,6 +43,12 @@ Màu theo app LANE hiện có (nền #0b0e13, chữ #eff5ff, phụ #aab3c0, xanh
 - Play Internal Testing: cần app record riêng `com.evcarhud.layoutlab`, AAB ký upload key riêng (KHÔNG dùng lan-test.jks hay debug key), versionCode tăng dần, targetSdk 36, data safety form (app không thu dữ liệu, không mạng), privacy policy URL. Chưa tạo AAB vì chưa có upload key và chưa có xác nhận tài khoản/track từ chủ dự án.
 - Bước Play Console (khi chủ dự án duyệt): Create app → Internal testing → tạo release → upload AAB (`gradlew.bat :layoutlab:bundleRelease` sau khi cấu hình signing bằng biến môi trường, không commit key) → thêm email tester → chia sẻ link opt-in. Không bao giờ đẩy Production.
 
+## Bổ sung Backend (phòng Dev, Việc #1) — chuẩn bị Play Internal Testing
+- `layoutlab/build.gradle.kts`: `versionCode` đọc `LAYOUTLAB_VERSION_CODE` (mặc định 1); signing release đọc upload key RIÊNG từ biến môi trường `LAYOUTLAB_UPLOAD_STORE_FILE` / `LAYOUTLAB_UPLOAD_STORE_PASSWORD` / `LAYOUTLAB_UPLOAD_KEY_ALIAS` / `LAYOUTLAB_UPLOAD_KEY_PASSWORD`. Thiếu biến → release KHÔNG ký. Không commit key/mật khẩu, không dùng lan-test.jks/debug key.
+- `LabCodec.sane()`: PiP đọc từ bộ nhớ bị kẹp về 0..1, kích thước dương ≤ giới hạn PiP (dữ liệu hỏng/sửa tay không làm PiP mất khỏi màn hình). +2 test.
+- Test: `:layoutlab:testDebugUnitTest` **24/24 PASS**; lệnh đã duyệt `assembleDebug` và `testDebugUnitTest` toàn dự án BUILD SUCCESSFUL. APK debug mới SHA-256 `225b633f34ff961248ae58b4e7d343c3c6705a5eb9fc286d901e0fe250590759`.
+- `:layoutlab:bundleRelease --offline` **FAIL** ở `lintVitalAnalyzeRelease`: máy build chưa có `com.android.tools.lint:lint-gradle:31.10.1` trong cache offline (giới hạn môi trường, không phải lỗi code). Bỏ qua lint (`-x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease`) thì tạo được `layoutlab-release.aab` 660 992 byte, SHA-256 `c5862c82edb6b906ae361cbb3f8335b7cf298ea4984314ccac3dcb480e4b73a8` — **CHƯA KÝ, chỉ chứng minh đường build AAB, không upload được**. Bản upload thật phải chạy online có lint + upload key.
+
 ## Bước tiếp theo
 1. Chủ dự án cài APK lên điện thoại, thử 3 preset, kéo divider, kéo/resize PiP, gõ lệnh; góp ý visual.
 2. Chụp màn hình bằng chứng trên máy thật (khổ hẹp + rộng).
