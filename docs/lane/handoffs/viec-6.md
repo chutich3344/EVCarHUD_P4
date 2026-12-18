@@ -20,6 +20,7 @@ Nền: gộp `lane/candidate-v228` 4bc100b (bản CEO đang cài) + Layout Lab `
 - `LANE_VERSION_CODE=329 gradlew.bat :app:bundleRelease :layoutlab:bundleRelease` (online, có lint): BUILD SUCCESSFUL.
   - `android-adas/app/build/outputs/bundle/release/app-release.aab` 43 730 537 byte, SHA-256 c5ddddd41db7af98bf9271678e22dda05c7de57f29f7cfa0f482fd1fb098a6d2, versionCode 329, **ký lan-test** (không có upload key trên máy build) → không upload Play được.
   - `android-adas/layoutlab/build/outputs/bundle/release/layoutlab-release.aab` 660 992 byte, SHA-256 c5862c82…4b73a8, **chưa ký**.
+- Sau sửa HudLink (9f2973e): `LANE_VERSION_CODE=330 gradlew.bat :app:bundleRelease` BUILD SUCCESSFUL, app-release.aab 43 730 907 byte, SHA-256 588e41e9…f59d36, vẫn **ký lan-test**.
 - APK debug `app-debug.apk` 48 MB build được. CHƯA cài máy/xe, CHƯA DHU. Build thành công ≠ test thực địa.
 
 ## Để có AAB lên Play (CEO / người giữ upload key)
