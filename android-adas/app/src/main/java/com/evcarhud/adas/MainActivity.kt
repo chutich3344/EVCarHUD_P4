@@ -173,7 +173,8 @@ class MainActivity : Activity() {
 
     private fun goNav(d: Dest) {
         Nav.start(this, d, prefs.hereKey, prefs.routeMode)
-        if (!prefs.showMap) { prefs.showMap = true; showPips() }
+        // 18/12 (Việc #6, CEO "bỏ PiP"): không còn bản đồ nổi -> dẫn đường thì mở chia đôi 6/4 để thấy bản đồ
+        if (!prefs.splitScreen && !narrow) { prefs.splitScreen = true; overlay.split = true; sizePips(root.width) }
         toast("Dẫn đường tới ${d.name}")
     }
 
@@ -315,12 +316,11 @@ class MainActivity : Activity() {
         // dang chinh tay diem tu trong che do 3D toan man: tra camera ve toan man de keo
         if (prefs.scene3d == 1 && overlay.calib) { hideScene(); if (!prefs.splitScreen && overlay.layoutParams.width != -1) { sizePips(root.width); return } }
         if (prefs.splitScreen && !narrow) { applySplit(root.width); return }
-        val c = overlay.calib || prefs.hidePip || narrow      // hidePip = tat nhanh het cua so noi
+        // 18/12 (Việc #6, CEO "bỏ PiP"): bỏ hẳn cửa sổ nổi (bản đồ góc + ô nhiệt). Không chia đôi = camera toàn màn, gọn;
+        // muốn xem bản đồ thì bấm ◫ (chia 6/4). Bản đồ ẩn thì không cập nhật/vẽ (onSnap chỉ update khi VISIBLE) -> nhẹ máy.
         temp.visibility = View.GONE
-        map.visibility = if (prefs.showMap && !c) View.VISIBLE else View.GONE
-        // canh 3D thay ban do (khong chia doi): nam dung o cua so ban do
-        if (prefs.scene3d == 2 && !overlay.calib && map.width > 1) { map.visibility = View.GONE; showScene(map.x, map.y, map.width, map.height) }
-        else if (prefs.scene3d != 1) hideScene()
+        map.visibility = View.GONE
+        if (prefs.scene3d != 1) hideScene()
     }
 
     override fun onStart() {
@@ -626,11 +626,9 @@ class MainActivity : Activity() {
                         .setItems(hs.map { "%.1f m".format(it) }.toTypedArray()) { _, k -> prefs.camH = hs[k]; svc?.reloadSettings(false); refreshSettings() }.show()
                 },
             ) },
-            SettingsView.Cat("hien", "Hiển thị", { if (prefs.hidePip) "ẩn PiP" else listOfNotNull(if (prefs.showMap) "bản đồ" else null, if (prefs.showTemp) "nhiệt" else null).joinToString(" · ").ifEmpty { "gọn" } }) { listOf(
+            SettingsView.Cat("hien", "Hiển thị", { listOfNotNull(if (prefs.splitScreen) "chia đôi" else "camera toàn màn", if (prefs.showTemp) "nhiệt" else null).joinToString(" · ") }) { listOf(
                 T("Chia đôi màn (camera | bản đồ)", "trái camera + ADAS, phải bản đồ · bật nhanh bằng nút ◫ trên màn", { prefs.splitScreen }, { b -> prefs.splitScreen = b; overlay.split = b; sizePips(root.width) }, true),
                 // 05/12: an "Mau xe 3D" (3D dang an, nut 3D GONE) - giu egoModelDialog() de bat lai
-                T("Ẩn cửa sổ nổi (PiP)", "ẩn nhanh bản đồ + ô nhiệt để xem camera gọn", { prefs.hidePip }, { b -> prefs.hidePip = b; showPips() }, false),
-                T("Bản đồ góc", "kéo để đổi góc", { prefs.showMap }, { b -> prefs.showMap = b; showPips() }, false),
                 T("Bản đồ 3D (MapLibre)", "nhà 3D, góc nhìn sau xe · mất mạng / lỗi tải tự về bản đồ 2D", { prefs.map3d }, { b -> prefs.map3d = b; setMap3d(b) }, true),
                 S("Nguồn bản đồ", "bản đồ 2D (khi tắt bản đồ 3D)", listOf("Google tối", "OpenStreetMap"), { if (prefs.mapSrc == "osm") 1 else 0 }, { k -> prefs.mapSrc = if (k == 1) "osm" else "google"; map.source = prefs.mapSrc }, false),
                 T("Bản đồ Google tự sáng/tối (ngày/đêm)", "ngày hiện bản đồ sáng, đêm đổi sang nền tối theo giờ mặt trời · chỉ với nguồn Google", { prefs.mapAuto }, { b -> prefs.mapAuto = b; map.autoDayNight = b }, true),

@@ -12,8 +12,10 @@ android {
         minSdk = 26
         targetSdk = 36
         val run = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInt()
-        versionCode = 100 + run
-        versionName = "0.1.$run"
+        // 18/12 (Việc #6): build AAB/APK tại máy cho Play Internal testing -> đặt LANE_VERSION_CODE (phải lớn hơn bản đã lên Play).
+        val vc = System.getenv("LANE_VERSION_CODE")?.toIntOrNull()?.takeIf { it > 100 } ?: (100 + run)
+        versionCode = vc
+        versionName = "0.1.${vc - 100}"
         // ONNX Runtime chi can ban 64-bit cho dien thoai hien nay: bot ~10 MB
         ndk { abiFilters += listOf("arm64-v8a") }
     }
@@ -32,10 +34,20 @@ android {
             enableV2Signing = true
         }
     }
+    // 18/12 (Việc #6): upload key Google Play của chủ dự án, đọc từ biến môi trường (KHÔNG commit khoá/mật khẩu).
+    // Có đủ LANE_UPLOAD_STORE_FILE/_STORE_PASSWORD/_KEY_ALIAS/_KEY_PASSWORD -> bản release (APK + AAB) ký bằng khoá đó.
+    // Thiếu -> giữ nguyên ký lan-test như cũ (cài đè các bản thử, KHÔNG upload Play được).
+    val uploadStore = System.getenv("LANE_UPLOAD_STORE_FILE")?.let { file(it) }?.takeIf { it.isFile }
+    if (uploadStore != null) signingConfigs.create("upload") {
+        storeFile = uploadStore
+        storePassword = System.getenv("LANE_UPLOAD_STORE_PASSWORD")
+        keyAlias = System.getenv("LANE_UPLOAD_KEY_ALIAS")
+        keyPassword = System.getenv("LANE_UPLOAD_KEY_PASSWORD")
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("lan")
+            signingConfig = signingConfigs.getByName(if (uploadStore != null) "upload" else "lan")
         }
     }
     // Mo hinh .onnx de nguyen (khong nen) de chep ra nhanh
