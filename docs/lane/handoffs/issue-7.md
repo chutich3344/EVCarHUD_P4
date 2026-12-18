@@ -1,29 +1,32 @@
-# Bàn giao Issue #7 — AAB mới cho Play + MCP Serena
+# Bàn giao Issue #7 — AAB app thử bố cục cho Play + MCP Serena
 AI đang giữ: OpenCode (agent) · Nhánh: `tiem/viec-7-mxsn1jzz` · Cập nhật: 18/12/2026
 
 ## 1. Đã làm
-- Ngoài repo: sửa `C:\Users\KEVIN\.config\opencode\opencode.json`, thêm `--python 3.13` và `"protocol": "2026-07-28"` cho MCP `serena`. Nguyên nhân lỗi: `uvx --from git+...` chọn Python 3.15.2, `tiktoken==0.12.0` không có wheel cp315 nên build sdist cần Rust (máy không có). `opencode mcp list` báo `serena connected` sau sửa.
-- `android-adas/app/build.gradle.kts`: `applicationId` đọc `LANE_PLAY_APPLICATION_ID` khi có, mặc định vẫn `com.evcarhud.adas`. File thuộc ChatGPT theo OWNERSHIP, cần review khi quay lại.
-- Play Console báo cần package **`evcarhud.com`**. Đính chính theo góp ý của Intern (Mùi): `com.evcarhud.lane` **không** phải package V228. Kiểm chứng: `git show 4bc100b:android-adas/app/build.gradle.kts` và `origin/lane/integration` đều dùng `com.evcarhud.adas`; repo không có chuỗi `com.evcarhud.lane`. App thử bố cục (Layout Lab) là module/app riêng `com.evcarhud.layoutlab` (issue #43), không phải V228 và không phải app record này.
-- Build từ HEAD `0f86e61` + thay đổi trên, với `LANE_PLAY_APPLICATION_ID=evcarhud.com`, `LANE_VERSION_CODE=338`:
-  - `gradlew.bat testDebugUnitTest --no-daemon`: BUILD SUCCESSFUL, 24 test, 0 fail/error/skip.
-  - `gradlew.bat :app:bundleRelease --no-daemon`: BUILD SUCCESSFUL (có lint).
-  - Kiểm chứng AAB cuối: `evcarhud.com`, `versionCode=338`, `versionName=0.1.238`; 43 735 453 byte; SHA-256 `A52C0A4D96E4ABC9BACF6F5FAEC55CFBE7E4E57E294F8407E7F27BAA7CD52AF2`; `jarsigner -verify` → jar verified, ký bởi `CN=EVCarHUD Lan test`.
-  - Bản sao gửi anh: `C:\Users\KEVIN\Downloads\EVCarHUD-LANE-vc338-evcarhud.com-lan-test.aab` (cùng SHA-256). Các bản sao vc335/vc336/vc337 sai package đã xoá khỏi Downloads.
+- Ngoài repo: sửa `C:\Users\KEVIN\.config\opencode\opencode.json`, thêm `--python 3.13` và `"protocol": "2026-07-28"` cho MCP `serena`. `opencode mcp list` báo `serena connected`.
+- **Đính chính theo Reviewer (Tí):** các bản vc335–vc338 trước đó là app LANE (`app/`, ký `lan-test.jks`), **gửi nhầm**; việc #7 cần AAB của **app thử bố cục Layout Lab** (`android-adas/layoutlab/`).
+- Đã bỏ toàn bộ thay đổi ngoài phạm vi ở `:app`: `app/build.gradle.kts` về nguyên trạng `0f86e61`, không còn `LANE_PLAY_APPLICATION_ID`.
+- Chạy `:layoutlab:testDebugUnitTest`: **24/24 PASS**; `:layoutlab:bundleRelease` với `LAYOUTLAB_VERSION_CODE=2`: **BUILD SUCCESSFUL**.
+  - AAB thử đường build (chưa ký, **không upload được**): `layoutlab/build/outputs/bundle/release/layoutlab-release.aab`, 660 992 byte, SHA-256 `DFD13547B9F2E1918DB065D56176409F628CBA1E04C44DC3562F9D949C4DB7AD`.
+  - Kiểm chứng bên trong: package `com.evcarhud.layoutlab`, versionCode `2`, có `com.evcarhud.layoutlab.LabActivity` trong `base/dex/classes.dex`; `jarsigner -verify` báo **jar is unsigned**.
+  - LANE `:app` vẫn 24/24 test đạt (XML có sẵn), không đụng mã.
+- Đã xoá bản sao sai `EVCarHUD-LANE-vc338-evcarhud.com-lan-test.aab` khỏi Downloads để không upload nhầm.
 
 ## 2. Đang dở
-- Chưa có `LANE_UPLOAD_*` trên máy build nên bản vc338 **ký lan-test**. Nếu app record `evcarhud.com` đã có upload key, Play sẽ báo lỗi chữ ký ở bước upload tiếp theo. Không ghi khoá/mật khẩu vào repo.
+- Máy build **không có** 4 biến `LAYOUTLAB_UPLOAD_STORE_FILE/_STORE_PASSWORD/_KEY_ALIAS/_KEY_PASSWORD`. Trong máy chỉ có `lan-test.jks` (bị cấm dùng cho Play). Theo `layoutlab/build.gradle.kts:19-45`, thiếu biến → release không ký, nên chưa có bản Layout Lab đủ điều kiện upload.
+- Chưa xác minh dấu vân tay chứng thư với upload key trên Play Console; chưa upload bản nào.
 
 ## 3. Bước tiếp theo (AI nhận tiếp làm theo thứ tự)
-1. Chủ dự án cung cấp upload key qua biến môi trường (không dán vào chat/Issue), giữ `LANE_VERSION_CODE` lớn hơn bản cao nhất trên Play.
-2. Chạy lại `:app:bundleRelease` với đủ 4 biến `LANE_UPLOAD_STORE_FILE/_STORE_PASSWORD/_KEY_ALIAS/_KEY_PASSWORD` và `LANE_PLAY_APPLICATION_ID=evcarhud.com`; xác minh signer không còn là lan-test.
-3. Upload vào **Internal testing** của app có package `evcarhud.com`; không đẩy Production khi chưa duyệt thực địa.
+1. Chủ dự án cung cấp upload key Layout Lab qua **biến môi trường** (không dán vào chat/Issue/repo) và chốt package đúng của app record: Play từng báo `evcarhud.com`, còn mặc định Layout Lab là `com.evcarhud.layoutlab`. Không đổi `applicationId` khi chưa chốt.
+2. Đặt `LAYOUTLAB_VERSION_CODE` lớn hơn bản cao nhất trên Play, đủ 4 biến `LAYOUTLAB_UPLOAD_*`, chạy `gradlew.bat :layoutlab:bundleRelease --no-daemon`. Thiếu biến phải DỪNG, không rơi về khoá khác.
+3. Kiểm tra manifest có `LabActivity`, `keytool -printcert -jarfile <aab>` khớp dấu vân tay upload key trên Play; `jarsigner -verify` phải có signer đúng (không phải `CN=EVCarHUD Lan test`).
+4. Upload vào **Internal testing** của app record đã chốt; không đẩy Production. Nếu Play báo lỗi gốc khác (vd 16 KB), quay lại Issue với log cụ thể.
 
 ## 4. Cách build / test
-- Build: `cd android-adas`, `set LANE_PLAY_APPLICATION_ID=evcarhud.com`, `set LANE_VERSION_CODE=338`, `gradlew.bat :app:bundleRelease --no-daemon`.
-- Test: `gradlew.bat testDebugUnitTest --no-daemon` (24/24). Chưa có test xe/HUD thật, chưa upload Play.
+- Test: `cd android-adas`, `gradlew.bat :layoutlab:testDebugUnitTest --no-daemon` (24/24).
+- Build AAB đã ký: `set LAYOUTLAB_VERSION_CODE=<n>`, set 4 biến `LAYOUTLAB_UPLOAD_*`, `gradlew.bat :layoutlab:bundleRelease --no-daemon`.
+- Không dùng `--offline` cho bước này nếu cache thiếu `lint-gradle` (đã ghi trong issue #43).
 
 ## 5. Rủi ro / chú ý
-- Rủi ro 16 KB (ffmpeg/javacpp/onnxruntime): Play có thể chặn AAB; chưa thử upload.
-- `ShareLink.kt` / manifest giữ action `com.evcarhud.adas.NAVIGATE`; app Charge gửi bằng `setPackage("com.evcarhud.adas")` nên **không gọi được** bản `evcarhud.com`. Cần duyệt đổi cả hai đầu nếu muốn giữ luồng dẫn đường từ Charge.
-- Không đổi namespace/`applicationId` mặc định; bản cài đè hiện hữu vẫn là `com.evcarhud.adas`.
+- AAB không ký hiện tại chỉ chứng minh đường build; Play sẽ từ chối nếu upload.
+- `app/build.gradle.kts` thuộc ChatGPT theo OWNERSHIP; phiên này chỉ trả về nguyên trạng, không sửa thêm.
+- Không ghi khoá/mật khẩu vào repo, docs, log hay Issue. Repo đang public.

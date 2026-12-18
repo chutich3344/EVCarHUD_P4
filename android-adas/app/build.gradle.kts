@@ -8,9 +8,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        // 18/12 (Viec #7): Play Internal testing yeu cau `evcarhud.com` -> cho phep ghi de qua env.
-        // Mac dinh van la com.evcarhud.adas (V228/cai de hien huu); app thu bo cuc la com.evcarhud.layoutlab.
-        applicationId = System.getenv("LANE_PLAY_APPLICATION_ID")?.takeIf { it.isNotBlank() } ?: "com.evcarhud.adas"
+        applicationId = "com.evcarhud.adas"
         minSdk = 26
         targetSdk = 36
         val run = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInt()
