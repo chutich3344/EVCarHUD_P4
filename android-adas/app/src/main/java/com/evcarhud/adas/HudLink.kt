@@ -38,6 +38,8 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
     private var kPending: ByteArray? = null
     private var vPending: ByteArray? = null
     private var wid = 0
+    /** Dang ghi CCCD (bat thong bao camera), khong phai ghi dac tinh. */
+    private var descBusy = false
     private var stopped = true
     private var mac = ""
     private var fails = 0
@@ -64,7 +66,7 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         main.removeCallbacksAndMessages(null)
         stopScan()
         watch = null; health.reset()
-        chr = null; busy = false; pending = null; navPending = null; sigPending = null; tlPending = null; tl2Pending = null; kPending = null; vPending = null
+        chr = null; busy = false; descBusy = false; pending = null; navPending = null; sigPending = null; tlPending = null; tl2Pending = null; kPending = null; vPending = null
         gatt?.let { try { it.disconnect(); it.close() } catch (_: Exception) {} }
         gatt = null
     }
@@ -123,15 +125,22 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
             if (health.submitFailed()) { dead(); return }
             main.postDelayed({ flush() }, 300); return
         }
-        // Ghi khong phan hoi: vai may khong goi onCharacteristicWrite -> tu mo khoa
-        if (noRsp) { health.noRspSent(); main.postDelayed({ if (busy) { busy = false; flush() } }, 80) }
-        else {
-            val t = health.rspSent(); val w = ++wid
-            main.postDelayed({   // mat phan hoi: khong treo, tinh 1 lan loi
-                if (g != gatt) return@postDelayed
-                if (health.rspTimeout(t)) { dead(); return@postDelayed }
-                if (busy && w == wid) { busy = false; flush() }
-            }, 1500)
+        val t = health.sent(!noRsp)
+        if (health.failing) { dead(); return }   // callback bi mat, hang cho qua dai
+        if (noRsp) {
+            // Du phong: may khong goi onCharacteristicWrite cho ghi khong phan hoi -> tu mo khoa sau 80 ms
+            main.postDelayed({ if (g == gatt) act(health.noRspElapsed(t)) }, 80)
+        } else {
+            // Mat phan hoi: khong treo, tinh 1 lan loi cho dung lan ghi t
+            main.postDelayed({ if (g == gatt) act(health.rspTimeout(t)) }, 1500)
+        }
+    }
+
+    private fun act(a: HudWriteHealth.Act) {
+        when (a) {
+            HudWriteHealth.Act.DEAD -> dead()
+            HudWriteHealth.Act.RELEASE -> if (busy && !descBusy) { busy = false; flush() }
+            HudWriteHealth.Act.NONE -> {}
         }
     }
 
@@ -144,8 +153,8 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         val ok = if (Build.VERSION.SDK_INT >= 33) g.writeDescriptor(d, v) == 0
                  else @Suppress("DEPRECATION") run { d.value = v; g.writeDescriptor(d) }
         if (!ok) return false
-        busy = true; val w = ++wid
-        main.postDelayed({ if (busy && w == wid) { busy = false; flush() } }, 1500)
+        busy = true; descBusy = true; val w = ++wid
+        main.postDelayed({ if (descBusy && w == wid) { descBusy = false; busy = false; flush() } }, 1500)
         return true
     }
 
@@ -229,7 +238,7 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
 
     private fun drop(msg: String, ms: Long) {
         disarm()
-        chr = null; busy = false; tlPending=null; tl2Pending=null; fails++; health.reset()
+        chr = null; busy = false; descBusy = false; tlPending=null; tl2Pending=null; fails++; health.reset()
         gatt?.let { try { it.close() } catch (_: Exception) {} }
         gatt = null
         onState(msg, false)
@@ -268,14 +277,12 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
             main.post {
                 if (g != gatt) return@post
-                busy = false
-                if (health.rspResult(status == BluetoothGatt.GATT_SUCCESS)) { dead(); return@post }
-                flush()
+                act(health.result(status == BluetoothGatt.GATT_SUCCESS))
             }
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
-            main.post { if (g == gatt) { busy = false; flush() } }
+            main.post { if (g == gatt && descBusy) { descBusy = false; busy = false; flush() } }
         }
 
         @Deprecated("API < 33")

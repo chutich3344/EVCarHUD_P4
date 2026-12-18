@@ -22,8 +22,10 @@ Nền: gộp `lane/candidate-v228` 4bc100b (bản CEO đang cài) + Layout Lab `
   - `android-adas/layoutlab/build/outputs/bundle/release/layoutlab-release.aab` 660 992 byte, SHA-256 c5862c82…4b73a8, **chưa ký**.
 - Sau sửa HudLink (9f2973e): `LANE_VERSION_CODE=330 gradlew.bat :app:bundleRelease` BUILD SUCCESSFUL, app-release.aab 43 730 907 byte, SHA-256 588e41e9…f59d36, vẫn **ký lan-test**.
 - Sửa theo review Thìn (P1 HudLink): lớp `HudWriteHealth` đếm riêng ghi bị từ chối (20 lần) và ghi có phản hồi lỗi/quá hạn (6 lần, mỗi lần ghi tính đúng 1 lần, callback muộn bỏ qua); chỉ phản hồi thành công mới xoá đếm; ghi không phản hồi gửi được chỉ xoá đếm "bị từ chối". `HudWriteHealthTest` 8/8 PASS (gồm ca 20 lần status 133 → nối lại).
+- Sửa theo review Tí (callback đến muộn bị gán nhầm lượt ghi): `HudWriteHealth` giữ hàng FIFO các lần ghi đang chờ `onCharacteristicWrite` (cả A1 không phản hồi). Android gọi callback cho mọi lần ghi đã gửi, đúng thứ tự gửi, nên callback đến thì lấy đầu hàng: callback muộn của A1 (đã mở khoá bằng hẹn 80 ms) hay của D1 đã quá hạn không còn xoá đếm/mở khoá lần ghi mới. Hẹn 80 ms/1500 ms chỉ mở khoá nếu đúng thẻ lần ghi mới nhất. Ghi CCCD camera dùng cờ `descBusy` riêng. Hàng chờ > 16 (callback bị mất) → nối lại. `HudWriteHealthTest` 12/12 PASS, gồm mô phỏng HudLink đúng 2 thứ tự reviewer tái hiện (A1 muộn + D1 133 ×20 → nối lại sau 6 vòng; 4×133 + quá hạn #5 + thành công muộn #5 + 133 #6 → nối lại).
 - `app`/`layoutlab` build.gradle.kts: đặt bất kỳ biến `*_UPLOAD_*` nào mà thiếu biến hoặc sai đường dẫn khoá → build dừng (đã thử 2 ca, exit 1 đúng thông báo).
 - AAB vc331 sau sửa review: 43731707 · ce711e3e7a886d408b6fa1fcf3614aea5bc9d09c3b72bf3940df04677b3f5dbd *android-adas/app/build/outputs/bundle/release/app-release.aab, vẫn ký lan-test.
+- AAB vc332 sau sửa review Tí: 43732338 byte · SHA-256 e79144e5ceb5b45d85febf1f29050f9c9ef03471d8ee1d4d5d09efc31694bd22, vẫn ký lan-test.
 - APK debug `app-debug.apk` 48 MB build được. CHƯA cài máy/xe, CHƯA DHU. Build thành công ≠ test thực địa.
 
 ## Để có AAB lên Play (CEO / người giữ upload key)
