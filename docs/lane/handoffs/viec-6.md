@@ -32,6 +32,13 @@ Nền: gộp `lane/candidate-v228` 4bc100b (bản CEO đang cài) + Layout Lab `
 - AAB vc332 sau sửa review Tí: 43732338 byte · SHA-256 e79144e5ceb5b45d85febf1f29050f9c9ef03471d8ee1d4d5d09efc31694bd22, vẫn ký lan-test.
 - APK debug `app-debug.apk` 48 MB build được. CHƯA cài máy/xe, CHƯA DHU. Build thành công ≠ test thực địa.
 
+## Chạy thử trên máy ảo màn xe (18/12, theo CEO "gửi kèm .aab + ảnh/video")
+- Máy ảo `VF7_2_3_Screen` (2560×1600, Android 13 x86_64, `-gpu swiftshader_indirect -no-window`; chế độ GPU host bị văng 139). Ảnh máy ảo không chạy được arm64 nên build tạm debug `abiFilters x86_64` (KHÔNG commit, đã trả `build.gradle.kts` về như cũ); chỉ 2 thư viện x86_64 có trong gói nên AI/ffmpeg không chạy trên máy ảo, chỉ kiểm giao diện.
+- Kết quả: mở app không văng (logcat crash rỗng). Camera toàn màn, **không còn cửa sổ nổi**. Nút ◫ chia camera | bản đồ (“Chưa dẫn đường / Đang chờ GPS…”). Cài đặt > Hiển thị chỉ còn “Chia đôi màn”, đã mất 2 công tắc PiP/Bản đồ góc. HUD “chưa nối” (máy ảo không có kính).
+- Ảnh + video (không commit, nằm trong `android-adas/app/build/bao-cao/`): `1-camera-toan-man.png`, `2-chia-man-ban-do.png`, `3-cai-dat.png`, `4-cai-dat-hien-thi.png`, `thu-may-ao-man-xe.mp4` (45 s), kèm bản sao `EVCarHUD-LANE-vc334-ky-lan-test.aab` (SHA-256 a4832f93…885a591e).
+- Test lại: `gradlew.bat assembleDebug testDebugUnitTest` BUILD SUCCESSFUL, app 24/24, Layout Lab 24/24.
+- Chưa có: kính HUD thật, Android Auto/DHU, upload Play, xe.
+
 ## Để có AAB lên Play (CEO / người giữ upload key)
 ```bat
 cd android-adas
