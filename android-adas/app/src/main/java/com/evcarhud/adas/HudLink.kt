@@ -42,6 +42,9 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
     private var mac = ""
     private var fails = 0
     private var scanning = false
+    private var writeFails = 0
+    /** Canh gac: noi duoc nhung khong ra kenh (discoverServices treo / noi thang treo) thi bo, noi lai. */
+    private var watch: Runnable? = null
     var onMac: (String) -> Unit = {}
     /** Camera HUD nhan tu Waze/GOFA (4556d006, "C1|loai|met"), goi tren luong chinh. */
     var onCam: (String) -> Unit = {}
@@ -60,6 +63,7 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         stopped = true
         main.removeCallbacksAndMessages(null)
         stopScan()
+        watch = null; writeFails = 0
         chr = null; busy = false; pending = null; navPending = null; sigPending = null; tlPending = null; tl2Pending = null; kPending = null; vPending = null
         gatt?.let { try { it.disconnect(); it.close() } catch (_: Exception) {} }
         gatt = null
@@ -113,7 +117,13 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         } else {
             @Suppress("DEPRECATION") run { c.writeType = type; c.value = data; g.writeCharacteristic(c) }
         }
-        if (!ok) { busy = false; if (nav) navPending = data else pending = data; main.postDelayed({ flush() }, 300); return }
+        if (!ok) {
+            busy = false; if (nav) navPending = data else pending = data
+            // Lien tiep ghi loi ~6 s: kenh chet ma Android chua bao mat noi -> noi lai thay vi ghi mai
+            if (++writeFails >= WRITE_FAILS_MAX) { drop("HUD không nhận dữ liệu, nối lại…", 1000); return }
+            main.postDelayed({ flush() }, 300); return
+        }
+        writeFails = 0
         // Ghi khong phan hoi: vai may khong goi onCharacteristicWrite -> tu mo khoa
         if (noRsp) main.postDelayed({ if (busy) { busy = false; flush() } }, 80)
         else { val w = ++wid; main.postDelayed({ if (busy && w == wid) { busy = false; flush() } }, 1500) }   // mat phan hoi: khong treo
@@ -192,11 +202,25 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         val dev: BluetoothDevice = try { ad.getRemoteDevice(mac) } catch (e: Exception) { mac = ""; find(); return }
         val shared = mgr.getConnectedDevices(BluetoothProfile.GATT).any { it.address.equals(mac, true) }
         onState(if (shared) "Mở kênh (chung kết nối Waze/GOFA)…" else "Đang nối HUD…", false)
-        gatt = dev.connectGatt(ctx, !shared && fails >= 3, cb, BluetoothDevice.TRANSPORT_LE)
+        val auto = !shared && fails >= 3
+        val g = dev.connectGatt(ctx, auto, cb, BluetoothDevice.TRANSPORT_LE)
+        gatt = g
+        // Noi thang: Android co the treo toi 30 s moi bao loi 133 -> tu bo sau 20 s.
+        // autoConnect: cho HUD bat nguon bao lau cung duoc, chi canh tu luc noi duoc.
+        if (!auto) arm(g, CONNECT_TIMEOUT_MS, "Nối HUD quá lâu, thử lại…")
     }
 
+    private fun arm(g: BluetoothGatt, ms: Long, msg: String) {
+        disarm()
+        val r = Runnable { watch = null; if (g == gatt && chr == null && !stopped) drop(msg, 1000) }
+        watch = r; main.postDelayed(r, ms)
+    }
+
+    private fun disarm() { watch?.let { main.removeCallbacks(it) }; watch = null }
+
     private fun drop(msg: String, ms: Long) {
-        chr = null; busy = false; tlPending=null; tl2Pending=null; fails++
+        disarm()
+        chr = null; busy = false; tlPending=null; tl2Pending=null; fails++; writeFails = 0
         gatt?.let { try { it.close() } catch (_: Exception) {} }
         gatt = null
         onState(msg, false)
@@ -209,7 +233,8 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
                 if (g != gatt) return@post
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
                     try { g.javaClass.getMethod("refresh").invoke(g) } catch (_: Exception) {}
-                    main.postDelayed({ if (g == gatt) g.discoverServices() }, 300)
+                    arm(g, DISCOVER_TIMEOUT_MS, "HUD chưa trả kênh, nối lại…")
+                    main.postDelayed({ if (g == gatt && !g.discoverServices()) drop("HUD chưa trả kênh, nối lại…", 2000) }, 300)
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) drop("HUD mất kết nối, thử lại…", 3000)
             }
         }
@@ -217,6 +242,12 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             main.post {
                 if (g != gatt) return@post
+                disarm()
+                // Do dich vu loi (129/133...) hoac chua thay dich vu: loi tam, noi lai nhanh.
+                // Chi bao "can firmware moi" khi do thanh cong, co dich vu 4556d001 ma thieu kenh Lan.
+                if (status != BluetoothGatt.GATT_SUCCESS || g.getService(SERVICE) == null) {
+                    drop("HUD chưa trả kênh, nối lại…", 2000); return@post
+                }
                 val c = g.getService(SERVICE)?.getCharacteristic(ADAS)
                 if (c == null) { drop("HUD chưa có kênh Làn (cần firmware mới)", 60000); return@post }
                 chr = c; fails = 0
@@ -249,5 +280,8 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         val ADAS: UUID = UUID.fromString("4556d005-8c2a-4b7e-9d3f-5a1c0e7b2f10")
         val CAM: UUID = UUID.fromString("4556d006-8c2a-4b7e-9d3f-5a1c0e7b2f10")
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+        private const val CONNECT_TIMEOUT_MS = 20_000L
+        private const val DISCOVER_TIMEOUT_MS = 12_000L
+        private const val WRITE_FAILS_MAX = 20
     }
 }

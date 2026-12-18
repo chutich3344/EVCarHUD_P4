@@ -8,6 +8,13 @@ Nền: gộp `lane/candidate-v228` 4bc100b (bản CEO đang cài) + Layout Lab `
 - `CloudLog.kt` (post, wantCell, close): không xin giữ 4G trước mỗi lần gửi; chỉ xin khi mọi đường hiện có đều lỗi (vd Wi-Fi cam gương không Internet). `close()` gửi gói cuối trên luồng cloudlog (trước chạy luồng chính bị Android chặn mạng) và `unregisterNetworkCallback` để không rò yêu cầu 4G mỗi lần mở lại dịch vụ. Đây là phần 1 của phương án Việc #5.
 - `app/build.gradle.kts` (build thuộc ChatGPT theo OWNERSHIP, cần review): `LANE_VERSION_CODE` ghi đè versionCode; `LANE_UPLOAD_STORE_FILE/_STORE_PASSWORD/_KEY_ALIAS/_KEY_PASSWORD` ký release bằng upload key Play. Thiếu biến thì giữ lan-test như cũ.
 
+- `HudLink.kt` (phòng Backend, chủ phần ChatGPT cần review): kết nối HUD Bluetooth tự hồi phục khi treo.
+  - Nối thẳng quá 20 s chưa lên → bỏ, nối lại (trước chờ Android tự báo lỗi 133, có máy ~30 s hoặc treo).
+  - Đã nối nhưng dò dịch vụ không trả trong 12 s, hoặc `discoverServices()` trả false → nối lại sau 2 s (trước treo vĩnh viễn ở "Đang nối HUD…").
+  - Dò dịch vụ lỗi (status ≠ 0) hoặc không thấy dịch vụ 4556d001 → nối lại sau 2 s; chỉ báo "cần firmware mới" (chờ 60 s) khi dò thành công mà thiếu kênh 4556d005. Trước đó mọi lỗi dò đều bị chờ 60 s với thông báo sai.
+  - Ghi lỗi liên tiếp 20 lần (~6 s) → bỏ kết nối, nối lại (kênh chết mà Android chưa báo mất nối).
+  - autoConnect (sau 3 lần lỗi) giữ nguyên: chờ HUD bật nguồn không giới hạn.
+
 ## Kiểm thử (máy build Windows)
 - `gradlew.bat assembleDebug testDebugUnitTest`: BUILD SUCCESSFUL. Layout Lab 24/24 PASS; `:app` chưa có unit test.
 - `LANE_VERSION_CODE=329 gradlew.bat :app:bundleRelease :layoutlab:bundleRelease` (online, có lint): BUILD SUCCESSFUL.
