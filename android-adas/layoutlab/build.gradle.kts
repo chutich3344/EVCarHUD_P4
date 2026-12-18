@@ -9,7 +9,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.evcarhud.layoutlab"
+        // 18/12 (Viec #7): chu du an chot package Play la com.evcarhud.lab; xem docs/lane/PLAY_APP_IDS.md.
+        applicationId = "com.evcarhud.lab"
         minSdk = 26
         targetSdk = 36
         // Play Internal Testing: versionCode phải tăng mỗi lần upload → đặt LAYOUTLAB_VERSION_CODE khi build AAB.

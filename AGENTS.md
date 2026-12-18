@@ -12,6 +12,8 @@ Repo chutich3344/EVCarHUD_P4. Chủ dự án: anh Kevin — người test cuối
 
 Việc mới luôn tạo nhánh từ HEAD mới nhất của nhánh chung tương ứng. **Không nối PR chồng lên PR khác**; nếu buộc phải chờ PR khác thì ghi “cần #N” trong mô tả và đợi #N gộp xong rồi cập nhật nền.
 
+**Package Play:** đọc bảng cố định tại [docs/lane/PLAY_APP_IDS.md](docs/lane/PLAY_APP_IDS.md) trước khi build AAB. Không đổi `applicationId` theo đoán, không build khi chưa có đủ biến ký của đúng app.
+
 ## Vòng làm việc
 1. **Issue trước.** Việc nào cũng có Issue (mẫu “Việc mới” hoặc “Phản hồi test”). Bàn ở chat nào cũng phải kết thúc bằng Issue hoặc PR.
 2. **Nhận việc.** Gắn nhãn `ai:claude` / `ai:chatgpt` / `ai:gemini` + `dang-lam`, comment: AI, base SHA, file/hàm sẽ sửa, phạm vi. Có người nhận chồng lấn thì phối hợp trên Issue trước, không sửa.
