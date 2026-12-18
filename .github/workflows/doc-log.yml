@@ -1,0 +1,83 @@
+# Doc log HUD/app LANE tu evcarhud.com/api/log va dan doan loc vao Issue.
+# Muc dich: AI nao (Claude, ChatGPT, Gemini) cung lay duoc log ma khong can biet LOG_TOKEN.
+# Can secret LOG_TOKEN (Settings > Secrets and variables > Actions). Repo PUBLIC: chi dan doan loc, che toa do.
+name: Doc log
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "So Issue de dan log vao"
+        required: true
+      tu_khoa:
+        description: "Loc dong co chu nay (vd 'cam wifi', 'TLight', 'E ('). De trong = loi/canh bao + 40 dong cuoi"
+        required: false
+        default: ""
+      ban:
+        description: "Chi lay luot gui cua ban nay (vd 0.1.219, 1.0.62). De trong = moi ban"
+        required: false
+        default: ""
+      luot:
+        description: "So luot gui gan nhat (moi luot ~1 phut)"
+        required: false
+        default: "10"
+      mac:
+        description: "MAC HUD (de trong = HUD gui gan nhat)"
+        required: false
+        default: ""
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  doc:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tai va loc log
+        env:
+          LOG_TOKEN: ${{ secrets.LOG_TOKEN }}
+          TU_KHOA: ${{ inputs.tu_khoa }}
+          BAN: ${{ inputs.ban }}
+          LUOT: ${{ inputs.luot }}
+          MAC: ${{ inputs.mac }}
+        run: |
+          set -eu
+          if [ -z "${LOG_TOKEN:-}" ]; then echo "Chua co secret LOG_TOKEN" > out.md; exit 0; fi
+          case "$LUOT" in ''|*[!0-9]*) LUOT=10;; esac
+          curl -fsS -G "https://evcarhud.com/api/log" --data-urlencode "k=$LOG_TOKEN" \
+            --data-urlencode "n=$LUOT" ${MAC:+--data-urlencode "mac=$MAC"} -o raw.txt
+          python3 - <<'PY'
+          import os, re
+          raw = open('raw.txt', encoding='utf-8', errors='replace').read()
+          ban, kw = os.environ.get('BAN', '').strip(), os.environ.get('TU_KHOA', '').strip()
+          parts = re.split(r'(?m)^(##### .*)$', raw)
+          keep = []
+          for i in range(1, len(parts), 2):
+              head, body = parts[i], parts[i + 1]
+              if ban and ban not in head:
+                  continue
+              keep.append((head, body))
+          lines = []
+          for head, body in keep:
+              lines.append(head)
+              lines += [l for l in body.splitlines() if l.strip()]
+          if kw:
+              sel = [l for l in lines if l.startswith('#####') or kw.lower() in l.lower()]
+          else:
+              bad = re.compile(r'lỗi|loi|error|exception|fail|crash|\bE \(|\bW \(', re.I)
+              sel = [l for l in lines if l.startswith('#####') or bad.search(l)] + ['---- 40 dòng cuối ----'] + lines[-40:]
+          coord = re.compile(r'-?\d{1,3}\.\d{3,}\s*[,|;]\s*-?\d{1,3}\.\d{3,}')
+          sel = [coord.sub('<toạ độ>', l) for l in sel][-150:]
+          hdr = f"**Đọc log** · {len(keep)} lượt gửi" + (f" · bản {ban}" if ban else "") + (f" · lọc “{kw}”" if kw else "")
+          body = '\n'.join(sel).replace('```', "'''")
+          open('out.md', 'w', encoding='utf-8').write(f"{hdr}\n\n```\n{body}\n```\n_Workflow Đọc log, run ${os.environ.get('GITHUB_RUN_ID','')}._\n")
+          PY
+      - name: Dan vao Issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+        run: |
+          case "$ISSUE" in ''|*[!0-9]*) echo "So Issue sai"; exit 1;; esac
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -F body=@out.md >/dev/null
+          echo "Da dan log vao Issue #$ISSUE"

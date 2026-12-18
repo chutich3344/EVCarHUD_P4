@@ -93,8 +93,10 @@ class CloudLog(private val ctx: Context, private val ver: String) {
             val all = cm.allNetworks.filter { n -> cm.getNetworkCapabilities(n)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true }
             routes += all.sortedByDescending { n -> if (cm.getNetworkCapabilities(n)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true) 1 else 0 }
         } catch (e: Exception) { lastErr = "mạng: ${e.javaClass.simpleName}" }
+        // 18/12 (Việc #6): KHÔNG xin giữ 4G trước nữa (tốn pin, giữ 4G cả khi Wi-Fi có Internet). Chỉ thêm 4G đã xin sẵn;
+        // xin 4G riêng chỉ khi mọi đường hiện có đều lỗi (xem cuối hàm).
         val cn = cellNet
-        if (cn == null) wantCell() else if (cn !in routes) routes.add(cn)
+        if (cn != null && cn !in routes) routes.add(cn)
         val errs = ArrayList<String>()
         for ((i, net) in routes.withIndex()) {
             try {
@@ -115,6 +117,7 @@ class CloudLog(private val ctx: Context, private val ver: String) {
             }
         }
         lastErr = errs.joinToString(" ")
+        if (cn == null) wantCell()   // vd Wi-Fi cam gương không có Internet: lần gửi sau dùng 4G
         return -1
     }
 
@@ -125,6 +128,7 @@ class CloudLog(private val ctx: Context, private val ver: String) {
     /** Wi-Fi cam guong khong co Internet nen Android co the tat 4G: xin giu 4G de gui log. */
     @Volatile private var cellNet: android.net.Network? = null
     private var cellAsked = false
+    private var cellCb: android.net.ConnectivityManager.NetworkCallback? = null
     private fun wantCell() {
         if (cellAsked) return
         cellAsked = true
@@ -133,14 +137,28 @@ class CloudLog(private val ctx: Context, private val ver: String) {
             val req = android.net.NetworkRequest.Builder()
                 .addTransportType(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
                 .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
-            cm.requestNetwork(req, object : android.net.ConnectivityManager.NetworkCallback() {
+            val cb = object : android.net.ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(n: android.net.Network) { cellNet = n; flushSoon() }
                 override fun onLost(n: android.net.Network) { if (cellNet == n) cellNet = null }
-            })
+            }
+            cm.requestNetwork(req, cb)
+            cellCb = cb
         } catch (e: Exception) { lastErr = "xin 4G: ${e.javaClass.simpleName}"; cellAsked = false }
     }
 
     companion object { private const val FALLBACK_MAC = "E8:F6:0A:E5:50:ED" }
 
-    fun close() { flush(); th.quitSafely() }
+    /** 18/12 (Việc #6): gửi gói cuối trên luồng cloudlog (trước đây chạy trên luồng chính -> Android chặn mạng,
+     *  gói cuối không đi) rồi trả lại yêu cầu giữ 4G, để mỗi lần mở lại dịch vụ không rò thêm 1 yêu cầu mạng. */
+    fun close() {
+        h.removeCallbacksAndMessages(null)
+        h.post {
+            try { flush() } catch (_: Exception) {}
+            try {
+                cellCb?.let { (ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(it) }
+            } catch (_: Exception) {}
+            cellCb = null; cellNet = null; cellAsked = false
+            th.quitSafely()
+        }
+    }
 }

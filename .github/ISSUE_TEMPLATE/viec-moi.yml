@@ -1,0 +1,22 @@
+name: Việc mới
+description: Một việc cho một AI làm (có thể tiếp sức)
+title: "[<app|fw|map>][<AI>] <việc>"
+body:
+  - type: textarea
+    id: muctieu
+    attributes:
+      label: Mục tiêu
+    validations:
+      required: true
+  - type: textarea
+    id: phamvi
+    attributes:
+      label: Phạm vi (file/hàm, phần của ai theo OWNERSHIP)
+  - type: textarea
+    id: xong
+    attributes:
+      label: Thế nào là xong (cách anh kiểm tra)
+  - type: input
+    id: phuthuoc
+    attributes:
+      label: Cần chờ Issue/PR nào

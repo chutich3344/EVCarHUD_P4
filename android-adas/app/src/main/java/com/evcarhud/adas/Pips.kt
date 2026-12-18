@@ -73,12 +73,39 @@ class TempPip(ctx: Context) : View(ctx) {
  * Ban do xoay theo huong xe chay (mui ten luon chi len tren, nhu app dan duong). Cap nhat theo GPS (1 lan/giay).
  */
 class TileMap(ctx: Context) : View(ctx) {
+    var flatSplit = false
     /** Nguon nen: google (mac dinh, thu nghiem, dao mau thanh nen toi), osm. CARTO da doi khoa API nen bo. */
     var source = "google"
         set(v) { if (field != v) { field = v; mem.evictAll(); loading.clear(); err = ""; invalidate() } }
     /** Google: tu dong sang (ngay) / toi (dem) theo gio mat troi tai vi tri GPS. Tat = luon toi nhu cu. */
     var autoDayNight = false
         set(v) { if (field != v) { field = v; invalidate() } }
+    /** 05/12 Android Auto: chieu cao bang re (px) cho ngang mep thanh so lieu ben camera. 0 = mac dinh 24% chieu cao. */
+    var bannerPx = 0f
+    /** 06/12 (Kevin so voi ban thiet ke): chieu cao thanh duoi o ban do, ngang mep thanh duoi ben camera.
+     *  >0 = luon co bang tren + thanh duoi (phut/km | gio den), ke ca khi chua dan duong. 0 = nhu cu. */
+    var footPx = 0f
+    /** 05/12 bo cuc 6/4 da chot: o ban do vuong goc, khong vien trang (ghep sat o camera). */
+    var square = false
+        set(v) { field = v; invalidate() }
+    /** 07/12 (Issue #33): ban do 3D MapLibre nam DUOI view nay, cung khung. Khi no dung duoc, TileMap chi ve bang re /
+     *  thanh duoi / chip (nen trong suot), khong tai o anh. Null hoac loi -> ve 2D nhu cu. */
+    var under: com.evcarhud.adas.map3d.Map3DView? = null
+        set(v) { field = v; v?.onState = { postInvalidate() }; invalidate() }
+    private fun use3d() = fix && under?.usable == true
+    /** 07/12 (Kevin xem giao dien goi y): o ban do 3D -> bang re + thanh duoi la THE NOI bo goc, thay ban do xung quanh. */
+    private var floatUi = false
+    /** Nen bang re / thanh duoi: 2D = dai kin mep nhu cu; 3D = the bo goc cach mep, xanh dam. */
+    private fun panel(cv: Canvas, l: Float, t: Float, r: Float, b: Float, flat: Int) {
+        p.style = Paint.Style.FILL
+        if (!floatUi) { p.color = flat; cv.drawRect(l, t, r, b, p); return }
+        val m = minOf(width, height) * 0.022f; val rr = m * 1.8f
+        p.color = Color.argb(238, 15, 38, 62)
+        cv.drawRoundRect(RectF(l + m, t + m, r - m, b - m), rr, rr, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f; p.color = Color.argb(60, 150, 190, 230)
+        cv.drawRoundRect(RectF(l + m, t + m, r - m, b - m), rr, rr, p)
+        p.style = Paint.Style.FILL
+    }
     private var err = ""
     /** Muc o ban do dang tai (nguyen) + muc zoom hien thi (le, chuyen muot). */
     private var zoom = 16
@@ -116,6 +143,7 @@ class TileMap(ctx: Context) : View(ctx) {
         // dang dan duong va xe nam tren tuyen: ve xe ngay tren vach (vi tri bam tuyen), huong theo doan tuyen
         var tl = s.lat; var to = s.lon; var tb = b
         if (Nav.active && Nav.onRoute && Nav.snapBearing >= 0) { tl = Nav.snapLat; to = Nav.snapLon; if (s.vKmh > 5f) tb = Nav.snapBearing }
+        under?.let { if (it.ready) it.pos(tl, to, tb, s.vKmh) }
         if (tl == bLat && to == bLon && tb == bBr && fix) return
         if (!fix) { aLat = tl; aLon = to; aBr = tb } else { aLat = lat; aLon = lon; aBr = bearing }
         bLat = tl; bLon = to; bBr = tb; fixAt = android.os.SystemClock.uptimeMillis()
@@ -171,11 +199,20 @@ class TileMap(ctx: Context) : View(ctx) {
 
     override fun onDraw(cv: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
-        val rad = h * 0.08f
+        val rad = if (square) 0f else h * 0.08f
         clip.reset(); clip.addRoundRect(RectF(0f, 0f, w, h), rad, rad, Path.Direction.CW)
         cv.save(); cv.clipPath(clip)
-        cv.drawColor(Color.rgb(21, 26, 34))
-        if (fix) {
+        val m3 = use3d()
+        floatUi = m3
+        if (m3) {
+            // ban do 3D ve ben duoi: chi bao cho no cho trong cua bang re / thanh duoi + bo goc + ngay/dem
+            val nav = Nav.active || WazeNav.active
+            val top = when { nav -> if (bannerPx > 0f) bannerPx else h * 0.24f; footPx > 0f -> if (bannerPx > 0f) bannerPx else h * 0.17f; else -> 0f }
+            under?.let { it.pad(top, if (footPx > 0f) footPx else 0f); it.corner(rad); it.theme(if (autoDayNight && isDay()) "light" else "dark") }
+        } else cv.drawColor(Color.rgb(21, 26, 34))
+        if (m3) {
+            // khong ve gi o giua: nen, vach tuyen, xe do ban do 3D lo
+        } else if (fix) {
             step()
             val n = 1 shl zoom
             val fx = (lon + 180) / 360 * n
@@ -215,22 +252,28 @@ class TileMap(ctx: Context) : View(ctx) {
             p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.WHITE; cv.drawPath(arrow, p)
             cv.restore()
         } else {
-            p.style = Paint.Style.FILL; p.color = Color.argb(200, 255, 255, 255); p.textSize = h * 0.08f; p.textAlign = Paint.Align.CENTER
+            p.style = Paint.Style.FILL; p.color = Color.argb(200, 255, 255, 255); p.textSize = minOf(h * 0.08f, w * 0.06f); p.textAlign = Paint.Align.CENTER
             cv.drawText("Đang chờ GPS…", w / 2, h / 2, p)
         }
-        if (Nav.active) { drawBanner(cv, w, h); cv.restore(); drawFrame(cv, w, h, rad); return }
-        if (WazeNav.active) { drawWazeBanner(cv, w, h); cv.restore(); drawFrame(cv, w, h, rad); return }
-        // thanh tieu de
-        p.style = Paint.Style.FILL; p.color = Color.argb(225, 8, 10, 14)
-        cv.drawRect(0f, 0f, w, h * 0.15f, p)
-        p.color = Color.WHITE; p.textSize = h * 0.075f; p.textAlign = Paint.Align.LEFT
-        val credit = if (source == "osm") "© OpenStreetMap" else "© Google"
-        cv.drawText(if (err.isNotEmpty()) "Lỗi tải bản đồ: $err" else "GPS điện thoại · $credit", h * 0.05f, h * 0.1f, p)
+        if (Nav.active) { drawBanner(cv, w, h); carFoot(cv, w, h); cv.restore(); drawFrame(cv, w, h, rad); return }
+        if (WazeNav.active) { drawWazeBanner(cv, w, h); carFoot(cv, w, h); cv.restore(); drawFrame(cv, w, h, rad); return }
+        if (footPx > 0f && (err.isEmpty() || m3)) { idleBanner(cv, w, h); carFoot(cv, w, h); cv.restore(); drawFrame(cv, w, h, rad); return }
+        // 05/12 Kevin: bo thanh tieu de "GPS dien thoai"; chi hien khi loi tai ban do, ban quyen chu nho goc duoi
+        if (err.isNotEmpty() && !m3) {
+            p.style = Paint.Style.FILL; p.color = Color.argb(225, 8, 10, 14)
+            val th = if (bannerPx > 0f) bannerPx else h * 0.15f
+            cv.drawRect(0f, 0f, w, th, p)
+            p.color = Color.WHITE; p.textSize = minOf(th * 0.30f, w * 0.055f); p.textAlign = Paint.Align.LEFT
+            cv.drawText("Lỗi tải bản đồ: $err", minOf(h * 0.05f, w * 0.05f), th * 0.62f, p)
+        }
+        p.style = Paint.Style.FILL; p.color = Color.argb(150, 255, 255, 255); p.textSize = minOf(h * 0.03f, w * 0.03f); p.textAlign = Paint.Align.RIGHT
+        cv.drawText(if (m3) "© OpenStreetMap · OpenFreeMap" else if (source == "osm") "© OpenStreetMap" else "© Google", w - h * 0.02f, h - h * 0.02f, p)
         cv.restore()
         drawFrame(cv, w, h, rad)
     }
 
     private fun drawFrame(cv: Canvas, w: Float, h: Float, rad: Float) {
+        if (square) return
         p.style = Paint.Style.STROKE; p.strokeWidth = 4f; p.color = Color.argb(230, 255, 255, 255)
         cv.drawRoundRect(RectF(2f, 2f, w - 2, h - 2), rad, rad, p)
     }
@@ -337,9 +380,8 @@ class TileMap(ctx: Context) : View(ctx) {
 
     /** Bang re gon (nguoi dung chot 20/11): mui ten trang khong o vuong, so met, ben phai "km con lai · phut", duoi la ten duong. */
     private fun bannerCore(cv: Canvas, w: Float, h: Float, trn: Int, exit: Int, big: String, st: String, info: String, tag: String) {
-        val bh = h * 0.24f
-        p.style = Paint.Style.FILL; p.color = Color.argb(225, 8, 10, 14)
-        cv.drawRect(0f, 0f, w, bh, p)
+        val bh = if (bannerPx > 0f) bannerPx else h * 0.24f
+        panel(cv, 0f, 0f, w, bh, Color.argb(225, 8, 10, 14))
         p.textAlign = Paint.Align.LEFT
         // mui ten cao bang chu so cua so met, canh giua theo chieu cao chu (nguoi dung 20/11: can bang voi "120 m")
         p.textSize = bh * 0.46f; p.typeface = bold
@@ -353,7 +395,7 @@ class TileMap(ctx: Context) : View(ctx) {
         p.color = Color.WHITE; p.textSize = bh * 0.46f; p.typeface = bold
         cv.drawText(big, tx, base, p)
         val bw = p.measureText(big)
-        if (info.isNotEmpty()) {
+        if (!flatSplit && footPx <= 0f && info.isNotEmpty()) {
             p.textSize = bh * 0.24f; p.color = Color.argb(235, 255, 255, 255); p.textAlign = Paint.Align.RIGHT
             val iw = minOf(p.measureText(info), w - tx - bw - h * 0.13f)
             if (iw > 0) cv.drawText(fit(info, iw + 1f), w - h * 0.09f, base, p)
@@ -361,14 +403,68 @@ class TileMap(ctx: Context) : View(ctx) {
         }
         p.textSize = bh * 0.22f; p.color = Color.argb(235, 255, 255, 255)
         cv.drawText(fit(if (tag.isNotEmpty() && st.isEmpty()) tag else st, w - tx - h * 0.03f), tx, bh * 0.86f, p)
+        if(flatSplit) { val parts=info.split(" · "); flatFooter(cv,w,h,parts.getOrNull(1).orEmpty(),parts.firstOrNull().orEmpty()) }
+    }
+
+    /** 06/12 bang tren khi chua dan duong (bo cuc man xe): ngang thanh so lieu ben camera, ghi nguon dan duong. */
+    private fun idleBanner(cv: Canvas, w: Float, h: Float) {
+        val bh = if (bannerPx > 0f) bannerPx else h * 0.17f
+        panel(cv, 0f, 0f, w, bh, Color.argb(225, 8, 10, 14))
+        val src = when (WazeNav.pick) { "waze" -> "Waze"; "gmaps" -> "Google Maps"; "lane" -> "LANE"; else -> "Waze / Google Maps / LANE" }
+        val x = minOf(h * 0.05f, w * 0.06f)
+        p.typeface = bold; p.textAlign = Paint.Align.LEFT
+        p.color = Color.WHITE; p.textSize = minOf(bh * 0.30f, w * 0.075f)
+        cv.drawText(fit("Chưa dẫn đường", w - 2 * x), x, bh * 0.50f, p)
+        p.color = Color.argb(200, 220, 224, 230); p.textSize = minOf(bh * 0.19f, w * 0.05f)
+        cv.drawText(fit("Mở dẫn đường trên $src", w - 2 * x), x, bh * 0.82f, p)
+    }
+
+    /** 06/12 thanh duoi o ban do (ban thiet ke): trai "N phut / x km" (xanh), phai "HH:mm / den noi"; chua dan duong: gio hien tai. */
+    private fun carFoot(cv: Canvas, w: Float, h: Float) {
+        if (footPx <= 0f) return
+        val bh = footPx; val y = h - bh
+        panel(cv, 0f, y, w, h, Color.rgb(10, 13, 18))
+        var mins = -1; var dist = ""; var eta = ""
+        fun km(m: Int) = if (m < 1000) "$m m" else "%.1f km".format(m / 1000f).replace('.', ',')
+        if (Nav.active && !Nav.arrived && Nav.route != null) {
+            val rs = Nav.remainS(); mins = (rs + 59) / 60; dist = km(Nav.remainM())
+            eta = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() + rs * 1000L))
+        } else if (WazeNav.active) {
+            mins = WazeNav.etaMin; if (WazeNav.remainM >= 0) dist = km(WazeNav.remainM); eta = WazeNav.etaClock
+        }
+        val now = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
+        p.typeface = bold; p.textAlign = Paint.Align.CENTER
+        val big = minOf(bh * 0.40f, w * 0.085f); val sm = minOf(bh * 0.20f, w * 0.042f)
+        p.textSize = big; p.color = Color.rgb(56, 233, 128)
+        cv.drawText(if (mins >= 0) "$mins phút" else "--", w * 0.27f, y + bh * 0.52f, p)
+        p.textSize = sm; p.color = Color.LTGRAY
+        cv.drawText(if (mins >= 0 || dist.isNotEmpty()) dist.ifEmpty { "còn lại" } else "chưa có lộ trình", w * 0.27f, y + bh * 0.82f, p)
+        p.textSize = big; p.color = Color.WHITE
+        cv.drawText(eta.ifEmpty { now }, w * 0.75f, y + bh * 0.52f, p)
+        p.textSize = sm; p.color = Color.LTGRAY
+        cv.drawText(if (eta.isNotEmpty()) "đến nơi" else "bây giờ", w * 0.75f, y + bh * 0.82f, p)
+        p.color = Color.argb(95, 220, 230, 238); p.strokeWidth = 1f; cv.drawLine(w * 0.5f, y + bh * 0.2f, w * 0.5f, y + bh * 0.8f, p)
+        p.textAlign = Paint.Align.LEFT
+    }
+
+    private fun flatFooter(cv: Canvas,w:Float,h:Float,time:String,distance:String) {
+        val y=h*0.86f; val bh=h-y
+        p.style=Paint.Style.FILL; p.color=Color.argb(205,12,18,25); cv.drawRect(0f,y,w,h,p)
+        p.typeface=bold; p.textAlign=Paint.Align.CENTER; p.textSize=minOf(bh*0.31f,w*0.062f)
+        p.color=Color.rgb(56,233,128); cv.drawText(if(time.isEmpty()) "—" else time,w*0.25f,y+bh*0.46f,p)
+        p.color=Color.WHITE; cv.drawText(if(distance.isEmpty()) "—" else distance,w*0.75f,y+bh*0.46f,p)
+        p.color=Color.LTGRAY; p.textSize=minOf(bh*0.16f,w*0.035f)
+        cv.drawText("Còn lại",w*0.25f,y+bh*0.78f,p); cv.drawText("Quãng đường",w*0.75f,y+bh*0.78f,p)
+        p.color=Color.argb(95,220,230,238); p.strokeWidth=1f; cv.drawLine(w/2,y+bh*0.18f,w/2,y+bh*0.82f,p)
+        p.textAlign=Paint.Align.LEFT
     }
 
     /** Bang tren cung khi dan duong: mui ten re + khoang cach + ten duong; dong duoi: con lai / gio den. */
     private fun drawBanner(cv: Canvas, w: Float, h: Float) {
         val r = Nav.route; val s = Nav.next()
         if (r == null && !Nav.arrived) {
-            val bh = h * 0.24f
-            p.style = Paint.Style.FILL; p.color = Color.argb(225, 8, 10, 14); cv.drawRect(0f, 0f, w, bh, p)
+            val bh = if (bannerPx > 0f) bannerPx else h * 0.24f
+            panel(cv, 0f, 0f, w, bh, Color.argb(225, 8, 10, 14))
             p.color = Color.WHITE; p.textSize = h * 0.075f; p.textAlign = Paint.Align.LEFT
             cv.drawText(fit(Nav.msg, w - h * 0.1f), h * 0.05f, bh * 0.58f, p)
             return
