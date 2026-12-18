@@ -29,22 +29,16 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
     private val mgr = ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
     private var gatt: BluetoothGatt? = null
     private var chr: BluetoothGattCharacteristic? = null
-    private var busy = false
-    private var pending: ByteArray? = null
-    private var navPending: ByteArray? = null
-    private var sigPending: ByteArray? = null
-    private var tlPending: ByteArray? = null
-    private var tl2Pending: ByteArray? = null
-    private var kPending: ByteArray? = null
-    private var vPending: ByteArray? = null
-    private var wid = 0
-    /** Dang ghi CCCD (bat thong bao camera), khong phai ghi dac tinh. */
-    private var descBusy = false
     private var stopped = true
     private var mac = ""
     private var fails = 0
     private var scanning = false
-    private val health = HudWriteHealth()
+    /** Hang gui goi (khoa, uu tien, hen gio, dem loi): xem HudWriter. */
+    private val writer = HudWriter(
+        post = { ms, run -> main.postDelayed(run, ms) },
+        submit = { data, noRsp -> submit(data, noRsp) },
+        onDead = { dead() },
+    )
     /** Canh gac: noi duoc nhung khong ra kenh (discoverServices treo / noi thang treo) thi bo, noi lai. */
     private var watch: Runnable? = null
     var onMac: (String) -> Unit = {}
@@ -65,82 +59,39 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         stopped = true
         main.removeCallbacksAndMessages(null)
         stopScan()
-        watch = null; health.reset()
-        chr = null; busy = false; descBusy = false; pending = null; navPending = null; sigPending = null; tlPending = null; tl2Pending = null; kPending = null; vPending = null
+        watch = null; writer.close(all = true)
+        chr = null
         gatt?.let { try { it.disconnect(); it.close() } catch (_: Exception) {} }
         gatt = null
     }
 
     /** Goi dan duong D1 (thua, ~1 lan/giay): ghi co phan hoi (goi dai > MTU van toi du), uu tien hon goi A1. */
-    fun sendNav(data: ByteArray) {
-        navPending = data
-        if (!busy) flush()
-    }
+    fun sendNav(data: ByteArray) = writer.sendNav(data)
 
     /** Goi bien toc do S1 (thua, vai giay 1 lan): ghi co phan hoi, khong bi goi A1 de mat. */
-    fun sendSign(data: ByteArray) {
-        sigPending = data
-        if (!busy) flush()
-    }
+    fun sendSign(data: ByteArray) = writer.sendSign(data)
 
     /** Goi den giao thong T1 (1 lan/giay khi thay den + ngay khi doi): ghi co phan hoi, khong bi goi A1 de mat. */
-    fun sendTlPair(t1: ByteArray, t2: ByteArray) {
-        tlPending=t1; tl2Pending=t2
-        if(!busy) flush()
-    }
-    fun sendTl(data: ByteArray) {
-        tlPending = data
-        if (!busy) flush()
-    }
+    fun sendTlPair(t1: ByteArray, t2: ByteArray) = writer.sendTlPair(t1, t2)
+    fun sendTl(data: ByteArray) = writer.sendTl(data)
 
     /** Goi gio K1 (khi noi + 1 phut/lan): HUD khong co Waze / GOFA van co dong ho. */
-    fun sendClock(data: ByteArray) {
-        kPending = data
-        if (!busy) flush()
-    }
+    fun sendClock(data: ByteArray) = writer.sendClock(data)
 
     /** Goi VietMap Live V1 (khi doi + 2 s/lan): ghi co phan hoi, khong bi goi A1 de mat. */
-    fun sendVml(data: ByteArray) {
-        vPending = data
-        if (!busy) flush()
-    }
+    fun sendVml(data: ByteArray) = writer.sendVml(data)
 
     /** Ghi goi moi nhat; dang ghi thi giu goi moi nhat de ghi sau (khong don hang doi). */
-    fun send(data: ByteArray) = write(data, false)
+    fun send(data: ByteArray) = writer.send(data)
 
-    private fun write(data: ByteArray, nav: Boolean) {
-        val c = chr; val g = gatt
-        if (c == null || g == null || busy) { if (nav) navPending = data else pending = data; return }
-        busy = true
-        val noRsp = !nav && c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0
+    /** Gui 1 lan ghi xuong Android. false = bi tu choi. */
+    private fun submit(data: ByteArray, noRsp: Boolean): Boolean {
+        val c = chr ?: return false; val g = gatt ?: return false
         val type = if (noRsp) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-        val ok = if (Build.VERSION.SDK_INT >= 33) {
+        return if (Build.VERSION.SDK_INT >= 33) {
             g.writeCharacteristic(c, data, type) == 0
         } else {
             @Suppress("DEPRECATION") run { c.writeType = type; c.value = data; g.writeCharacteristic(c) }
-        }
-        if (!ok) {
-            busy = false; if (nav) navPending = data else pending = data
-            // Lien tiep bi tu choi ~6 s: kenh chet ma Android chua bao mat noi -> noi lai thay vi ghi mai
-            if (health.submitFailed()) { dead(); return }
-            main.postDelayed({ flush() }, 300); return
-        }
-        val t = health.sent(!noRsp)
-        if (health.failing) { dead(); return }   // callback bi mat, hang cho qua dai
-        if (noRsp) {
-            // Du phong: may khong goi onCharacteristicWrite cho ghi khong phan hoi -> tu mo khoa sau 80 ms
-            main.postDelayed({ if (g == gatt) act(health.noRspElapsed(t)) }, 80)
-        } else {
-            // Mat phan hoi: khong treo, tinh 1 lan loi cho dung lan ghi t
-            main.postDelayed({ if (g == gatt) act(health.rspTimeout(t)) }, 1500)
-        }
-    }
-
-    private fun act(a: HudWriteHealth.Act) {
-        when (a) {
-            HudWriteHealth.Act.DEAD -> dead()
-            HudWriteHealth.Act.RELEASE -> if (busy && !descBusy) { busy = false; flush() }
-            HudWriteHealth.Act.NONE -> {}
         }
     }
 
@@ -153,21 +104,8 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         val ok = if (Build.VERSION.SDK_INT >= 33) g.writeDescriptor(d, v) == 0
                  else @Suppress("DEPRECATION") run { d.value = v; g.writeDescriptor(d) }
         if (!ok) return false
-        busy = true; descBusy = true; val w = ++wid
-        main.postDelayed({ if (descBusy && w == wid) { descBusy = false; busy = false; flush() } }, 1500)
+        writer.descStarted()
         return true
-    }
-
-    private fun flush() {
-        navPending?.let { navPending = null; write(it, true); return }
-        sigPending?.let { sigPending = null; write(it, true); return }
-        tlPending?.let { tlPending = null; write(it, true); return }
-        tl2Pending?.let { tl2Pending = null; write(it, true); return }
-        kPending?.let { kPending = null; write(it, true); return }
-        vPending?.let { vPending = null; write(it, true); return }
-        val p = pending ?: return
-        pending = null
-        write(p, false)
     }
 
     private fun isHud(name: String?) = name != null && (name.startsWith("EVHUD") || name.startsWith("HUD_") || name.startsWith("EVCarHUD"))
@@ -238,7 +176,7 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
 
     private fun drop(msg: String, ms: Long) {
         disarm()
-        chr = null; busy = false; descBusy = false; tlPending=null; tl2Pending=null; fails++; health.reset()
+        chr = null; fails++; writer.close(all = false)
         gatt?.let { try { it.close() } catch (_: Exception) {} }
         gatt = null
         onState(msg, false)
@@ -269,20 +207,21 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
                 val c = g.getService(SERVICE)?.getCharacteristic(ADAS)
                 if (c == null) { drop("HUD chưa có kênh Làn (cần firmware mới)", 60000); return@post }
                 chr = c; fails = 0
+                writer.open(noRsp = c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0)
                 onState("Đã nối HUD", true)
-                if (!subscribeCam(g)) flush()
+                if (!subscribeCam(g)) writer.flush()
             }
         }
 
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
             main.post {
                 if (g != gatt) return@post
-                act(health.result(status == BluetoothGatt.GATT_SUCCESS))
+                writer.onWriteResult(status == BluetoothGatt.GATT_SUCCESS)
             }
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
-            main.post { if (g == gatt && descBusy) { descBusy = false; busy = false; flush() } }
+            main.post { if (g == gatt) writer.descDone() }
         }
 
         @Deprecated("API < 33")
