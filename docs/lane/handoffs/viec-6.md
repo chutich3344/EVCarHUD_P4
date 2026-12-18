@@ -1,0 +1,35 @@
+# Việc #6 — Bỏ PiP, cải thiện kết nối, AAB thử xe (18/12/2026)
+
+Người làm: Claude (phòng Designer). Nhánh `tiem/viec-6-mxsh7iby`, base f747bf8.
+Nền: gộp `lane/candidate-v228` 4bc100b (bản CEO đang cài) + Layout Lab `tiem/viec-1-mxs5g600` cc6904f. Gộp sạch, không xung đột.
+
+## Thay đổi
+- `MainActivity.kt` (showPips, goNav, Cài đặt > Hiển thị): bỏ hẳn cửa sổ nổi (bản đồ góc + ô nhiệt). Không chia đôi = camera toàn màn. Xem bản đồ bằng nút ◫ (chia 6/4). Bắt đầu dẫn đường thì tự mở chia 6/4 (trừ cửa sổ hẹp). Bỏ 2 công tắc "Ẩn cửa sổ nổi (PiP)" và "Bản đồ góc". Bản đồ ẩn thì không cập nhật/vẽ. Prefs `showMap/hidePip/mapCorner` giữ nguyên để không vỡ dữ liệu cũ.
+- `CloudLog.kt` (post, wantCell, close): không xin giữ 4G trước mỗi lần gửi; chỉ xin khi mọi đường hiện có đều lỗi (vd Wi-Fi cam gương không Internet). `close()` gửi gói cuối trên luồng cloudlog (trước chạy luồng chính bị Android chặn mạng) và `unregisterNetworkCallback` để không rò yêu cầu 4G mỗi lần mở lại dịch vụ. Đây là phần 1 của phương án Việc #5.
+- `app/build.gradle.kts` (build thuộc ChatGPT theo OWNERSHIP, cần review): `LANE_VERSION_CODE` ghi đè versionCode; `LANE_UPLOAD_STORE_FILE/_STORE_PASSWORD/_KEY_ALIAS/_KEY_PASSWORD` ký release bằng upload key Play. Thiếu biến thì giữ lan-test như cũ.
+
+## Kiểm thử (máy build Windows)
+- `gradlew.bat assembleDebug testDebugUnitTest`: BUILD SUCCESSFUL. Layout Lab 24/24 PASS; `:app` chưa có unit test.
+- `LANE_VERSION_CODE=329 gradlew.bat :app:bundleRelease :layoutlab:bundleRelease` (online, có lint): BUILD SUCCESSFUL.
+  - `android-adas/app/build/outputs/bundle/release/app-release.aab` 43 730 537 byte, SHA-256 c5ddddd41db7af98bf9271678e22dda05c7de57f29f7cfa0f482fd1fb098a6d2, versionCode 329, **ký lan-test** (không có upload key trên máy build) → không upload Play được.
+  - `android-adas/layoutlab/build/outputs/bundle/release/layoutlab-release.aab` 660 992 byte, SHA-256 c5862c82…4b73a8, **chưa ký**.
+- APK debug `app-debug.apk` 48 MB build được. CHƯA cài máy/xe, CHƯA DHU. Build thành công ≠ test thực địa.
+
+## Để có AAB lên Play (CEO / người giữ upload key)
+```bat
+cd android-adas
+set LANE_UPLOAD_STORE_FILE=<đường dẫn upload key>
+set LANE_UPLOAD_STORE_PASSWORD=...  & set LANE_UPLOAD_KEY_ALIAS=...  & set LANE_UPLOAD_KEY_PASSWORD=...
+set LANE_VERSION_CODE=<lớn hơn bản cao nhất trên Play>
+gradlew.bat :app:bundleRelease
+```
+Upload vào **Internal testing** của app `com.evcarhud.adas`. Layout Lab dùng `LAYOUTLAB_UPLOAD_*` + app record riêng `com.evcarhud.layoutlab`.
+
+## Giới hạn
+- Rủi ro 16 KB (viec-2-aa-play-plan mục 8): ffmpeg/javacpp/onnxruntime4j_jni căn 4 KB → Play có thể chặn AAB LANE. Chưa thử upload.
+- Layout Lab là app điện thoại, **không hiện trên màn xe Android Auto** (AA chỉ cho template được duyệt). Cài từ Play chỉ test trên điện thoại/tablet.
+- "Kết nối" mới làm phần mạng log 4G. Kết nối lại Android Auto/HUD/Wi-Fi cam chưa đụng — cần CEO nói rõ nếu ý là phần đó.
+- Chưa claim Issue/PR trên GitHub trong phiên này.
+
+## Rollback
+`git revert` commit sửa của Việc #6; muốn bỏ nền thì revert 2 merge commit (V228, Layout Lab).
