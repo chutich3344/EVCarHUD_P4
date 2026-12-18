@@ -8,7 +8,9 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.evcarhud.adas"
+        // 18/12 (Viec #7): cho phep ghi de package qua env (ban Play/V228 can `com.evcarhud.lane`);
+        // mac dinh van la com.evcarhud.adas de khong anh huong ban cai de/hien huu.
+        applicationId = System.getenv("LANE_PLAY_APPLICATION_ID")?.takeIf { it.isNotBlank() } ?: "com.evcarhud.adas"
         minSdk = 26
         targetSdk = 36
         val run = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInt()
