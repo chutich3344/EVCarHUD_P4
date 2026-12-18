@@ -39,6 +39,8 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         submit = { data, noRsp -> submit(data, noRsp) },
         onDead = { dead() },
     )
+    /** Hen noi lai: chi mot lan thu lai dang cho, stop huy. */
+    private val retry = HudRetry { ms, run -> main.postDelayed(run, ms) }
     /** Canh gac: noi duoc nhung khong ra kenh (discoverServices treo / noi thang treo) thi bo, noi lai. */
     private var watch: Runnable? = null
     var onMac: (String) -> Unit = {}
@@ -59,7 +61,7 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         stopped = true
         main.removeCallbacksAndMessages(null)
         stopScan()
-        watch = null; writer.close(all = true)
+        watch = null; retry.cancel(); writer.close(all = true)
         chr = null
         gatt?.let { try { it.disconnect(); it.close() } catch (_: Exception) {} }
         gatt = null
@@ -151,16 +153,21 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
     private fun connect() {
         if (stopped) return
         val ad = mgr.adapter
-        if (ad == null || !ad.isEnabled) { onState("Bluetooth đang tắt", false); main.postDelayed({ connect() }, 5000); return }
+        if (ad == null || !ad.isEnabled) { onState("Bluetooth đang tắt", false); retry.schedule(5000) { connect() }; return }
         val dev: BluetoothDevice = try { ad.getRemoteDevice(mac) } catch (e: Exception) { mac = ""; find(); return }
         val shared = mgr.getConnectedDevices(BluetoothProfile.GATT).any { it.address.equals(mac, true) }
         onState(if (shared) "Mở kênh (chung kết nối Waze/GOFA)…" else "Đang nối HUD…", false)
         val auto = !shared && fails >= 3
-        val g = dev.connectGatt(ctx, auto, cb, BluetoothDevice.TRANSPORT_LE)
-        gatt = g
-        // Noi thang: Android co the treo toi 30 s moi bao loi 133 -> tu bo sau 20 s.
-        // autoConnect: cho HUD bat nguon bao lau cung duoc, chi canh tu luc noi duoc.
-        if (!auto) arm(g, CONNECT_TIMEOUT_MS, "Nối HUD quá lâu, thử lại…")
+        // connectGatt co the tra null (dich vu Bluetooth chua san sang) o ca noi thang lan autoConnect:
+        // bo phien, hen 1 lan thu lai thay vi vang / dung thu.
+        HudRetry.open(auto, { a -> dev.connectGatt(ctx, a, cb, BluetoothDevice.TRANSPORT_LE) },
+            onFail = { drop("Không mở được kết nối HUD, thử lại…", OPEN_RETRY_MS) },
+            onOpen = { g ->
+                gatt = g
+                // Noi thang: Android co the treo toi 30 s moi bao loi 133 -> tu bo sau 20 s.
+                // autoConnect: cho HUD bat nguon bao lau cung duoc, chi canh tu luc noi duoc.
+                if (!auto) arm(g, CONNECT_TIMEOUT_MS, "Nối HUD quá lâu, thử lại…")
+            })
     }
 
     private fun arm(g: BluetoothGatt, ms: Long, msg: String) {
@@ -180,7 +187,7 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         gatt?.let { try { it.close() } catch (_: Exception) {} }
         gatt = null
         onState(msg, false)
-        if (!stopped) main.postDelayed({ connect() }, ms)
+        if (!stopped) retry.schedule(ms) { connect() }
     }
 
     private val cb = object : BluetoothGattCallback() {
@@ -242,5 +249,6 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         private const val CONNECT_TIMEOUT_MS = 20_000L
         private const val DISCOVER_TIMEOUT_MS = 12_000L
+        private const val OPEN_RETRY_MS = 3_000L
     }
 }
