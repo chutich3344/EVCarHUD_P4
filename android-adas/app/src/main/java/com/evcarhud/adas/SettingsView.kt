@@ -138,12 +138,15 @@ class SettingsView(ctx: Context, private val cats: List<Cat>, private val onClos
         }
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val tl = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        tl.addView(tv(title, 20f))
+        // 05/12: hang nut ngang hang tieu de (vd "Keu khi vuot toc do" 4 nut) lam cot chu hep -> nhan MOI bi bop thanh soc doc.
+        // Tieu de co weight (chi tieu de co lai / xuong dong), nhan MOI giu nguyen co, 1 dong.
+        tl.addView(tv(title, 20f), LinearLayout.LayoutParams(-2, -2, 1f))
         if (isNew) tl.addView(tv("MỚI", 12f, Color.BLACK, true).apply {
+            setSingleLine()
             background = GradientDrawable().apply { cornerRadius = 8 * u; setColor(0xFFFF9F0A.toInt()) }
             setPadding((7 * u).toInt(), (2 * u).toInt(), (7 * u).toInt(), (2 * u).toInt())
         }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = (8 * u).toInt() })
-        col.addView(tl)
+        col.addView(tl, LinearLayout.LayoutParams(-2, -2))   // wrap: thua cho thi MOI sat tieu de, thieu cho thi tieu de co lai
         if (desc != null) col.addView(tv(desc, 15f, 0x8CFFFFFF.toInt()), LinearLayout.LayoutParams(-2, -2).apply { topMargin = (3 * u).toInt() })
         r.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
         when (it) {
@@ -161,7 +164,8 @@ class SettingsView(ctx: Context, private val cats: List<Cat>, private val onClos
                 val sel = it.get()
                 it.opts.forEachIndexed { k, o ->
                     seg.addView(tv(o, 17f, if (k == sel) Color.WHITE else 0xCCFFFFFF.toInt()).apply {
-                        setPadding((20 * u).toInt(), (13 * u).toInt(), (20 * u).toInt(), (13 * u).toInt())
+                        val px = if (it.opts.size >= 4) 15 else 20   // 4 nut: hep lai de cot chu con cho
+                        setPadding((px * u).toInt(), (13 * u).toInt(), (px * u).toInt(), (13 * u).toInt())
                         if (k == sel) background = GradientDrawable().apply { cornerRadius = 13 * u; setColor(0xFF34C759.toInt()) }
                         setOnClickListener { _ -> it.set(k); refresh() }
                     })

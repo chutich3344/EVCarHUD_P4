@@ -53,6 +53,10 @@ android {
                 "META-INF/native-image/**",
                 "META-INF/*.kotlin_module",
                 "org/bytedeco/**/*.properties",
+                // 05/12: file chay ffmpeg (khong dung, app goi thu vien JNI) nam o lib/<abi>/ffmpeg lam .aab CH Play loi "reserved name lib"
+                "lib/*/ffmpeg",
+                "lib/*/ffprobe",
+                "lib/*/ffplay",
             )
         }
     }
@@ -64,6 +68,9 @@ android {
 }
 
 dependencies {
+    // 05/12 Android Auto: Car App Library (ban on dinh) -> LANE hien tren man xe (car/LaneCarService.kt)
+    implementation("androidx.car.app:app:1.7.0")
+    implementation("androidx.core:core:1.13.1")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     // cam guong / 70mai Wi-Fi: RTSP -> giai ma (MirrorCam.kt). Dung ffmpeg (JavaCV) = DUNG engine app hang
     // (media_kit = mpv/ffmpeg) chay UDP on dinh. VLC khong giai ma noi luong cam nay tren chip may (Vout=0

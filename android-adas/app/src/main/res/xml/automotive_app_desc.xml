@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 05/12: LANE tren man xe Android Auto (Car App Library, dang app dan duong ve Surface) -->
+<automotiveApp>
+    <uses name="template" />
+</automotiveApp>

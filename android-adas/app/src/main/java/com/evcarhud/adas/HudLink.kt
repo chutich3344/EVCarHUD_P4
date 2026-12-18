@@ -36,6 +36,7 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
     private var tlPending: ByteArray? = null
     private var tl2Pending: ByteArray? = null
     private var kPending: ByteArray? = null
+    private var vPending: ByteArray? = null
     private var wid = 0
     private var stopped = true
     private var mac = ""
@@ -59,7 +60,7 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         stopped = true
         main.removeCallbacksAndMessages(null)
         stopScan()
-        chr = null; busy = false; pending = null; navPending = null; sigPending = null; tlPending = null; tl2Pending = null; kPending = null
+        chr = null; busy = false; pending = null; navPending = null; sigPending = null; tlPending = null; tl2Pending = null; kPending = null; vPending = null
         gatt?.let { try { it.disconnect(); it.close() } catch (_: Exception) {} }
         gatt = null
     }
@@ -89,6 +90,12 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
     /** Goi gio K1 (khi noi + 1 phut/lan): HUD khong co Waze / GOFA van co dong ho. */
     fun sendClock(data: ByteArray) {
         kPending = data
+        if (!busy) flush()
+    }
+
+    /** Goi VietMap Live V1 (khi doi + 2 s/lan): ghi co phan hoi, khong bi goi A1 de mat. */
+    fun sendVml(data: ByteArray) {
+        vPending = data
         if (!busy) flush()
     }
 
@@ -132,6 +139,7 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         tlPending?.let { tlPending = null; write(it, true); return }
         tl2Pending?.let { tl2Pending = null; write(it, true); return }
         kPending?.let { kPending = null; write(it, true); return }
+        vPending?.let { vPending = null; write(it, true); return }
         val p = pending ?: return
         pending = null
         write(p, false)

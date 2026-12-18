@@ -129,6 +129,16 @@ class MirrorCam(
         metricAt=now
         val d=decodedCount.getAndSet(0);val n=deliveredCount.getAndSet(0)
         val drop=droppedCount.getAndSet(0);val q=queueSum.getAndSet(0);val w=workSum.getAndSet(0);val g=grabSum.getAndSet(0)
+        // 06/12 (Issue #27) do tre that 70mai: RTCP SR cho gio tuyet doi cua khung (start_time_realtime, us epoch).
+        // tre ~= gio DT - (rt + ts - st). Gio cam co the lech gio DT (lech co dinh) -> so sanh giua cac ban/cau hinh.
+        if (is70) try {
+            val oc = grabber?.formatContext
+            if (oc != null && ptsLast != Long.MIN_VALUE) {
+                val rt = oc.start_time_realtime(); val st = oc.start_time()
+                if (rt > 0) log("TRE70 ~${(System.currentTimeMillis() * 1000L - (rt + ptsLast - (if (st > 0) st else 0L))) / 1000}ms rt=$rt st=$st ts=$ptsLast")
+                else log("TRE70 chua co RTCP (rt=$rt)")
+            }
+        } catch (_: Throwable) {}
         log("RT154 decode=${d*1000/span}fps dispatch=${n*1000/span}fps drop=$drop queueAvg=${q/maxOf(1L,n)}ms dispatchAvg=${w/maxOf(1L,n)}ms grabAvg=${g/maxOf(1L,d)}ms ptsDrift=${ptsDriftMs}ms")
     }
 
@@ -151,7 +161,7 @@ class MirrorCam(
     private val cm get() = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     @Volatile private var camNet: Network? = null
     @Volatile private var bound = false
-    private var netCb: ConnectivityManager.NetworkCallback? = null
+    @Volatile private var netCb: ConnectivityManager.NetworkCallback? = null
 
     private val netLock = Object()
     private val profile = CameraWifi.get(ctx, kind)
@@ -206,14 +216,14 @@ class MirrorCam(
                 override fun onLost(n: Network) {
                     if (netCb !== this) return
                     synchronized(netLock) {
-                        if (camNet == n) { camNet = null; registered70 = false; log("Camera network lost") }
+                        if (camNet == n) { camNet = null; registered70 = false; log("Camera network lost"); if(is70) { netCb=null; try { cm.unregisterNetworkCallback(this) } catch (_: Exception) {} } }
                         netLock.notifyAll()
                     }
                 }
                 override fun onUnavailable() {
                     synchronized(netLock) {
                         if(netCb !== this) return
-                        netCb = null; camNet = null; denied = hiddenMode; retryNetAt=SystemClock.elapsedRealtime()+30000L
+                        netCb = null; camNet = null; denied = hiddenMode; retryNetAt=SystemClock.elapsedRealtime()+(if(is70) 10000L else 30000L)
                         if(hiddenMode && !failureReported) { failureReported=true; CameraWifi.failure = kind }
                         netLock.notifyAll()
                     }
@@ -227,14 +237,14 @@ class MirrorCam(
                 if(!hiddenMode) cm.allNetworks.firstOrNull { correctNet(it) &&
                     cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true }?.let { acceptNet(it) }
             } catch (_: Exception) {
-                netCb = null; denied = hiddenMode; retryNetAt=SystemClock.elapsedRealtime()+30000L
+                netCb = null; denied = hiddenMode; retryNetAt=SystemClock.elapsedRealtime()+(if(is70) 10000L else 30000L)
                 if(hiddenMode && !failureReported) { failureReported=true; CameraWifi.failure = kind }
                 log("Camera Wi-Fi request failed"); return null
             }
         }
         synchronized(netLock) {
             val end = SystemClock.elapsedRealtime() + timeoutMs
-            while (want && !denied && camNet == null && SystemClock.elapsedRealtime() < end) {
+            while (want && !denied && camNet == null && netCb!=null && SystemClock.elapsedRealtime() < end) {
                 try { netLock.wait(end - SystemClock.elapsedRealtime()) } catch (_: InterruptedException) { break }
             }
         }
@@ -413,9 +423,10 @@ class MirrorCam(
             // DUNG HAN (log 22/11: lap mo-treo moi 16s). 70mai CHI chay UDP /livestream/12 that su (da xac
             // nhan chay muot 7 phut o 0.1.95). => 70mai ep UDP + /12 luon; cam guong uu tien UDP (2/3 lan),
             // thinh thoang thu TCP phong UDP bi chan.
-            val udp = if (is70) true else (retry % 3 != 2)
-            val pathIdx = 0 // Keep proven /12; fallback uses original buffer, not unverified stream.
-            val low70 = is70 && failed70 % 2 == 0
+            val tv = if (is70) testVariant70 else 0
+            val udp = if (is70) tv != 2 else (retry % 3 != 2)
+            val pathIdx = if (tv == 3) 1 else 0 // Keep proven /12; fallback uses original buffer, not unverified stream.
+            val low70 = is70 && (tv == 1 || failed70 % 2 == 0)
             if(is70) log("RT157 profile=${if(low70) "low" else "compat"} failures=$failed70")
             curUdp = udp; curPath = pathIdx
             if (!want) break    // doi nguon cam giua chung -> khong mo ffmpeg nua
@@ -442,6 +453,12 @@ class MirrorCam(
                     // Cam guong tre ~2s thi chap nhan (user: "tre thi khac phuc sau", uu tien on dinh).
                     setOption("max_delay", if(low70) "50000" else "100000")
                     if(low70) setOption("reorder_queue_size", "16")      // 0.1s
+                    // 06/12 (Issue #27): giai ma H.264 mac dinh chia luong theo KHUNG (frame threads) -> giu lai (so luong - 1)
+                    // khung truoc khi tra ra (~8 khung = ~0,27 s o 30 khung/s). 70mai: chi chia luong theo lat (slice) + low_delay.
+                    if (is70) { setVideoOption("thread_type", "slice"); setVideoOption("flags", "low_delay") }
+                    // 11/12 DoTre bien the 1 = gan cau hinh ijkplayer app 70mai: khong dem/khong sap lai goi, do nhanh
+                    if (tv == 1) { setOption("max_delay", "0"); setOption("reorder_queue_size", "0"); setOption("buffer_size", "131072")
+                        setOption("probesize", "32768"); setOption("analyzeduration", "100000"); setOption("fflags", "nobuffer+discardcorrupt") }
                     imageMode = FrameGrabber.ImageMode.COLOR
                     // Lay thang YUV420P (I420) tu ffmpeg -> KHONG phai doi mau BGR->YUV tung diem tren Kotlin
                     // (vong lap 2M diem/khung = nang, tre + nong). Chi can chep khoi -> nhanh hon nhieu.
@@ -453,6 +470,19 @@ class MirrorCam(
                 g.start()
                 synchronized(bindLock) { if(bindOwner === this) { cm.bindProcessToNetwork(null); bindOwner=null; bound=false } }
                 grabber = g
+                // 06/12 (Issue #27, Kevin do xe do: 70mai tre ~3 s co dinh): goi don trong bo dem UDP luc mo (~1 MB = ~3 s
+                // luong 720p) -> giai ma vua bang nhip nguon thi khong bao gio duoi kip. Bo goi doc ra NGAY (<10 ms) toi khi
+                // phai cho mang (= da toi hien tai), toi da 2,5 s. Log so goi bo de biet tre co nam o bo dem hay khong.
+                if (is70) try {
+                    val f0 = SystemClock.elapsedRealtime(); var skipped = 0
+                    while (want && SystemClock.elapsedRealtime() - f0 < 2500) {
+                        val r0 = SystemClock.elapsedRealtime()
+                        g.grabPacket() ?: break
+                        skipped++
+                        if (SystemClock.elapsedRealtime() - r0 >= 10) break
+                    }
+                    log("70mai bỏ $skipped gói tồn đọng lúc mở (${SystemClock.elapsedRealtime() - f0}ms)")
+                } catch (e: Exception) { log("70mai bỏ gói lỗi ${e.message?.take(60)}") }
                 log("ffmpeg mở luồng OK ${g.imageWidth}x${g.imageHeight} codec=${try { g.videoCodecName } catch (_: Exception) { "?" }} fps=${try { "%.0f".format(g.frameRate) } catch (_: Exception) { "?" }}")
                 gotFrame = false
                 lastFrameAt = 0L
@@ -523,7 +553,7 @@ class MirrorCam(
                 retry++
                 // 70mai: lan mo vua roi KHONG ra khung nao = phien co the chet han -> register lai lan sau (chap nhan
                 // 1 "ting" de hoi phuc). Co ra khung (chi giat/treo) -> GIU registered70 -> noi lai KHONG register (im).
-                if (is70) { failed70++; registered70 = false }
+                if (is70) { failed70++; if(!gotFrame || camNet!=net) registered70 = false }
                 // Luong vua roi DA tung ra khung (chi giat/treo) -> noi lai NHANH cho muot, nhat la 70mai
                 // (da nho goodPath nen mo thang luong cu). Chua bao gio ra khung -> giai do dan tranh dap cam.
                 val quick = gotFrame
@@ -638,5 +668,7 @@ class MirrorCam(
         private const val TAG = "MirrorCam"
         private val bindLock = Any()
         private var bindOwner: MirrorCam? = null
+        /** 11/12 DoTre (chi khi do tre, mac dinh 0 = cau hinh hien hanh): 1 UDP khong dem, 2 TCP, 3 luong /11. */
+        @Volatile var testVariant70 = 0
     }
 }

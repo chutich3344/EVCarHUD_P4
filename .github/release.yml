@@ -1,0 +1,10 @@
+changelog:
+  categories:
+    - title: AI Vision (Claude)
+      labels: [ai:claude]
+    - title: Camera, Digital HUD, BLE (ChatGPT)
+      labels: [ai:chatgpt]
+    - title: Bản đồ (Gemini)
+      labels: [ai:gemini]
+    - title: Khác
+      labels: ["*"]

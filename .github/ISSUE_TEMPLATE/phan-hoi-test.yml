@@ -1,0 +1,33 @@
+name: Phản hồi test
+description: Anh Kevin (hoặc AI ghi giúp) báo kết quả chạy xe một bản APK/firmware
+title: "[Test] <bản> — <lỗi/ý kiến ngắn>"
+labels: ["phan-hoi-test"]
+body:
+  - type: input
+    id: ban
+    attributes:
+      label: Bản đang chạy
+      description: Số bản app LANE và/hoặc firmware (vd lan 0.1.219, fw 1.0.62)
+    validations:
+      required: true
+  - type: input
+    id: gio
+    attributes:
+      label: Thời điểm lỗi
+      description: Ngày giờ (giờ Việt Nam) để AI tìm đúng đoạn log
+  - type: input
+    id: video
+    attributes:
+      label: Link video / ảnh trên Google Drive
+  - type: textarea
+    id: mota
+    attributes:
+      label: Thấy gì, muốn thế nào
+    validations:
+      required: true
+  - type: dropdown
+    id: phan
+    attributes:
+      label: Phần liên quan (nếu biết)
+      multiple: true
+      options: [Camera, AI xe trước / đèn, Thanh HUD trên ĐT, Màn xe Android Auto, Bản đồ, Dẫn đường, HUD P4, HUD 2.8", App Charge, Khác]
