@@ -8,8 +8,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        // 18/12 (Viec #7): cho phep ghi de package qua env (ban Play/V228 can `com.evcarhud.lane`);
-        // mac dinh van la com.evcarhud.adas de khong anh huong ban cai de/hien huu.
+        // 18/12 (Viec #7): Play Internal testing yeu cau `evcarhud.com` -> cho phep ghi de qua env.
+        // Mac dinh van la com.evcarhud.adas (V228/cai de hien huu); app thu bo cuc la com.evcarhud.layoutlab.
         applicationId = System.getenv("LANE_PLAY_APPLICATION_ID")?.takeIf { it.isNotBlank() } ?: "com.evcarhud.adas"
         minSdk = 26
         targetSdk = 36

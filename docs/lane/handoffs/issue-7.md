@@ -4,7 +4,7 @@ AI đang giữ: OpenCode (agent) · Nhánh: `tiem/viec-7-mxsn1jzz` · Cập nh�
 ## 1. Đã làm
 - Ngoài repo: sửa `C:\Users\KEVIN\.config\opencode\opencode.json`, thêm `--python 3.13` và `"protocol": "2026-07-28"` cho MCP `serena`. Nguyên nhân lỗi: `uvx --from git+...` chọn Python 3.15.2, `tiktoken==0.12.0` không có wheel cp315 nên build sdist cần Rust (máy không có). `opencode mcp list` báo `serena connected` sau sửa.
 - `android-adas/app/build.gradle.kts`: `applicationId` đọc `LANE_PLAY_APPLICATION_ID` khi có, mặc định vẫn `com.evcarhud.adas`. File thuộc ChatGPT theo OWNERSHIP, cần review khi quay lại.
-- Play Console báo cần package **`evcarhud.com`** (chủ dự án có nhắc `com.evcarhud.lane` là package bản V228, nhưng app record đang upload yêu cầu `evcarhud.com` nên bản đó bị từ chối).
+- Play Console báo cần package **`evcarhud.com`**. Đính chính theo góp ý của Intern (Mùi): `com.evcarhud.lane` **không** phải package V228. Kiểm chứng: `git show 4bc100b:android-adas/app/build.gradle.kts` và `origin/lane/integration` đều dùng `com.evcarhud.adas`; repo không có chuỗi `com.evcarhud.lane`. App thử bố cục (Layout Lab) là module/app riêng `com.evcarhud.layoutlab` (issue #43), không phải V228 và không phải app record này.
 - Build từ HEAD `0f86e61` + thay đổi trên, với `LANE_PLAY_APPLICATION_ID=evcarhud.com`, `LANE_VERSION_CODE=338`:
   - `gradlew.bat testDebugUnitTest --no-daemon`: BUILD SUCCESSFUL, 24 test, 0 fail/error/skip.
   - `gradlew.bat :app:bundleRelease --no-daemon`: BUILD SUCCESSFUL (có lint).
