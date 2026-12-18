@@ -21,6 +21,9 @@ Nền: gộp `lane/candidate-v228` 4bc100b (bản CEO đang cài) + Layout Lab `
   - `android-adas/app/build/outputs/bundle/release/app-release.aab` 43 730 537 byte, SHA-256 c5ddddd41db7af98bf9271678e22dda05c7de57f29f7cfa0f482fd1fb098a6d2, versionCode 329, **ký lan-test** (không có upload key trên máy build) → không upload Play được.
   - `android-adas/layoutlab/build/outputs/bundle/release/layoutlab-release.aab` 660 992 byte, SHA-256 c5862c82…4b73a8, **chưa ký**.
 - Sau sửa HudLink (9f2973e): `LANE_VERSION_CODE=330 gradlew.bat :app:bundleRelease` BUILD SUCCESSFUL, app-release.aab 43 730 907 byte, SHA-256 588e41e9…f59d36, vẫn **ký lan-test**.
+- Sửa theo review Thìn (P1 HudLink): lớp `HudWriteHealth` đếm riêng ghi bị từ chối (20 lần) và ghi có phản hồi lỗi/quá hạn (6 lần, mỗi lần ghi tính đúng 1 lần, callback muộn bỏ qua); chỉ phản hồi thành công mới xoá đếm; ghi không phản hồi gửi được chỉ xoá đếm "bị từ chối". `HudWriteHealthTest` 8/8 PASS (gồm ca 20 lần status 133 → nối lại).
+- `app`/`layoutlab` build.gradle.kts: đặt bất kỳ biến `*_UPLOAD_*` nào mà thiếu biến hoặc sai đường dẫn khoá → build dừng (đã thử 2 ca, exit 1 đúng thông báo).
+- AAB vc331 sau sửa review: 43731707 · ce711e3e7a886d408b6fa1fcf3614aea5bc9d09c3b72bf3940df04677b3f5dbd *android-adas/app/build/outputs/bundle/release/app-release.aab, vẫn ký lan-test.
 - APK debug `app-debug.apk` 48 MB build được. CHƯA cài máy/xe, CHƯA DHU. Build thành công ≠ test thực địa.
 
 ## Để có AAB lên Play (CEO / người giữ upload key)
@@ -36,7 +39,7 @@ Upload vào **Internal testing** của app `com.evcarhud.adas`. Layout Lab dùng
 ## Giới hạn
 - Rủi ro 16 KB (viec-2-aa-play-plan mục 8): ffmpeg/javacpp/onnxruntime4j_jni căn 4 KB → Play có thể chặn AAB LANE. Chưa thử upload.
 - Layout Lab là app điện thoại, **không hiện trên màn xe Android Auto** (AA chỉ cho template được duyệt). Cài từ Play chỉ test trên điện thoại/tablet.
-- "Kết nối" mới làm phần mạng log 4G. Kết nối lại Android Auto/HUD/Wi-Fi cam chưa đụng — cần CEO nói rõ nếu ý là phần đó.
+- "Kết nối": đã làm mạng log 4G (CloudLog) và tự nối lại kính HUD Bluetooth (HudLink + HudWriteHealth). Wi-Fi cam và Android Auto chưa đụng.
 - Chưa claim Issue/PR trên GitHub trong phiên này.
 
 ## Rollback

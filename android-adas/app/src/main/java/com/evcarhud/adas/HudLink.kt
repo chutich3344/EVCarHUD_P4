@@ -42,7 +42,7 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
     private var mac = ""
     private var fails = 0
     private var scanning = false
-    private var writeFails = 0
+    private val health = HudWriteHealth()
     /** Canh gac: noi duoc nhung khong ra kenh (discoverServices treo / noi thang treo) thi bo, noi lai. */
     private var watch: Runnable? = null
     var onMac: (String) -> Unit = {}
@@ -63,7 +63,7 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         stopped = true
         main.removeCallbacksAndMessages(null)
         stopScan()
-        watch = null; writeFails = 0
+        watch = null; health.reset()
         chr = null; busy = false; pending = null; navPending = null; sigPending = null; tlPending = null; tl2Pending = null; kPending = null; vPending = null
         gatt?.let { try { it.disconnect(); it.close() } catch (_: Exception) {} }
         gatt = null
@@ -119,14 +119,20 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         }
         if (!ok) {
             busy = false; if (nav) navPending = data else pending = data
-            // Lien tiep ghi loi ~6 s: kenh chet ma Android chua bao mat noi -> noi lai thay vi ghi mai
-            if (++writeFails >= WRITE_FAILS_MAX) { drop("HUD không nhận dữ liệu, nối lại…", 1000); return }
+            // Lien tiep bi tu choi ~6 s: kenh chet ma Android chua bao mat noi -> noi lai thay vi ghi mai
+            if (health.submitFailed()) { dead(); return }
             main.postDelayed({ flush() }, 300); return
         }
-        writeFails = 0
         // Ghi khong phan hoi: vai may khong goi onCharacteristicWrite -> tu mo khoa
-        if (noRsp) main.postDelayed({ if (busy) { busy = false; flush() } }, 80)
-        else { val w = ++wid; main.postDelayed({ if (busy && w == wid) { busy = false; flush() } }, 1500) }   // mat phan hoi: khong treo
+        if (noRsp) { health.noRspSent(); main.postDelayed({ if (busy) { busy = false; flush() } }, 80) }
+        else {
+            val t = health.rspSent(); val w = ++wid
+            main.postDelayed({   // mat phan hoi: khong treo, tinh 1 lan loi
+                if (g != gatt) return@postDelayed
+                if (health.rspTimeout(t)) { dead(); return@postDelayed }
+                if (busy && w == wid) { busy = false; flush() }
+            }, 1500)
+        }
     }
 
     /** Bat thong bao camera (firmware moi). true = dang ghi CCCD, flush khi xong. */
@@ -216,11 +222,14 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         watch = r; main.postDelayed(r, ms)
     }
 
+    /** Ghi loi lien tiep (bi tu choi / HUD tra loi / qua han): bo ket noi, noi lai. */
+    private fun dead() = drop("HUD không nhận dữ liệu, nối lại…", 1000)
+
     private fun disarm() { watch?.let { main.removeCallbacks(it) }; watch = null }
 
     private fun drop(msg: String, ms: Long) {
         disarm()
-        chr = null; busy = false; tlPending=null; tl2Pending=null; fails++; writeFails = 0
+        chr = null; busy = false; tlPending=null; tl2Pending=null; fails++; health.reset()
         gatt?.let { try { it.close() } catch (_: Exception) {} }
         gatt = null
         onState(msg, false)
@@ -257,7 +266,12 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         }
 
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
-            main.post { if (g == gatt) { busy = false; flush() } }
+            main.post {
+                if (g != gatt) return@post
+                busy = false
+                if (health.rspResult(status == BluetoothGatt.GATT_SUCCESS)) { dead(); return@post }
+                flush()
+            }
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
@@ -282,6 +296,5 @@ class HudLink(private val ctx: Context, private val onState: (String, Boolean) -
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         private const val CONNECT_TIMEOUT_MS = 20_000L
         private const val DISCOVER_TIMEOUT_MS = 12_000L
-        private const val WRITE_FAILS_MAX = 20
     }
 }

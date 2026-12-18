@@ -18,7 +18,17 @@ android {
     }
     // Upload key Play RIÊNG cho Layout Lab, đọc từ biến môi trường (KHÔNG commit key/mật khẩu,
     // KHÔNG dùng lan-test.jks hay debug key). Thiếu biến → bản release không ký (chỉ để kiểm tra build AAB).
-    val uploadStore = System.getenv("LAYOUTLAB_UPLOAD_STORE_FILE")?.let { file(it) }?.takeIf { it.isFile }
+    // Đặt bất kỳ biến LAYOUTLAB_UPLOAD_* nào là ý định ký Play -> thiếu biến hoặc sai đường dẫn khoá thì DỪNG build,
+    // không lặng lẽ rơi về khoá khác (dễ upload nhầm bản không lên Play được).
+    val uploadKeys = listOf("LAYOUTLAB_UPLOAD_STORE_FILE", "LAYOUTLAB_UPLOAD_STORE_PASSWORD", "LAYOUTLAB_UPLOAD_KEY_ALIAS", "LAYOUTLAB_UPLOAD_KEY_PASSWORD")
+    val uploadEnv = uploadKeys.associateWith { System.getenv(it)?.takeIf { v -> v.isNotBlank() } }
+    val uploadStore = if (uploadEnv.values.all { it == null }) null else {
+        val missing = uploadEnv.filterValues { it == null }.keys
+        if (missing.isNotEmpty()) throw GradleException("Thieu bien ky Play: " + missing.joinToString())
+        file(uploadEnv.getValue("LAYOUTLAB_UPLOAD_STORE_FILE")!!).also {
+            if (!it.isFile) throw GradleException("LAYOUTLAB_UPLOAD_STORE_FILE khong ton tai: " + it.path)
+        }
+    }
     signingConfigs {
         if (uploadStore != null) {
             create("upload") {

@@ -37,7 +37,17 @@ android {
     // 18/12 (Việc #6): upload key Google Play của chủ dự án, đọc từ biến môi trường (KHÔNG commit khoá/mật khẩu).
     // Có đủ LANE_UPLOAD_STORE_FILE/_STORE_PASSWORD/_KEY_ALIAS/_KEY_PASSWORD -> bản release (APK + AAB) ký bằng khoá đó.
     // Thiếu -> giữ nguyên ký lan-test như cũ (cài đè các bản thử, KHÔNG upload Play được).
-    val uploadStore = System.getenv("LANE_UPLOAD_STORE_FILE")?.let { file(it) }?.takeIf { it.isFile }
+    // Đặt bất kỳ biến LANE_UPLOAD_* nào là ý định ký Play -> thiếu biến hoặc sai đường dẫn khoá thì DỪNG build,
+    // không lặng lẽ rơi về khoá khác (dễ upload nhầm bản không lên Play được).
+    val uploadKeys = listOf("LANE_UPLOAD_STORE_FILE", "LANE_UPLOAD_STORE_PASSWORD", "LANE_UPLOAD_KEY_ALIAS", "LANE_UPLOAD_KEY_PASSWORD")
+    val uploadEnv = uploadKeys.associateWith { System.getenv(it)?.takeIf { v -> v.isNotBlank() } }
+    val uploadStore = if (uploadEnv.values.all { it == null }) null else {
+        val missing = uploadEnv.filterValues { it == null }.keys
+        if (missing.isNotEmpty()) throw GradleException("Thieu bien ky Play: " + missing.joinToString())
+        file(uploadEnv.getValue("LANE_UPLOAD_STORE_FILE")!!).also {
+            if (!it.isFile) throw GradleException("LANE_UPLOAD_STORE_FILE khong ton tai: " + it.path)
+        }
+    }
     if (uploadStore != null) signingConfigs.create("upload") {
         storeFile = uploadStore
         storePassword = System.getenv("LANE_UPLOAD_STORE_PASSWORD")
@@ -92,4 +102,5 @@ dependencies {
     implementation("org.bytedeco:javacpp:1.5.10:android-arm64")
     implementation("org.bytedeco:ffmpeg:6.1.1-1.5.10")
     implementation("org.bytedeco:ffmpeg:6.1.1-1.5.10:android-arm64")
+    testImplementation("junit:junit:4.13.2")
 }
