@@ -45,7 +45,7 @@ object Core {
         hud = HudBle(app) { emitState() }
         hud.onReady = { resendMap() }
         waze = WazeModLink(app, { }) { b -> onWaze(b) }
-        if (prefs.hudMac.isNotEmpty()) hud.start(prefs.hudMac)
+        if (prefs.hudMac.isNotEmpty()) hud.start(prefs.hudMac) else main.postDelayed({ hudAuto() }, 1500)
         if (prefs.srcWaze) waze.start()
         main.post(tick)
     }
@@ -455,12 +455,28 @@ object Core {
         hud.text("L2|5|$lane|${70 + (laneT.toInt() % 20)}|$lead|$laneView|${72 + (laneT.toInt() % 12)}|80|60|1|Thử màn làn từ camera")
     }
 
+    /** Chua chon HUD: tu quet, lay HUD manh song nhat (hoac may Waze/GOFA dang noi). */
+    private var autoBusy = false
+    fun hudAuto() {
+        if (autoBusy || hud.ready) return
+        autoBusy = true
+        try {
+            hud.scan { l ->
+                autoBusy = false
+                val f = l.firstOrNull { it.name.startsWith("EVHUD") } ?: l.firstOrNull() ?: return@scan
+                prefs.hudMac = f.mac; prefs.hudName = f.name.removeSuffix(" (đang nối)")
+                hud.start(f.mac)
+                emitState()
+            }
+        } catch (_: Exception) { autoBusy = false }
+    }
+
     // ------------------------------------------------------------ trang thai cho giao dien
     fun stateJson(): JSONObject {
         val o = JSONObject()
         o.put("fix", hasFix).put("lat", lat).put("lon", lon).put("brg", brg).put("kmh", kmh.roundToInt()).put("lim", limitNow())
-        o.put("hud", hud.state).put("hudOk", hud.ready).put("hudMap", hud.hasMap).put("backlog", hud.backlog)
-        o.put("waze", if (prefs.srcWaze) waze.status else "tắt").put("wazeOk", wazeFresh())
+        o.put("hud", hud.state).put("hudName", prefs.hudName).put("hudOk", hud.ready).put("hudMap", hud.hasMap).put("backlog", hud.backlog)
+        o.put("waze", if (prefs.srcWaze) waze.status else "tắt").put("wazeOk", prefs.srcWaze && waze.ok)
         o.put("active", active).put("sim", sim).put("arrived", arrived).put("off", offRoute).put("rerouting", rerouting)
         if (active) {
             val s = nextStep()

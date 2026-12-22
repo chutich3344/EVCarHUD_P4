@@ -126,6 +126,7 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface fun deviceScan(id: Int) { Thread { cb(id, DeviceScan.run(this@MainActivity)) }.start() }
         @JavascriptInterface fun laneDemo(view: String) = runOnUiThread { Core.laneDemo(if (view == "P") 'P' else 'T') }
+        @JavascriptInterface fun hudAuto() = runOnUiThread { Core.hudAuto() }
         @JavascriptInterface fun overlayOk(): Boolean = Settings.canDrawOverlays(this@MainActivity)
         @JavascriptInterface fun overlayPerm() = runOnUiThread {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
@@ -137,7 +138,7 @@ class MainActivity : Activity() {
                 cb(id, JSONObject.quote(r))
             }
         }
-        @JavascriptInterface fun camState(): String = Core.cam.state
+        @JavascriptInterface fun camState(): String = Core.cam.status(Core.prefs.all().optString("camSsid")).toString()
         @JavascriptInterface fun openWifi() = runOnUiThread {
             startActivity(Intent(if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS))
         }

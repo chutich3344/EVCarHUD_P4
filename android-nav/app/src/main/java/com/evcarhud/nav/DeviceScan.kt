@@ -56,5 +56,6 @@ object DeviceScan {
             .put("ram", "%.1f GB".format(ramGb)).put("npu", npu).put("nnapi", Build.VERSION.SDK_INT >= 27)
             .put("gflops", "%.2f".format(gflops)).put("tier", tier).put("advice", advice)
             .put("abi", Build.SUPPORTED_ABIS.joinToString(", "))
+            .put("dualWifi", CamWifi(ctx).dual())
     }
 }

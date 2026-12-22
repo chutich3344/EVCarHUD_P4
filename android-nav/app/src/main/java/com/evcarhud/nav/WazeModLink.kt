@@ -97,11 +97,34 @@ class WazeModLink(private val ctx: Context, private val log: (String) -> Unit, p
             r.readException()
             set("đã nối, đang nhận dữ liệu", true)
             readApiVersion(b)
+            main.removeCallbacks(poll); main.post(poll)
         } catch (e: SecurityException) {
             set("chưa cho phép · bấm để xin quyền", false)
         } catch (e: Exception) {
             set("lỗi ${e.javaClass.simpleName}", false)
         } finally { d.recycle(); r.recycle() }
+    }
+
+    /**
+     * Waze chi day ON_UPDATE khi du lieu doi: xe dung yen thi im lang. Doc anh chup (GET_SNAPSHOT) moi 3 giay de
+     * biet Waze van song va giu bien toc do / canh bao moi nhat.
+     */
+    private val poll: Runnable = object : Runnable {
+        override fun run() {
+            if (stopped || !ok) return
+            val b = svc ?: return
+            Thread {
+                val d = Parcel.obtain(); val r = Parcel.obtain()
+                try {
+                    d.writeInterfaceToken(DESCRIPTOR)
+                    b.transact(SNAPSHOT, d, r, 0)
+                    r.readException()
+                    val bd = if (r.readInt() != 0) Bundle.CREATOR.createFromParcel(r) else null
+                    if (bd != null) main.post { onData(bd) }
+                } catch (_: Exception) {} finally { d.recycle(); r.recycle() }
+            }.start()
+            main.postDelayed(this, 3000)
+        }
     }
 
     /** Doc phien ban API (getApiVersion = 2) 1 lan sau khi dang ky — chi ghi log, de biet neu Waze Mod sau nay doi API. */
@@ -119,6 +142,7 @@ class WazeModLink(private val ctx: Context, private val log: (String) -> Unit, p
 
     fun stop() {
         stopped = true
+        main.removeCallbacks(poll)
         val b = svc
         if (b != null) Thread {
             val d = Parcel.obtain()
@@ -135,6 +159,7 @@ class WazeModLink(private val ctx: Context, private val log: (String) -> Unit, p
         private const val DESCRIPTOR = "com.wazemod.api.IWazeModData"
         private const val LISTENER = "com.wazemod.api.IWazeModListener"
         private const val API_VERSION = 2
+        private const val SNAPSHOT = 3
         private const val REGISTER = 4
         private const val UNREGISTER = 5
         private const val ON_UPDATE = 2

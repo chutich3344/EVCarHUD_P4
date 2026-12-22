@@ -97,6 +97,32 @@ class CamWifi(private val ctx: Context) {
         try { cm.requestNetwork(req, c, 30000) } catch (e: Exception) { done = true; result("wrong") }
     }
 
+    /**
+     * May co noi duoc Wi-Fi camera SONG SONG voi Wi-Fi dang dung (vd. Android Auto khong day dang chiem Wi-Fi xe)?
+     * Android 12+: "STA concurrency cho ket noi noi bo" - chip Wi-Fi chay 2 ket noi cung luc. Khong co thi noi camera
+     * se cat Android Auto.
+     */
+    fun dual(): Boolean = Build.VERSION.SDK_INT >= 31 && try { wm.isStaConcurrencyForLocalOnlyConnectionsSupported } catch (_: Exception) { false }
+
+    /** Ten Wi-Fi he thong dang noi (can quyen vi tri), "" neu khong ro. */
+    fun systemSsid(): String = try {
+        @Suppress("DEPRECATION") val i = wm.connectionInfo
+        @Suppress("DEPRECATION") (i?.ssid ?: "").trim('"').let { if (it == "<unknown ssid>") "" else it }
+    } catch (_: Exception) { "" }
+
+    /** Trang thai that: mang camera app dang giu, hoac Wi-Fi he thong dang la camera da luu / co ten camera. */
+    fun status(saved: String): JSONObject {
+        val sys = systemSsid()
+        val linked = net != null
+        val cur = when {
+            linked -> ssid
+            sys.isNotEmpty() && (sys == saved || CAM.containsMatchIn(sys)) -> sys
+            else -> ""
+        }
+        return JSONObject().put("ok", cur.isNotEmpty()).put("ssid", cur).put("dual", dual()).put("sys", sys)
+            .put("text", if (cur.isNotEmpty()) "Đã nối $cur" else if (state.startsWith("Đang")) state else "Chưa nối camera")
+    }
+
     fun release() {
         cb?.let { try { cm.unregisterNetworkCallback(it) } catch (_: Exception) {} }
         cb = null; net = null
