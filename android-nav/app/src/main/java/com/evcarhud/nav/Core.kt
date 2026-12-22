@@ -265,12 +265,14 @@ object Core {
     private var wzAt = 0L
     private var wzAlert: String = "E1|-"
     var wzStreet = ""
+    private var wzNav = false; private var wzN = 0
 
     private fun onWaze(b: Bundle?) {
         if (b == null) { wzLim = 0; wzAlert = "E1|-"; emitState(); return }
         wzAt = SystemClock.elapsedRealtime()
         wzLim = b.getInt("speed_limit", 0)
         wzStreet = b.getString("current_street") ?: ""
+        wzNav = b.getBoolean("navigating", false); wzN++
         var a = "E1|-"
         @Suppress("DEPRECATION") val al = b.getParcelableArray("alerts")
         if (al != null) for (p in al) {
@@ -530,6 +532,8 @@ object Core {
         o.put("fix", hasFix).put("lat", lat).put("lon", lon).put("brg", hdgOut()).put("kmh", kmh.roundToInt()).put("lim", limitNow()).put("limEst", limitEst())
         o.put("hud", hud.state).put("hudName", prefs.hudName).put("hudOk", hud.ready).put("hudMap", hud.hasMap).put("backlog", hud.backlog)
         o.put("waze", if (prefs.srcWaze) waze.status else "tắt").put("wazeOk", prefs.srcWaze && waze.ok)
+        val age = if (wzAt > 0) ((SystemClock.elapsedRealtime() - wzAt) / 1000).toInt() else -1
+        o.put("wzDiag", if (age < 0) "chưa nhận gói nào" else "gói #$wzN · ${age}s trước · biển ${if (wzLim > 0) wzLim else "không có"} · ${if (wzAlert != "E1|-") "có cảnh báo" else "không cảnh báo"} · Waze ${if (wzNav) "đang dẫn" else "không dẫn"}")
         o.put("active", active).put("sim", sim).put("arrived", arrived).put("off", offRoute).put("rerouting", rerouting)
         if (active) {
             val s = nextStep()

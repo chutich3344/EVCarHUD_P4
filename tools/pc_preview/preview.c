@@ -131,7 +131,7 @@ int main(int argc, char **argv)
     lv_obj_t *scr = lv_obj_create(NULL);
     lv_screen_load_anim(scr, LV_SCR_LOAD_ANIM_FADE_IN, 300, 0, true);
     dashboard_create(scr);
-    {                                               /* nut micro Mi Mi gia (ai.c khong chay tren PC) */
+    if (0) {                                        /* 22/12: Mi Mi tam an (nut micro gia, ai.c khong chay tren PC) */
         lv_obj_t *m = lv_obj_create(scr);
         lv_obj_remove_style_all(m);
         lv_obj_set_size(m, 24, 24);

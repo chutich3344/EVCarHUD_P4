@@ -2511,6 +2511,9 @@ static void build_settings(void)
     lv_obj_add_event_cb(snd_row, on_set_btn, LV_EVENT_CLICKED, NULL);
     vol_card = mk_stepper(p, 62, "Âm lượng tiếng tít", &vol_minus, &vol_plus, &lbl_vol, &vol_bar, &vol_fill);
     wk_card = mk_stepper(p, 62 + 76, "Độ nhạy gọi \"Mi Mi\"", &wk_minus, &wk_plus, &lbl_wk, &wk_bar, &wk_fill);
+#if !defined(CONFIG_EVCARHUD_AI) || !CONFIG_EVCARHUD_AI
+    lv_obj_add_flag(wk_card, LV_OBJ_FLAG_HIDDEN);                 /* 22/12: Mi Mi tam an */
+#endif
 
     /* Ket noi: Waze Mod | GOFA */
     p = set_page_obj[PG_LINK];
@@ -3381,7 +3384,8 @@ bool ui_sign_slot(lv_area_t *a, int *lim, bool hide)
 }
 
 lv_obj_t *ui_screen(void) { return scr; }
-int ui_get_limit(void) { return limit; }        /* 22/12 bien dang ap dung (Waze/GOFA > app LANE) cho man ban do */
+bool ui_ext_nav(void) { return wz_on; }        /* 22/12 Waze/GOFA (noi thang HUD) dang dan duong */
+int ui_get_limit(void) { return limit < 0 ? 0 : limit; }        /* 22/12 bien dang ap dung (Waze/GOFA > app LANE) cho man ban do */
 bool ui_get_alert(ui_alert_t *out)               /* canh bao gan nhat Waze/GOFA/VML dang hien */
 {
     if (al_n <= 0 || !out) return false;

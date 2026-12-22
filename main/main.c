@@ -297,7 +297,9 @@ void app_main(void)
     if (!demo) ble_link_start();                             /* cho Waze Mod ket noi qua Bluetooth LE */
     ota_start();                                             /* cap nhat OTA: xac nhan ban moi, man Cap nhat firmware */
     wifi_link_start();                                       /* Wi-Fi da luu: gio NTP + thoi tiet */
+#if CONFIG_EVCARHUD_AI
     ai_start();                                              /* tro ly Mi Mi: nut micro (can Wi-Fi + loa) */
+#endif                                                       /* 22/12: Mi Mi tam an (Kconfig EVCARHUD_AI) */
     usb_cam_start();                                         /* camera USB (thu nghiem): xem truoc + FPS */
     lv_mem_psram_link();
 #if CONFIG_EVCARHUD_LDR

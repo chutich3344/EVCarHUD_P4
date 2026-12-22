@@ -919,6 +919,14 @@ void ble_link_start(void)
 
 int ble_link_state(void) { return s_state; }
 bool ble_link_connected(void) { return conn_count() > 0; }
+/* 22/12: man ban do hien Waze/GOFA co dang gui thang cho HUD khong. Tra 'W' / 'G' neu goi gan nhat < 6 s, 0 neu khong. */
+char ble_src_live(void)
+{
+    uint32_t t = now_ms();
+    if (s_waze && s_waze_ms && t - s_waze_ms < 6000) return 'W';
+    if (s_gofa && s_gofa_ms && t - s_gofa_ms < 6000) return 'G';
+    return 0;
+}
 
 #else  /* Bluetooth tat trong menuconfig */
 

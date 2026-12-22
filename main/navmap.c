@@ -74,6 +74,8 @@ static bool port;                                    /* 22/12: dang ve doc 320x4
 static int SW = UI_W, SH = UI_H;                     /* kich thuoc trang hien tai */
 
 static lv_color_t hx(uint32_t c) { return lv_color_hex(c); }
+char ble_src_live(void) __attribute__((weak));       /* ble_link.c (khong co tren PC) */
+static char src_live(void) { return ble_src_live ? ble_src_live() : 0; }
 
 static void hide(lv_obj_t *o, bool h)
 {
@@ -427,6 +429,11 @@ static void overlay_map(void)
         fmt_m(d, sizeof d, d_rem_m);
         snprintf(b, sizeof b, "%s%s%s", d_eta, d_eta[0] ? " · " : "", d);
     }
+    char sl = src_live();                               /* nguon noi thang HUD dang song: de biet Waze/GOFA co gui khong */
+    if (sl) {
+        size_t k = strlen(b);
+        snprintf(b + k, sizeof b - k, "%s%s", k ? " · " : "", sl == 'W' ? "Waze" : "GOFA");
+    }
     pill_set(pill_eta, b, port ? SW - 16 : 220);
 }
 
@@ -503,7 +510,8 @@ static void tick_cb(lv_timer_t *t)
     /* dang dan duong (tuyen / D1) > lan tu cam (L2) > ban do khong dan (co bit1) */
     bool pos_ok = have_pos && lv_tick_elaps(pos_tick) < MAP_HOLD_MS;
     bool nav_ok = pos_ok && (((pflags & 1) && rt_n > 1) || d_on);   /* app bao het dan (bit0 = 0): bo tuyen cu */
-    bool lane_ok = !nav_ok && lane_tick && lv_tick_elaps(lane_tick) < LANE_HOLD_MS;
+    if (!nav_ok && ui_ext_nav()) pos_ok = false;          /* Waze/GOFA noi thang HUD dang dan, app khong dan: nhuong man dan duong cu (du lan, bien, canh bao) */
+    bool lane_ok = !nav_ok && !ui_ext_nav() && lane_tick && lv_tick_elaps(lane_tick) < LANE_HOLD_MS;
     bool map_ok = nav_ok || (!lane_ok && pos_ok && (pflags & 2));
     int m = map_ok ? 1 : lane_ok ? 2 : 0;
     bool want_port = m && (pflags & 4);                   /* bit2: app chon HUD doc */

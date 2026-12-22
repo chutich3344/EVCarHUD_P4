@@ -183,6 +183,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
       <label>Tốc độ chạy thử<select id="pSim" onchange="setP('simKmh',+this.value)"><option>30</option><option>50</option><option>70</option><option>90</option></select></label>
     </div>
     <button class="go red" onclick="Android.exit()">Thoát app</button>
+    <div class="hint" style="margin-top:14px;text-align:center;font-size:12px">Bản đồ: © OpenStreetMap contributors · OpenMapTiles · OpenFreeMap · MapLibre</div>
   </div>
 </div>
 
@@ -214,7 +215,7 @@ let map,follow=true,ready=false;
 const ST='https://tiles.openfreemap.org/styles/liberty';
 const RASTER={version:8,sources:{o:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,attribution:'© OpenStreetMap'}},layers:[{id:'o',type:'raster',source:'o'}]};
 function initMap(){
-  try{map=new maplibregl.Map({container:'map',style:ST,center:[106.70,10.78],zoom:13,attributionControl:{compact:true}})}catch(e){toast('Không tải được bản đồ');return}
+  try{map=new maplibregl.Map({container:'map',style:ST,center:[106.70,10.78],zoom:13,attributionControl:false})}catch(e){toast('Không tải được bản đồ');return}
   let fell=false;map.on('error',e=>{if(!ready&&!fell&&e&&e.error&&String(e.error.message||'').match(/style|fetch/i)){fell=true;map.setStyle(RASTER)}});
   map.on('load',()=>{ready=true;addLayers()});
   map.on('style.load',()=>{if(ready)addLayers()});
@@ -386,7 +387,7 @@ function fillSettings(){
   $('sHudName').textContent=pv('hudName','')||'Chưa chọn';fillLive();
 }
 let camOk=null;
-function fillLive(){$('sHud').textContent=st.hud||'—';$('sWz').textContent=st.waze||'—';if(st.hudName)$('sHudName').textContent=st.hudName;
+function fillLive(){$('sHud').textContent=st.hud||'—';$('sWz').textContent=(st.waze||'—')+(st.wzDiag?' · '+st.wzDiag:'');if(st.hudName)$('sHudName').textContent=st.hudName;
   let c={};try{c=JSON.parse(Android.camState())}catch(e){}
   $('camNow').textContent=c.ok?'✓ '+c.ssid:(c.text||'Chưa nối camera');
   $('camDual').textContent=c.dual?'Được (máy có 2 Wi-Fi)':'Không (nối cam sẽ cắt AA)';$('camDual').style.color=c.dual?'#5CF08F':'#FFC21A';

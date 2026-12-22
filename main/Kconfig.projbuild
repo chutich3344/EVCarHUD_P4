@@ -112,6 +112,10 @@ menu "EVCarHUD"
         int "Nut BOOT (board P4: GPIO35)"
         default 35
 
+    config EVCARHUD_AI
+        bool "Tro ly Mi Mi (nut micro, goi 'Mi Mi oi'): tam an vi chua phat trien tiep"
+        default n
+
     config EVCARHUD_AI_URL
         string "Tro ly Mi Mi: dia chi lay WebSocket (evcarhud-web /api/ai/ota/)"
         default "https://evcarhud.com/api/ai/ota/"
