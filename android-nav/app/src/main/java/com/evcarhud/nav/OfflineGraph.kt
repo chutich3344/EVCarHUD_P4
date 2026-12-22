@@ -370,10 +370,9 @@ class OfflineGraph(file: File) {
             // chi co 1 loi di tiep nhung doi ten duong va bẻ goc ro (vd cuoi hem ra duong mot chieu): van bao re
             if (a < 65 || segName(inS) == segName(s)) return null
         }
-        if (a < 28) {
-            // re nhanh nhe tai nga 3 (fork) khi co nhanh gan cung huong
-            return null
-        }
+        if (a < 28) return null
+        // cung ten duong, chi lech nhe (tach nhanh / dai phan cach): khong bao
+        if (a <= 50 && nm.isNotEmpty() && nm == segName(inS)) return null
         val code = when {
             a > 160 -> 8
             a > 125 -> if (d < 0) 6 else 7
