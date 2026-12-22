@@ -402,7 +402,7 @@ object Core {
         val p = ByteArray(17); p[0] = 'P'.code.toByte()
         le32(p, 1, (x * 100).roundToInt()); le32(p, 5, (y * 100).roundToInt())
         le16(p, 9, ((brg % 360) * 100).roundToInt()); le16(p, 11, (kmh * 10).roundToInt().coerceIn(0, 65000))
-        le16(p, 13, idx); p[15] = limitNow().coerceIn(0, 255).toByte(); p[16] = ((if (active) 1 else 0) or (if (prefs.mapIdle) 2 else 0)).toByte()   // bit1: hien ban do ca khi khong dan
+        le16(p, 13, idx); p[15] = limitNow().coerceIn(0, 255).toByte(); p[16] = ((if (active) 1 else 0) or (if (prefs.mapIdle) 2 else 0) or (if (prefs.hudPortrait) 4 else 0)).toByte()   // bit1: ban do ca khi khong dan, bit2: HUD doc
         hud.pos(p)
     }
 
@@ -415,7 +415,7 @@ object Core {
             tk++
             if (sim && active) simStep(0.2)
             val fresh = hasFix && SystemClock.elapsedRealtime() - fixAt < 5000
-            if (fresh && (active || prefs.mapIdle)) sendPos()
+            if (fresh && (active || prefs.mapIdle || prefs.hudPortrait)) sendPos()   // HUD doc: man lan cung can co bit2
             if (tk % 5 == 0) {
                 osmLimit()
                 val now = SystemClock.elapsedRealtime()

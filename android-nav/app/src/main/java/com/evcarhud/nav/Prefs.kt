@@ -10,11 +10,12 @@ class Prefs(ctx: Context) {
     var hudName: String get() = p.getString("hudName", "") ?: ""; set(v) { p.edit().putString("hudName", v).apply() }
     var routeMode: String get() = p.getString("routeMode", "fast") ?: "fast"; set(v) { p.edit().putString("routeMode", v).apply() }
     val srcWaze get() = p.getBoolean("srcWaze", true)
+    val hudPortrait get() = p.getBoolean("hudPortrait", false)  // HUD gan doc: ban do/lan 320x480
     val mapIdle get() = p.getBoolean("mapIdle", false)          // khong dan duong van day ban do len HUD
     val bubble get() = p.getBoolean("bubble", true)
     val simKmh get() = p.getInt("simKmh", 50)
 
-    private val keys = listOf("srcWaze", "srcVml", "srcGofa", "mapIdle", "bubble", "sound", "simKmh", "camBrand", "camSsid", "camPass", "camRes",
+    private val keys = listOf("srcWaze", "srcVml", "srcGofa", "mapIdle", "hudPortrait", "bubble", "sound", "simKmh", "camBrand", "camSsid", "camPass", "camRes",
         "camMount", "camLens", "idleView", "routeMode", "hudMac", "hudName", "home", "work", "recent")
 
     fun all(): JSONObject {
