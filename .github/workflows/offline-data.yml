@@ -41,13 +41,22 @@ jobs:
           python3 tools/offline/build_graph.py vn.osm.pbf vn-graph.bin
           gzip -9 -k vn-graph.bin
           ls -la vn-graph.bin*
+          echo "GRAPH_RAW=$(stat -c %s vn-graph.bin)" >> "$GITHUB_ENV"
       - name: Kieu + font
         run: python3 tools/offline/style_pack.py style-pack.zip && ls -la style-pack.zip
+      - name: Phat hanh truoc do thi + kieu (de thu som)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view ban-do-offline >/dev/null 2>&1 || gh release create ban-do-offline --prerelease \
+            --target "${GITHUB_SHA}" -t "Bản đồ offline Việt Nam (app Nav)" -n "Gói dữ liệu offline: bản đồ vector, kiểu/font, đồ thị tìm đường ô tô. Dữ liệu © OpenStreetMap contributors (ODbL)."
+          gh release upload ban-do-offline vn-graph.bin.gz style-pack.zip --clobber
       - name: Ban do vector (planetiler)
         run: |
           curl -sSLf -o planetiler.jar https://github.com/onthegomap/planetiler/releases/latest/download/planetiler.jar
+          rm -f vn-graph.bin
           java -Xmx10g -jar planetiler.jar --osm-path=vn.osm.pbf --download --output=vn-tiles.mbtiles --force \
-            --nodemap-type=array --storage=mmap --maxzoom=14 --bounds=102.1,8.3,109.6,23.4
+            --storage=ram --maxzoom=14 --bounds=102.1,8.3,109.6,23.4
           ls -la vn-tiles.mbtiles
       - name: Phat hanh
         env:
@@ -57,7 +66,7 @@ jobs:
           python3 - <<PY
           import json, os
           f = ["vn-tiles.mbtiles", "vn-graph.bin.gz", "style-pack.zip"]
-          json.dump({"ver": "$D", "files": {n: os.path.getsize(n) for n in f}, "graphRaw": os.path.getsize("vn-graph.bin")},
+          json.dump({"ver": "$D", "files": {n: os.path.getsize(n) for n in f}, "graphRaw": int(os.environ.get("GRAPH_RAW", "0"))},
                     open("manifest.json", "w"))
           PY
           cat manifest.json
