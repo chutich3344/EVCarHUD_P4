@@ -45,6 +45,7 @@ object Core {
         hud = HudBle(app) { emitState() }
         hud.onReady = { resendMap() }
         waze = WazeModLink(app, { }) { b -> onWaze(b) }
+        voice = Voice(app)
         if (prefs.hudMac.isNotEmpty()) hud.start(prefs.hudMac) else main.postDelayed({ hudAuto() }, 1500)
         if (prefs.srcWaze) waze.start()
         main.post(tick)
@@ -124,6 +125,7 @@ object Core {
         startedAt = SystemClock.elapsedRealtime()
         if (sim) { lat = r.pts[0]; lon = r.pts[1]; hasFix = true }
         NavService.start(app)
+        vStep = null; vStage = 0; vStartSaid = false
         emitState()
         return true
     }
@@ -206,11 +208,43 @@ object Core {
 
     private fun banner(kind: Char, text: String) {
         hud.text("N1|$kind|${clean(text, 60)}")
+        if (prefs.voice) voice?.say(when (kind) {
+            'A' -> "Bạn đã đến nơi"; 'S' -> "Đã tới điểm dừng"; 'R' -> "Bạn đã đi lệch tuyến. Đang tìm lại đường"; else -> text
+        }, true)
         ui?.invoke("banner", JSONObject().put("kind", kind.toString()).put("text", text))
         if (kind == 'A' || kind == 'S') Beep.play(if (kind == 'A') 3 else 2) else Beep.play(1)
     }
 
     private fun nextStep(): Step? = route?.steps?.firstOrNull { it.at > along + 3 }
+
+    // ------------------------------------------------------------ giong noi
+    var voice: Voice? = null
+    private var vStep: Step? = null; private var vStage = 0; private var vStartSaid = false
+    /** Doc moi buoc re 3 lan: ~500 m (hoac luc bat dau neu gan hon), ~150 m, luc toi. */
+    private fun speakTurn() {
+        val v = voice ?: return
+        val s = nextStep() ?: return
+        val d = (s.at - along).toInt()
+        if (s !== vStep) { vStep = s; vStage = 0 }
+        val name = stepName(s).let { if (it.isEmpty() || it.startsWith("Rẽ") || it.startsWith("Đi")) "" else " vào $it" }
+        val what = Voice.turnText(s.turn, s.exit)
+        val far = if (kmh > 70) 1000 else 500
+        if (!vStartSaid) { vStartSaid = true; v.say("Bắt đầu dẫn đường. Còn ${Voice.distText(remainM().toInt())}"); if (d > far + 100) return }
+        when {
+            vStage < 1 && d in (far / 2 + 50)..(far + 60) -> { vStage = 1; v.say("Còn ${Voice.distText(d)}, $what$name") }
+            vStage < 2 && d in 60..180 -> { vStage = 2; v.say("Phía trước ${Voice.distText(d)}, $what") }
+            vStage < 3 && d < 35 && s.turn != 1 -> { vStage = 3; v.say(what.replaceFirstChar { it.uppercase() } + name) }
+            vStage == 0 && d < far / 2 + 50 -> vStage = 1             // buoc ke sat (vua re xong): bo moc xa
+        }
+    }
+    private var vAlertAt = 0L
+    private fun speakAlert(e1: String) {
+        val p = e1.split('|'); val c = p.getOrNull(1)?.toIntOrNull() ?: return; val d = p.getOrNull(2)?.toIntOrNull() ?: -1
+        val now = SystemClock.elapsedRealtime(); if (now - vAlertAt < 8000) return
+        val t = when (c) { 1 -> "cảnh sát"; 2, 3, in 40..46 -> "camera phạt nguội"; 5 -> "tai nạn"; 6 -> "kẹt xe"; 13 -> "xe dừng bên đường"; else -> return }
+        vAlertAt = now
+        voice?.say(if (d > 0) "Chú ý, $t phía trước ${Voice.distText(d)}" else "Chú ý, $t")
+    }
 
     private fun remainM() = ((route?.dist ?: 0.0) - along).coerceAtLeast(0.0)
     private fun remainS(): Double { val r = route ?: return 0.0; return if (r.dist > 0) r.dur * remainM() / r.dist else 0.0 }
@@ -467,13 +501,15 @@ object Core {
             tk++
             if (sim && active) simStep(0.2)
             val fresh = hasFix && SystemClock.elapsedRealtime() - fixAt < 5000
-            if (fresh && (active || prefs.mapIdle || prefs.hudPortrait)) sendPos()   // HUD doc: man lan cung can co bit2
+            if (fresh && (active || prefs.mapIdle || prefs.hudPortrait || tk % 5 == 0)) sendPos()   // khong dan: 1 lan/giay de HUD hien o "NAV" + biet huong doc
             if (tk % 5 == 0) {
                 osmLimit()
                 val now = SystemClock.elapsedRealtime()
                 val d = d1()
                 if (active || lastD1 != "D1|0") if (d != lastD1 || now - d1At > 3000) { hud.text(d); lastD1 = d; d1At = now }
+                if (active && !arrived && prefs.voice) speakTurn()
                 val e1 = if (wazeFresh()) wzAlert else "E1|-"
+                if (e1 != lastE1 && e1 != "E1|-" && prefs.voice) speakAlert(e1)
                 if (e1 != lastE1 || (e1 != "E1|-" && tk % 15 == 0)) { hud.text(e1); lastE1 = e1 }
                 emitState()
             }

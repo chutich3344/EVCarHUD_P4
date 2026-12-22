@@ -69,32 +69,30 @@ class CamWifi(private val ctx: Context) {
     }
 
     /**
-     * Noi toi mang camera. result: "ok" | "wrong" (sai mat khau / khong noi duoc) | "old" (Android < 10: mo cai dat Wi-Fi).
-     * Tu 2. lan tro di nguoi dung tu nhap mat khau hoac quet QR.
+     * Noi camera kieu LANE (0.1.228 da test): luu Wi-Fi cam (CameraWifi), mo bo nhan hinh (MirrorCam) - no tu xin mang
+     * Wi-Fi cam, dang ky 70mai / vao che do ghi cam guong roi mo RTSP. result: "ok" khi co khung hinh dau, "wrong" khi
+     * khong vao duoc Wi-Fi (sai mat khau / ngoai tam / tu choi), "timeout" khi 35 s chua len hinh.
      */
     fun connect(s: String, pass: String, result: (String) -> Unit) {
         if (Build.VERSION.SDK_INT < 29) { result("old"); return }
-        release()
+        val k = CamEngine.kindOf(s)
         ssid = s; state = "Đang nối $s…"
-        val b = WifiNetworkSpecifier.Builder().setSsid(s)
-        if (pass.isNotEmpty()) b.setWpa2Passphrase(pass)
-        val req = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .setNetworkSpecifier(b.build()).build()
-        var done = false
-        val c = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(n: Network) {
-                net = n; state = "Đã nối $s"
-                main.post { if (!done) { done = true; result("ok") } }
+        CameraWifi.select(k, s, pass)
+        CamEngine.stop()
+        CamEngine.start(ctx, k)
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        val poll = object : Runnable {
+            override fun run() {
+                val dt = android.os.SystemClock.elapsedRealtime() - t0
+                when {
+                    CamEngine.live() -> { state = "Đã nối $s"; net = null; result("ok"); main.postDelayed({ if (CamEngine.viewer == null) CamEngine.stop() }, 3000) }
+                    CameraWifi.failure == k -> { state = "Không nối được $s"; CamEngine.stop(); result("wrong") }
+                    dt > 35000 -> { state = "Chưa lên hình $s"; CamEngine.stop(); result("timeout") }
+                    else -> main.postDelayed(this, 500)
+                }
             }
-            override fun onUnavailable() {
-                net = null; state = "Không nối được $s"
-                main.post { if (!done) { done = true; result("wrong") } }
-            }
-            override fun onLost(n: Network) { if (n == net) { net = null; state = "Mất kết nối $s" } }
         }
-        cb = c
-        try { cm.requestNetwork(req, c, 30000) } catch (e: Exception) { done = true; result("wrong") }
+        main.postDelayed(poll, 800)
     }
 
     /**
@@ -113,14 +111,15 @@ class CamWifi(private val ctx: Context) {
     /** Trang thai that: mang camera app dang giu, hoac Wi-Fi he thong dang la camera da luu / co ten camera. */
     fun status(saved: String): JSONObject {
         val sys = systemSsid()
-        val linked = net != null
+        val linked = CamEngine.live() || (CameraWifi.everOk(ctx, CamEngine.kindOf(saved)) && saved.isNotEmpty())
         val cur = when {
             linked -> ssid
             sys.isNotEmpty() && (sys == saved || CAM.containsMatchIn(sys)) -> sys
             else -> ""
         }
         return JSONObject().put("ok", cur.isNotEmpty()).put("ssid", cur).put("dual", dual()).put("sys", sys)
-            .put("text", if (cur.isNotEmpty()) "Đã nối $cur" else if (state.startsWith("Đang")) state else "Chưa nối camera")
+            .put("live", CamEngine.live())
+            .put("text", if (CamEngine.live()) "Đang lên hình · $cur" else if (state.startsWith("Đang")) state else if (cur.isNotEmpty()) "Đã lưu $cur · tự nối khi cần" else "Chưa nối camera")
     }
 
     fun release() {

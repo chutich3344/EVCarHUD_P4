@@ -17,6 +17,12 @@ button{cursor:pointer}
 .glass{background:rgba(18,22,30,.72);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);border:1px solid rgba(255,255,255,.14);border-radius:22px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
 .top{position:absolute;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));padding:12px}
 .stat{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;margin-bottom:6px;gap:8px}
+.ics{display:flex;gap:6px}
+.sw small{display:block;font-size:12px;font-weight:500;color:#9AA3AE;margin-top:3px;line-height:1.35}
+.sw>span{flex:1;padding-right:10px}
+.ic{min-width:38px;height:30px;padding:0 8px;border-radius:15px;font-size:11px;font-weight:800;letter-spacing:.3px;color:#6B7380;background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.12)}
+.ic.on{color:#0B0D14;background:var(--c,#22C55E);border-color:var(--c,#22C55E);box-shadow:0 0 10px var(--c,#22C55E)}
+.ic.warn{color:#FFC21A;border-color:#FFC21A}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#777;margin-right:6px}
 .dot.ok{background:var(--acc);box-shadow:0 0 8px var(--acc)}
 .dot.warn{background:#FFC21A}
@@ -92,14 +98,16 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
 <!-- TRANG 1: LO TRINH -->
 <div class="page on" id="pg1">
   <div class="top glass">
-    <div class="stat"><span><i class="dot" id="hudDot"></i><span id="hudTxt">HUD</span></span><span><i class="dot" id="wzDot"></i><span id="wzTxt">Waze</span></span><button class="icon" onclick="show('pgS')" aria-label="Cài đặt">⚙</button></div>
+    <div class="stat"><div class="ics">
+      <button class="ic" id="icHud" onclick="openTab('hud')" title="HUD">HUD</button>
+      <button class="ic" id="icWz" style="--c:#33CCFF" onclick="openTab('src')" title="Waze Mod">W</button>
+      <button class="ic" id="icCam" style="--c:#FFC21A" onclick="openTab('cam')" title="Camera hành trình">CAM</button>
+      <button class="ic" id="icGps" style="--c:#5CF08F" title="GPS">GPS</button>
+      <i class="dot" id="hudDot" hidden></i><span id="hudTxt" hidden></span><i class="dot" id="wzDot" hidden></i><span id="wzTxt" hidden></span></div>
+      <button class="icon" onclick="show('pgS')" aria-label="Cài đặt">⚙</button></div>
     <div id="wps"></div>
     <div class="row" style="justify-content:space-between">
       <button class="add" onclick="addStop()">＋ Thêm điểm dừng</button>
-      <span class="row" style="font-size:12px;font-weight:700;color:#9AA3AE">Nguồn:
-        <button class="chip" id="cWaze" style="--c:#33CCFF" onclick="togSrc('srcWaze')">Waze</button>
-        <button class="chip" id="cGofa" style="--c:#FF8A3D" onclick="togSrc('srcGofa')">GOFA</button>
-        <button class="chip" id="cVml" style="--c:#E0313B;--f:#fff" onclick="togSrc('srcVml')">VML</button></span>
     </div>
   </div>
   <div class="sheet glass" id="srch">
@@ -148,6 +156,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
 
   <div class="tab" data-t="src" hidden>
     <div class="card"><h3>Waze Mod</h3><label class="sw">Lấy biển tốc độ + cảnh báo (camera, CSGT, kẹt xe) <input type="checkbox" id="pWaze" onchange="setP('srcWaze',this.checked)"></label>
+      <label class="sw"><span>Waze dẫn cùng điểm đến<small>Bấm Bắt đầu thì app tự mở Waze dẫn tới cùng điểm rồi quay lại. Waze chỉ gửi biển, camera, CSGT đều đặn khi đang dẫn. Kết thúc thì tắt dẫn đường bên Waze.</small></span><input type="checkbox" id="pWzCo" onchange="setP('wazeCo',this.checked)"></label>
       <div class="kv"><span>Trạng thái</span><span id="sWz">—</span></div><button class="ghost" onclick="Android.wazeAllow()">Xin quyền đọc dữ liệu Waze Mod</button></div>
     <div class="card"><h3>GOFA</h3><div class="hint">GOFA không cho app khác đọc dữ liệu, nên GOFA nối thẳng HUD như cũ. HUD tự gộp: thẻ rẽ của app này, cảnh báo của GOFA.</div></div>
     <div class="card"><h3>VietMap Live</h3><div class="hint">Đọc qua widget (giai đoạn 2, dùng lại cách của app LANE).</div></div>
@@ -158,6 +167,8 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
       <div class="kv"><span>Đang nối</span><span id="camNow">—</span></div>
       <div class="kv"><span>Song song Android Auto</span><span id="camDual">—</span></div>
       <button class="go" id="camBtn" onclick="camScan()">Quét camera quanh xe</button>
+      <button class="go sec" onclick="Android.camView()">▶ Xem camera (test hình, khung/giây)</button>
+      <div class="hint">Nối camera dùng nguyên bộ nhận hình của LANE (70mai giữ phiên 3 giây, cam gương Sinjet). App chỉ giữ Wi-Fi camera khi đang xem hoặc đang chạy màn làn.</div>
       <div id="camList"></div>
       <div class="hint">Chạm vào camera: app tự nối bằng mật khẩu mặc định 12345678. Sai mật khẩu thì app hỏi nhập lại hoặc quét mã QR Wi-Fi dán trên camera. Điện thoại vẫn giữ 4G cho bản đồ.</div></div>
     <div class="card"><h3>Tuỳ chọn camera</h3>
@@ -176,12 +187,19 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
 
   <div class="tab" data-t="etc" hidden>
     <div class="card">
-      <label class="sw">Âm báo trên điện thoại<input type="checkbox" id="pSound" onchange="setP('sound',this.checked)"></label>
-      <label class="sw">Bong bóng nổi khi chạy nền<input type="checkbox" id="pBub" onchange="setP('bubble',this.checked);if(this.checked&&!Android.overlayOk())$('ov').classList.add('on')"></label>
-      <label class="sw">Bản đồ lên HUD cả khi không dẫn đường<input type="checkbox" id="pIdle" onchange="setP('mapIdle',this.checked)"></label>
-      <label class="sw">Bắt đầu dẫn: mở Waze dẫn cùng điểm đến (để có biển, camera khi chạy nền)<input type="checkbox" id="pWzCo" onchange="setP('wazeCo',this.checked)"></label>
-      <label class="sw">HUD gắn dọc (bản đồ/làn quay dọc 320x480)<input type="checkbox" id="pPort" onchange="setP('hudPortrait',this.checked)"></label>
-      <label>Tốc độ chạy thử<select id="pSim" onchange="setP('simKmh',+this.value)"><option>30</option><option>50</option><option>70</option><option>90</option></select></label>
+      <h3>Màn HUD</h3>
+      <label class="sw"><span>HUD gắn dọc<small>Bật nếu HUD đặt đứng: màn bản đồ và màn làn quay dọc 320x480. Đồng hồ, cài đặt trên HUD vẫn nằm ngang.</small></span><input type="checkbox" id="pPort" onchange="setP('hudPortrait',this.checked)"></label>
+      <label class="sw"><span>Bản đồ khi không dẫn đường<small>Không đặt điểm đến, HUD vẫn hiện bản đồ quanh xe thay cho màn đồng hồ.</small></span><input type="checkbox" id="pIdle" onchange="setP('mapIdle',this.checked)"></label>
+    </div>
+    <div class="card">
+      <h3>Âm thanh</h3>
+      <label class="sw"><span>Chỉ đường bằng giọng nói<small>Đọc hướng rẽ trước 500 m, 150 m và lúc rẽ; báo đi sai đường, tìm lại đường, đã đến nơi, camera phạt nguội.</small></span><input type="checkbox" id="pVoice" onchange="setP('voice',this.checked)"></label>
+      <label class="sw"><span>Tiếng tít<small>Tít ngắn khi có cảnh báo mới hoặc vượt tốc độ.</small></span><input type="checkbox" id="pSound" onchange="setP('sound',this.checked)"></label>
+    </div>
+    <div class="card">
+      <h3>Khi app chạy nền</h3>
+      <label class="sw"><span>Bong bóng tốc độ<small>Vòng tốc độ nổi trên app khác (Waze, Android Auto…) khi app Nav chạy nền. Chạm để mở menu.</small></span><input type="checkbox" id="pBub" onchange="setP('bubble',this.checked);if(this.checked&&!Android.overlayOk())$('ov').classList.add('on')"></label>
+      <label>Tốc độ chạy thử (nút Chạy thử ở trang xem tuyến)<select id="pSim" onchange="setP('simKmh',+this.value)"><option>30</option><option>50</option><option>70</option><option>90</option></select></label>
     </div>
     <button class="go red" onclick="Android.exit()">Thoát app</button>
     <div class="hint" style="margin-top:14px;text-align:center;font-size:12px">Bản đồ: © OpenStreetMap contributors · OpenMapTiles · OpenFreeMap · MapLibre</div>
@@ -314,7 +332,17 @@ function pick(x){W[act]={name:x.name,addr:x.addr,lat:x.lat,lon:x.lon};
   if(map)map.flyTo({center:[x.lon,x.lat],zoom:14});}
 function useMe(){W[0]={me:true,name:'Vị trí của tôi'};act=W.length-1;renderW()}
 async function pickOnMap(ll){if(cur()!=='pg1')return;const name=await call('reverse',ll.lat,ll.lng);pick({name,addr:'Chọn trên bản đồ',lat:ll.lat,lon:ll.lng})}
-function syncChips(){[['cWaze','srcWaze',true],['cGofa','srcGofa',true],['cVml','srcVml',false]].forEach(([id,k,d])=>$(id).classList.toggle('on',!!pv(k,d)))}
+function syncChips(){}
+function openTab(t){show('pgS');const b=document.querySelector('#tabs button[data-t='+t+']');b&&b.click()}
+/* thanh tren: chi icon trang thai (sang = dang noi), cham de vao dung muc Cai dat */
+function icons(o){
+  const set=(id,on,warn,tip)=>{const e=$(id);e.classList.toggle('on',!!on);e.classList.toggle('warn',!on&&!!warn);e.title=tip};
+  set('icHud',o.hudOk,o.hud&&o.hud.startsWith('Đang'),o.hudOk?(o.hudMap?'HUD đã nối':'HUD firmware cũ'):'HUD chưa nối');
+  set('icWz',o.wazeOk,o.waze&&o.waze!=='tắt','Waze: '+(o.waze||''));
+  let c={};try{c=JSON.parse(Android.camState())}catch(e){}
+  set('icCam',c.live,c.ok,c.text||'');
+  set('icGps',o.fix,false,o.fix?'Có GPS':'Chưa có GPS');
+}
 function togSrc(k){const d={srcWaze:true,srcGofa:true,srcVml:false}[k];setP(k,!pv(k,d));if(k==='srcVml'&&P.srcVml)toast('VietMap Live: giai đoạn 2')}
 function drawPlan(){if(!ready)return;const f=[];W.forEach((w,i)=>{const p=w.me?(st.fix?[st.lon,st.lat]:null):(w.lat!==undefined?[w.lon,w.lat]:null);if(p)f.push({type:'Feature',properties:{c:i===0?'#2F9BFF':i===W.length-1?'#E0313B':'#FFC21A'},geometry:{type:'Point',coordinates:p}})});map.getSource('pts').setData(fc(f))}
 
@@ -369,7 +397,7 @@ function renderNav(s){
 let st={fix:false},lastFix=0;
 window.onEvt=(t,o)=>{
   if(t==='state'){st=o;
-    $('hudDot').className='dot '+(o.hudOk?'ok':'warn');$('hudTxt').textContent=o.hudOk?(o.hudMap?'HUD · bản đồ':'HUD (fw cũ)'):(o.hud&&o.hud.startsWith('Đang')?'Đang nối HUD…':'HUD chưa nối');
+    icons(o);$('hudDot').className='dot '+(o.hudOk?'ok':'warn');$('hudTxt').textContent=o.hudOk?(o.hudMap?'HUD · bản đồ':'HUD (fw cũ)'):(o.hud&&o.hud.startsWith('Đang')?'Đang nối HUD…':'HUD chưa nối');
     $('wzDot').className='dot '+(o.wazeOk?'ok':'');$('wzTxt').textContent=o.wazeOk?'Waze Mod':o.waze==='tắt'?'Waze tắt':/quyền/.test(o.waze||'')?'Waze: bấm xin quyền':'Waze chưa nối';
     if(cur()==='pgS')fillLive();
     if(o.fix){car(o.lon,o.lat,o.brg);link(o);if(!lastFix&&map&&cur()==='pg1')map.jumpTo({center:[o.lon,o.lat],zoom:14});lastFix=1;drawPlan()}
@@ -383,7 +411,7 @@ window.onEvt=(t,o)=>{
 /* ---------- cai dat ---------- */
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tab').forEach(t=>t.hidden=t.dataset.t!==b.dataset.t)});
 function fillSettings(){
-  $('pWaze').checked=pv('srcWaze',true);$('pSound').checked=pv('sound',true);$('pBub').checked=pv('bubble',true);$('pIdle').checked=pv('mapIdle',false);$('pPort').checked=pv('hudPortrait',false);$('pWzCo').checked=pv('wazeCo',true);
+  $('pWaze').checked=pv('srcWaze',true);$('pSound').checked=pv('sound',true);$('pBub').checked=pv('bubble',true);$('pIdle').checked=pv('mapIdle',false);$('pPort').checked=pv('hudPortrait',false);$('pWzCo').checked=pv('wazeCo',true);$('pVoice').checked=pv('voice',true);
   $('pCam').value=pv('camBrand','70mai');camOk=null;$('pLens').value=pv('camLens','front');$('pRes').value=pv('camRes','720p');$('pMount').value=pv('camMount','mid');$('pSim').value=String(pv('simKmh',50));
   $('sHudName').textContent=pv('hudName','')||'Chưa chọn';fillLive();
 }
@@ -411,6 +439,7 @@ async function camGo(ssid,pass){camTry=ssid;$('camNow').textContent='Đang nối
   const r=await call('camConnect',ssid,pass);
   if(r==='ok'){$('camNow').textContent='✓ '+ssid;$('camList').innerHTML='';camOk=null;setP('camSsid',ssid);if(/^mirror/i.test(ssid))setP('camBrand','mirror');else if(/70mai/i.test(ssid))setP('camBrand','70mai');$('pCam').value=pv('camBrand','70mai');pwClose();toast('Đã nối '+ssid)}
   else if(r==='old'){toast('Android 9 trở xuống: chọn mạng camera trong Wi-Fi');Android.openWifi()}
+  else if(r==='timeout'){$('camNow').textContent='Chưa lên hình';toast('Vào được Wi-Fi nhưng 35 giây chưa có hình. Bấm “Xem camera” để xem nhật ký.')}
   else{$('camNow').textContent='Chưa nối';$('pwT').textContent='Không nối được '+ssid;$('pwH').textContent=pass?'Mật khẩu 12345678 không đúng. Nhập mật khẩu khác hoặc quét mã QR trên camera / trong app hãng.':'Nhập mật khẩu hoặc quét mã QR.';$('pwI').value='';$('pw').classList.add('on')}}
 function pwOk(){const p=$('pwI').value.trim();if(p.length<8)return toast('Mật khẩu Wi-Fi tối thiểu 8 ký tự');$('pw').classList.remove('on');camGo(camTry,p)}
 function pwClose(){$('pw').classList.remove('on')}

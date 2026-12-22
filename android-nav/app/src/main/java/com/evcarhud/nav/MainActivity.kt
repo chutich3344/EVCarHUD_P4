@@ -153,6 +153,7 @@ class MainActivity : Activity() {
                 cb(id, JSONObject.quote(r))
             }
         }
+        @JavascriptInterface fun camView() = runOnUiThread { startActivity(Intent(this@MainActivity, CamTestActivity::class.java)) }
         @JavascriptInterface fun camState(): String = Core.cam.status(Core.prefs.all().optString("camSsid")).toString()
         @JavascriptInterface fun openWifi() = runOnUiThread {
             startActivity(Intent(if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS))

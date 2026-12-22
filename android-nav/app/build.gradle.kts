@@ -39,4 +39,16 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    defaultConfig { ndk { abiFilters += listOf("arm64-v8a") } }
+    // ffmpeg (bytedeco) nhu LANE: dong goi nen + giai nen khi cai (OPPO / Android 15 "Parsing failed" neu khong)
+    packaging { jniLibs { useLegacyPackaging = true; pickFirsts += listOf("**/*.so") } }
+}
+
+// Bo nhan hinh camera chep tu LANE (MirrorCam / Mai70Cam): ffmpeg qua JavaCV, cung phien ban LANE 0.1.228
+dependencies {
+    implementation("org.bytedeco:javacv:1.5.10") { isTransitive = false }
+    implementation("org.bytedeco:javacpp:1.5.10")
+    implementation("org.bytedeco:javacpp:1.5.10:android-arm64")
+    implementation("org.bytedeco:ffmpeg:6.1.1-1.5.10")
+    implementation("org.bytedeco:ffmpeg:6.1.1-1.5.10:android-arm64")
 }

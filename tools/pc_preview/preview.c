@@ -148,6 +148,16 @@ int main(int argc, char **argv)
     if (force >= 0) ui_set_mode(force);
     run(400);
     navmap_init();                                 /* 22/12 man ban do (tren board: main.c) */
+    if (getenv("NMCHIP")) {                         /* 22/12: o "NAV" khi app EVCarHUD Nav dang noi */
+        ui_set_time(20, 51, 1);
+        ui_set_phone(true);
+        uint8_t c0[2] = {'C', 0};
+        for (int i = 0; i < 40; i++) { navmap_on_bin(c0, 2); run(100); }
+        snprintf(p, sizeof p, "%s/nav_chip_cho.bmp", dir); save_bmp(p);
+        for (int i = 0; i < 30; i++) { ui_set_speed(42); navmap_on_bin(c0, 2); run(100); }
+        snprintf(p, sizeof p, "%s/nav_chip_chay.bmp", dir); save_bmp(p);
+        return 0;
+    }
     if (getenv("NAVMAP")) {                         /* 22/12: man ban do dan duong + lan tu cam -> nm_*.bmp */
         if (getenv("NMDAY")) ui_set_mode(UI_MODE_DAY);
         ui_set_time(8, 42, 1);

@@ -40,7 +40,7 @@ static int rt_n, rt_total, wp_n, way_cnt;
 /* vi tri xe (m, dong / bac so voi goc 'O'), huong 0 = bac, cung chieu kim dong ho */
 static float tx, ty, th_deg, cx_, cy_, ch_deg;      /* t*: muc tieu tu goi; c*: dang ve (mem) */
 static int spd_kmh, lim_kmh, rt_idx = -1;
-static uint32_t pos_tick, lane_tick, al_tick, ban_tick, ban_ms;
+static uint32_t bin_tick, pos_tick, lane_tick, al_tick, ban_tick, ban_ms;
 static bool have_pos;
 static uint8_t pflags;                                   /* bit0 dang dan, bit1 hien ban do ca khi khong dan, bit2 HUD doc, bit3 bien uoc tinh */
 static float zoom = 0.55f;
@@ -523,6 +523,7 @@ static void tick_cb(lv_timer_t *t)
         NM_LOG("trang %d", m);
     }
     if (ban && !lv_obj_has_flag(ban, LV_OBJ_FLAG_HIDDEN) && lv_tick_elaps(ban_tick) > ban_ms) hide(ban, true);
+    ui_set_nav_app(bin_tick && lv_tick_elaps(bin_tick) < 8000);   /* o "NAV" tren HUD: app Nav dang gui */
     if (!m) return;
     float dt = TICK_MS / 1000.f;
     if (m == 1) {
@@ -671,6 +672,7 @@ void navmap_on_bin(const uint8_t *b, size_t n)
 {
     if (!n || !rt) return;
     board_ui_lock();
+    bin_tick = lv_tick_get() | 1;
     switch (b[0]) {
     case 'O':                                   /* goc moi: xoa het */
         rt_n = rt_total = wp_n = way_cnt = 0;
@@ -743,6 +745,7 @@ static int split(char *s, char **f, int max)
 bool navmap_on_text(const char *s, size_t n)
 {
     if (n < 3 || s[2] != '|') return false;
+    if (!strncmp(s, "L2|", 3) || !strncmp(s, "N1|", 3)) bin_tick = lv_tick_get() | 1;   /* chi app Nav gui L2/N1 */
     char b[200], *f[12] = {0};
     if (n >= sizeof b) n = sizeof b - 1;
     memcpy(b, s, n);

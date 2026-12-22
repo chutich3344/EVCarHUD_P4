@@ -96,6 +96,9 @@ static int mic_x_top = -1, mic_x_sb = -1;         /* cho nut tren thanh tren man
 static void place_mic(void);
 static lv_obj_t *top, *top_line, *t_clock, *t_street, *t_badge, *t_gps_dot, *t_src, *t_src_l, *t_lane, *t_lane_l;
 static bool lane_ui;                              /* 03/12: app LANE dang gui goi */
+static bool nav_app;                              /* 22/12: app EVCarHUD Nav dang gui ban do (o "NAV" xanh) */
+#define CHIP3_ON (lane_ui || nav_app)
+#define CHIP3_TXT (lane_ui ? "LANE" : "NAV")
 static void lane_chip_style(lv_obj_t *chip, lv_obj_t *lab);
 /* Phan tren cac man chay: toc do (so to, khung rong co dinh can phai) + "km/h" | bien gioi han, chia doi man hinh */
 typedef struct {
@@ -1188,8 +1191,8 @@ static void render_top(void)
     bool g = src == UI_SRC_GOFA;
     const char *sn = g ? "GOFA" : "waze";
     int gw = text_w(sn, &ui_font_cap12) + 12;
-    int lw = lane_ui ? text_w("LANE", &ui_font_cap12) + 12 : 0;
-    int chips = gw + (lane_ui ? 5 + lw : 0);                      /* o nguon + o LANE (ben phai cung) */
+    int lw = CHIP3_ON ? text_w(CHIP3_TXT, &ui_font_cap12) + 12 : 0;
+    int chips = gw + (CHIP3_ON ? 5 + lw : 0);                      /* o nguon + o LANE (ben phai cung) */
     int right_x = UI_W - PAD - chips - 6 - 8;                     /* mep trai cham GPS */
     if (mic_btn) {                                                /* 16/11: nut micro Mi Mi nam tren thanh tren, khong de len the bien */
         right_x -= 8 + 24;
@@ -1246,8 +1249,8 @@ static void render_top(void)
     src_chip_style(t_src, t_src_l, g);
     lv_obj_set_width(t_src, gw);
     lv_obj_set_x(t_src, UI_W - PAD - chips);
-    show(t_lane, lane_ui);
-    if (lane_ui) {
+    show(t_lane, CHIP3_ON);
+    if (CHIP3_ON) {
         lv_obj_set_width(t_lane, lw);
         lv_obj_set_x(t_lane, UI_W - PAD - lw);
         lane_chip_style(t_lane, t_lane_l);
@@ -2792,7 +2795,8 @@ static void sb_wifi_cb(lv_event_t *e) { (void)e; ui_open_wifi(); }
 /* o "LANE" (app LANE dang gui goi): tim, chu trang */
 static void lane_chip_style(lv_obj_t *chip, lv_obj_t *lab)
 {
-    lv_obj_set_style_bg_color(chip, lv_color_hex(0x7C5CFF), 0);
+    if (strcmp(lv_label_get_text(lab), CHIP3_TXT)) lv_label_set_text(lab, CHIP3_TXT);
+    lv_obj_set_style_bg_color(chip, lv_color_hex(lane_ui ? 0x7C5CFF : 0x1677E8), 0);   /* LANE tim, NAV xanh duong */
     lv_obj_set_style_text_color(lab, lv_color_white(), 0);
 }
 
@@ -2907,9 +2911,9 @@ static void render_standby(void)
     bool g = src == UI_SRC_GOFA;
     const char *sn = g ? "GOFA" : "waze";
     int x = UI_W - PAD;
-    show(sb_lane, lane_ui);
-    if (lane_ui) {
-        int lw = text_w("LANE", &ui_font_cap12) + 12;
+    show(sb_lane, CHIP3_ON);
+    if (CHIP3_ON) {
+        int lw = text_w(CHIP3_TXT, &ui_font_cap12) + 12;
         x -= lw;
         lv_obj_set_width(sb_lane, lw);
         lv_obj_set_x(sb_lane, x);
@@ -3384,6 +3388,13 @@ bool ui_sign_slot(lv_area_t *a, int *lim, bool hide)
 }
 
 lv_obj_t *ui_screen(void) { return scr; }
+void ui_set_nav_app(bool on)                     /* 22/12 app EVCarHUD Nav dang gui (navmap.c) */
+{
+    if (on == nav_app) return;
+    nav_app = on;
+    render_standby();
+    if (screen != SCR_STANDBY) render_top();
+}
 bool ui_ext_nav(void) { return wz_on; }        /* 22/12 Waze/GOFA (noi thang HUD) dang dan duong */
 int ui_get_limit(void) { return limit < 0 ? 0 : limit; }        /* 22/12 bien dang ap dung (Waze/GOFA > app LANE) cho man ban do */
 bool ui_get_alert(ui_alert_t *out)               /* canh bao gan nhat Waze/GOFA/VML dang hien */

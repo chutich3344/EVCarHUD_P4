@@ -38,6 +38,7 @@ enum { UI_LEVEL_OK = 0, UI_LEVEL_NEAR = 1, UI_LEVEL_OVER = 2 };   /* toc do so v
 
 void dashboard_create(lv_obj_t *screen);
 lv_obj_t *ui_screen(void);                               /* man bang dieu khien (dashboard_create) */
+void ui_set_nav_app(bool on);                   /* 22/12: o "NAV" tren thanh trang thai khi app Nav dang gui */
 bool ui_ext_nav(void);                          /* 22/12: Waze/GOFA noi thang HUD dang dan duong */
 int ui_get_limit(void);                         /* 22/12: bien toc do dang ap dung (0: khong co) */
 bool ui_get_alert(ui_alert_t *out);             /* 22/12: canh bao Waze/GOFA/VML gan nhat */
