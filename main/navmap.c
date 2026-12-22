@@ -42,6 +42,7 @@ static float tx, ty, th_deg, cx_, cy_, ch_deg;      /* t*: muc tieu tu goi; c*: 
 static int spd_kmh, lim_kmh, rt_idx = -1;
 static uint32_t pos_tick, lane_tick, al_tick, ban_tick, ban_ms;
 static bool have_pos;
+static uint8_t pflags;                                   /* bit0 dang dan, bit1 hien ban do ca khi khong dan */
 static float zoom = 0.55f;
 
 /* D1 */
@@ -446,7 +447,7 @@ static void tick_cb(lv_timer_t *t)
     static unsigned k;
     k++;
     blink_on = (lv_tick_get() / 400) & 1;
-    bool map_ok = have_pos && lv_tick_elaps(pos_tick) < MAP_HOLD_MS && (rt_n > 1 || d_on);
+    bool map_ok = have_pos && lv_tick_elaps(pos_tick) < MAP_HOLD_MS && (rt_n > 1 || d_on || (pflags & 2));
     bool lane_ok = !map_ok && lane_tick && lv_tick_elaps(lane_tick) < LANE_HOLD_MS;
     int m = map_ok ? 1 : lane_ok ? 2 : 0;
     if (m != mode) {
@@ -650,6 +651,7 @@ void navmap_on_bin(const uint8_t *b, size_t n)
         int ix = (uint16_t)rd16(b + 13);
         rt_idx = ix == 0xFFFF ? -1 : ix;
         lim_kmh = b[15];
+        pflags = b[16];
         if (!have_pos) { cx_ = tx; cy_ = ty; ch_deg = th_deg; have_pos = true; }
         pos_tick = lv_tick_get();
         break;

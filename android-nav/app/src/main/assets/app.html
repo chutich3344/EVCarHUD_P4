@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>EVCarHUD Nav</title>
+<link rel="stylesheet" href="maplibre/maplibre-gl.css">
+<script src="maplibre/maplibre-gl.js"></script>
+<style>
+:root{color-scheme:dark;--acc:#22C55E;--blue:#2F9BFF}
+*{box-sizing:border-box;min-width:0;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#0B0D14;color:#fff;font:15px/1.45 system-ui,Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit;border:0;background:none}
+button{cursor:pointer}
+#map{position:absolute;inset:0}
+.page{position:absolute;inset:0;display:none;pointer-events:none}
+.page.on{display:block}
+.page>*{pointer-events:auto}
+.glass{background:rgba(18,22,30,.72);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);border:1px solid rgba(255,255,255,.14);border-radius:22px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.top{position:absolute;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));padding:12px}
+.stat{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;margin-bottom:6px;gap:8px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#777;margin-right:6px}
+.dot.ok{background:var(--acc);box-shadow:0 0 8px var(--acc)}
+.dot.warn{background:#FFC21A}
+.wp{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 8px;border-radius:14px;width:100%;text-align:left;font-weight:600}
+.wp.act{background:rgba(34,197,94,.18);box-shadow:inset 0 0 0 1px rgba(34,197,94,.6)}
+.wp .k{flex:none;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#000}
+.wp .t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wp .t.ph{color:#9AA3AE;font-weight:500}
+.wp .x{flex:none;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.1)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.add{min-height:38px;padding:0 10px;border-radius:14px;font-weight:700;color:#9EF0C0;font-size:14px}
+.chip{min-height:34px;padding:0 12px;border-radius:17px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);font-weight:800;font-size:13px}
+.chip.on{background:var(--c,#22C55E);border-color:var(--c,#22C55E);color:var(--f,#04210F)}
+.icon{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.1);display:flex;align-items:center;justify-content:center;font-size:18px}
+.sheet{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));padding:12px 14px 14px;max-height:62%;overflow:auto}
+.pl{display:flex;align-items:center;gap:10px;min-height:48px;width:100%;text-align:left;border-bottom:1px solid rgba(255,255,255,.08)}
+.pl:last-child{border:0}
+.pl i{flex:none;width:30px;height:30px;border-radius:50%;background:rgba(34,197,94,.2);display:flex;align-items:center;justify-content:center;font-style:normal}
+.pl b{display:block;font-weight:700;font-size:14px}.pl small{display:block;color:#9AA3AE;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.go{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;border-radius:25px;background:var(--acc);color:#04210F;font-weight:800;font-size:16px;margin-top:10px}
+.go:disabled{opacity:.4}
+.go.red{background:#E0313B;color:#fff}
+.go.sec{background:rgba(255,255,255,.1);color:#fff}
+.ghost{min-height:40px;padding:0 14px;border-radius:20px;background:rgba(255,255,255,.1);font-weight:700;font-size:13px}
+.big{font-size:28px;font-weight:800;line-height:1.1}
+.big small{font-size:15px;font-weight:600;color:#C9D6CE}
+.seg{display:flex;gap:6px;margin:10px 0 6px}
+.seg button{flex:1;min-height:36px;border-radius:12px;background:rgba(255,255,255,.08);font-weight:700;font-size:13px}
+.seg button.on{background:var(--acc);color:#04210F}
+.hint{font-size:12px;color:#9AA3AE;margin-top:4px}
+input.q{width:100%;min-height:46px;border-radius:14px;background:rgba(255,255,255,.08);padding:0 14px;font-size:16px;outline:none;border:1px solid rgba(255,255,255,.15)}
+/* trang dan duong */
+.pturn{position:absolute;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));padding:10px 14px;display:flex;align-items:center;gap:12px;background:rgba(22,163,74,.9);border-radius:22px}
+.pturn .a{font-size:40px;line-height:1;width:48px;text-align:center}
+.pturn .m{font-size:30px;font-weight:800;line-height:1}
+.pturn .s{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ring{position:absolute;right:12px;top:calc(120px + env(safe-area-inset-top));width:84px;height:84px;border-radius:50%;background:#0A0B0F;border:5px solid var(--rc,#22C55E);box-shadow:0 0 18px var(--rc,#22C55E);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.ring b{font-size:32px;font-weight:800;color:var(--rc,#22C55E)}.ring small{font-size:10px;font-weight:700;margin-top:2px}
+.ring.over{animation:bl .8s steps(1) infinite}
+@keyframes bl{50%{border-color:#5A1416;box-shadow:none}}
+.mini{position:absolute;left:-46px;bottom:-26px;width:60px;height:60px;border-radius:50%;background:#fff;border:6px solid #E01E26;color:#000;font-weight:800;font-size:22px;display:flex;align-items:center;justify-content:center}
+.wcard{position:absolute;right:58px;top:calc(130px + env(safe-area-inset-top));width:min(300px,calc(100% - 80px));min-height:64px;border-radius:18px;background:#0A0B0F;border:3px solid var(--wc,#FFC21A);padding:8px 74px 8px 12px;display:none}
+.wcard.on{display:block}
+.wcard .t{font-size:12px;font-weight:800;color:var(--wc,#FFC21A)}.wcard .m{font-size:17px;font-weight:800}
+.recenter{position:absolute;right:12px;bottom:calc(150px + env(safe-area-inset-bottom))}
+.banner{position:absolute;left:16px;right:16px;top:40%;padding:16px;text-align:center;font-size:20px;font-weight:800;border-radius:20px;background:rgba(18,22,30,.95);border:2px solid var(--acc);display:none;z-index:9}
+.banner.on{display:block}
+.toast{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);background:#000c;padding:10px 16px;border-radius:20px;font-size:14px;display:none;z-index:10;max-width:90%}
+/* cai dat */
+#pgS{background:#0B0D14;overflow:auto;pointer-events:auto;padding:calc(12px + env(safe-area-inset-top)) 12px 40px}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin:10px 0}
+.tabs button{flex:none;min-height:36px;padding:0 12px;border-radius:18px;background:rgba(255,255,255,.08);font-weight:700;font-size:13px}
+.tabs button.on{background:var(--acc);color:#04210F}
+.card{background:#12151F;border:1px solid #2A2D38;border-radius:18px;padding:14px;margin-bottom:10px}
+.card h3{font-size:15px;margin-bottom:6px}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #1e222c;font-size:14px}
+.kv:last-child{border:0}.kv span:first-child{color:#9AA3AE}.kv span:last-child{text-align:right;font-weight:700}
+.sw{display:flex;justify-content:space-between;align-items:center;min-height:46px;gap:10px;font-size:14px}
+.sw input{width:46px;height:26px;accent-color:var(--acc)}
+select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;border:1px solid #2A2D38;padding:0 10px;margin-top:4px}
+.tier{font-size:44px;font-weight:900;color:var(--acc)}
+.maplibregl-ctrl-attrib{font-size:10px}
+</style></head>
+<body>
+<div id="map"></div>
+
+<!-- TRANG 1: LO TRINH -->
+<div class="page on" id="pg1">
+  <div class="top glass">
+    <div class="stat"><span><i class="dot" id="hudDot"></i><span id="hudTxt">HUD</span></span><span><i class="dot" id="wzDot"></i><span id="wzTxt">Waze</span></span><button class="icon" onclick="show('pgS')" aria-label="Cài đặt">⚙</button></div>
+    <div id="wps"></div>
+    <div class="row" style="justify-content:space-between">
+      <button class="add" onclick="addStop()">＋ Thêm điểm dừng</button>
+      <span class="row" style="font-size:12px;font-weight:700;color:#9AA3AE">Nguồn:
+        <button class="chip" id="cWaze" style="--c:#33CCFF" onclick="togSrc('srcWaze')">Waze</button>
+        <button class="chip" id="cGofa" style="--c:#FF8A3D" onclick="togSrc('srcGofa')">GOFA</button>
+        <button class="chip" id="cVml" style="--c:#E0313B;--f:#fff" onclick="togSrc('srcVml')">VML</button></span>
+    </div>
+  </div>
+  <div class="sheet glass" id="srch">
+    <input class="q" id="q" placeholder="Tìm điểm đến…" oninput="typed()" autocomplete="off">
+    <div id="res" style="margin-top:6px"></div>
+    <button class="go" id="bView" onclick="viewRoute()" disabled>Xem lộ tuyến</button>
+  </div>
+</div>
+
+<!-- TRANG 2: XEM TUYEN -->
+<div class="page" id="pg2">
+  <div class="top glass" style="padding:8px 10px"><div class="row"><button class="icon" onclick="goBack()">←</button><b id="p2t" style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></b></div></div>
+  <div class="sheet glass">
+    <div class="seg" id="mode"><button data-m="fast" class="on">Nhanh nhất</button><button data-m="short">Ngắn nhất</button><button data-m="nohw">Tránh cao tốc</button></div>
+    <div id="alts" class="row" style="margin:4px 0"></div>
+    <div class="big" id="dur">…</div>
+    <div class="hint" id="legs"></div>
+    <button class="go" id="bGo" onclick="startNav(false)" disabled>Bắt đầu dẫn đường</button>
+    <button class="go sec" onclick="startNav(true)">▶ Chạy thử (giả lập xe chạy)</button>
+  </div>
+</div>
+
+<!-- TRANG 3: DAN DUONG -->
+<div class="page" id="pg3">
+  <div class="pturn" id="turn"><div class="a" id="tA">↑</div><div style="flex:1"><div class="m" id="tM">--</div><div class="s" id="tS"></div></div></div>
+  <div class="wcard" id="wc"><div class="t" id="wcT"></div><div class="m" id="wcM"></div></div>
+  <div class="ring" id="ring"><b id="spd">0</b><small>KM/H</small><div class="mini" id="mini" style="display:none"></div></div>
+  <button class="icon recenter glass" onclick="follow=true">◎</button>
+  <div class="sheet glass">
+    <div class="row" style="justify-content:space-between"><div class="big" id="eta">--:--<small> đến</small></div><div style="text-align:right;font-weight:700" id="rem"></div></div>
+    <div class="hint" id="navHint"></div>
+    <div class="row" style="margin-top:8px"><button class="ghost" style="flex:1" onclick="Android.background()">⇱ Chạy nền</button><button class="ghost" style="flex:1;background:#E0313B" onclick="endNav()">Kết thúc</button></div>
+  </div>
+</div>
+
+<!-- CAI DAT -->
+<div class="page" id="pgS">
+  <div class="row"><button class="icon" onclick="goBack()">←</button><b style="font-size:20px">Cài đặt</b></div>
+  <div class="tabs" id="tabs"><button data-t="hud" class="on">HUD</button><button data-t="src">Nguồn tin</button><button data-t="cam">Camera hành trình</button><button data-t="dev">Cấu hình máy</button><button data-t="etc">Khác</button></div>
+
+  <div class="tab" data-t="hud">
+    <div class="card"><h3>HUD đang chọn</h3><div class="kv"><span>Tên</span><span id="sHudName">—</span></div><div class="kv"><span>Trạng thái</span><span id="sHud">—</span></div>
+      <button class="go" onclick="scanHud()">Tìm HUD quanh xe</button><div id="hudList"></div>
+      <div class="hint">App ghi vào dịch vụ EVCarHUD trên cùng kết nối Bluetooth với Waze/GOFA, không chiếm HUD. HUD cần firmware có màn bản đồ (4556d007).</div></div>
+  </div>
+
+  <div class="tab" data-t="src" hidden>
+    <div class="card"><h3>Waze Mod</h3><label class="sw">Lấy biển tốc độ + cảnh báo (camera, CSGT, kẹt xe) <input type="checkbox" id="pWaze" onchange="setP('srcWaze',this.checked)"></label>
+      <div class="kv"><span>Trạng thái</span><span id="sWz">—</span></div><button class="ghost" onclick="Android.wazeAllow()">Xin quyền đọc dữ liệu Waze Mod</button></div>
+    <div class="card"><h3>GOFA</h3><div class="hint">GOFA không cho app khác đọc dữ liệu, nên GOFA nối thẳng HUD như cũ. HUD tự gộp: thẻ rẽ của app này, cảnh báo của GOFA.</div></div>
+    <div class="card"><h3>VietMap Live</h3><div class="hint">Đọc qua widget (giai đoạn 2, dùng lại cách của app LANE).</div></div>
+  </div>
+
+  <div class="tab" data-t="cam" hidden>
+    <div class="card"><h3>Camera hành trình (vẽ làn khi không dẫn đường)</h3>
+      <label>Loại camera<select id="pCam" onchange="setP('camBrand',this.value)"><option value="70mai">70mai (M310 Plus 3K…)</option><option value="mirror">Cam gương (Sinjet / mirror_wifi)</option><option value="phone">Camera điện thoại</option></select></label>
+      <label>Wi-Fi camera<input class="inp" id="pSsid" placeholder="70mai_M310… / mirror_wifi_…" onchange="setP('camSsid',this.value)"></label>
+      <label>Mắt camera<select id="pLens" onchange="setP('camLens',this.value)"><option value="front">Mắt trước</option><option value="rear">Mắt sau</option></select></label>
+      <label>Độ phân giải luồng<select id="pRes" onchange="setP('camRes',this.value)"><option>720p</option><option>1080p</option></select></label>
+      <label>Góc gắn<select id="pMount" onchange="setP('camMount',this.value)"><option value="mid">Giữa kính</option><option value="left">Lệch trái</option><option value="right">Lệch phải</option></select></label>
+      <ol class="hint" style="padding-left:18px;margin-top:8px"><li>Bật camera, chờ phát Wi-Fi.</li><li>Bấm “Mở Wi-Fi”, chọn mạng camera (mật khẩu thường 12345678).</li><li>Quay lại app: AI đọc làn + biển, đẩy lên HUD (giai đoạn 2).</li></ol>
+      <button class="go sec" onclick="Android.openWifi()">Mở Wi-Fi</button></div>
+    <div class="card"><h3>Thử màn làn trên HUD</h3><div class="hint">Gửi dữ liệu làn mẫu 30 giây để xem HUD vẽ (chưa cần camera).</div>
+      <div class="row" style="margin-top:8px"><button class="ghost" style="flex:1" onclick="Android.laneDemo('T')">Làn 2D</button><button class="ghost" style="flex:1" onclick="Android.laneDemo('P')">Làn 3D</button></div></div>
+  </div>
+
+  <div class="tab" data-t="dev" hidden>
+    <div class="card"><h3>Quét cấu hình điện thoại</h3><div class="hint">Đo chip, RAM, bộ tăng tốc AI và tốc độ CPU để chọn cách chạy AI làn (NPU / GPU / CPU).</div>
+      <button class="go" onclick="scanDev()">Quét</button><div id="devOut"></div></div>
+  </div>
+
+  <div class="tab" data-t="etc" hidden>
+    <div class="card">
+      <label class="sw">Âm báo trên điện thoại<input type="checkbox" id="pSound" onchange="setP('sound',this.checked)"></label>
+      <label class="sw">Bong bóng nổi khi chạy nền<input type="checkbox" id="pBub" onchange="setP('bubble',this.checked);if(this.checked&&!Android.overlayOk())Android.overlayPerm()"></label>
+      <label class="sw">Bản đồ lên HUD cả khi không dẫn đường<input type="checkbox" id="pIdle" onchange="setP('mapIdle',this.checked)"></label>
+      <label>Tốc độ chạy thử<select id="pSim" onchange="setP('simKmh',+this.value)"><option>30</option><option>50</option><option>70</option><option>90</option></select></label>
+    </div>
+    <button class="go red" onclick="Android.exit()">Thoát app</button>
+  </div>
+</div>
+
+<div class="banner" id="ban"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+let P={};try{P=JSON.parse(Android.prefs())}catch(e){}
+const pv=(k,d)=>P[k]===undefined?d:P[k];
+function setP(k,v){P[k]=v;Android.setPref(k,JSON.stringify(v));syncChips()}
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2600)}
+/* goi Kotlin co tra loi */
+let cbN=0;const cbs={};window.__cb=(id,v)=>{const f=cbs[id];delete cbs[id];f&&f(v)};
+function call(fn,...a){return new Promise(r=>{const id=++cbN;cbs[id]=r;Android[fn](...a,id)})}
+
+/* ---------- ban do ---------- */
+let map,follow=true,ready=false;
+const ST='https://tiles.openfreemap.org/styles/liberty';
+const RASTER={version:8,sources:{o:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,attribution:'© OpenStreetMap'}},layers:[{id:'o',type:'raster',source:'o'}]};
+function initMap(){
+  try{map=new maplibregl.Map({container:'map',style:ST,center:[106.70,10.78],zoom:13,attributionControl:{compact:true}})}catch(e){toast('Không tải được bản đồ');return}
+  let fell=false;map.on('error',e=>{if(!ready&&!fell&&e&&e.error&&String(e.error.message||'').match(/style|fetch/i)){fell=true;map.setStyle(RASTER)}});
+  map.on('load',()=>{ready=true;addLayers()});
+  map.on('style.load',()=>{if(ready)addLayers()});
+  map.on('dragstart',()=>{follow=false});
+  map.on('contextmenu',e=>pickOnMap(e.lngLat));
+}
+function addLayers(){
+  if(map.getSource('rt'))return;
+  map.addSource('alt',{type:'geojson',data:fc([])});map.addSource('rt',{type:'geojson',data:fc([])});map.addSource('pts',{type:'geojson',data:fc([])});
+  map.addLayer({id:'alt',type:'line',source:'alt',paint:{'line-color':'#8A93A3','line-width':7,'line-opacity':.7},layout:{'line-cap':'round','line-join':'round'}});
+  map.addLayer({id:'rtc',type:'line',source:'rt',paint:{'line-color':'#0B4FA8','line-width':11},layout:{'line-cap':'round','line-join':'round'}});
+  map.addLayer({id:'rt',type:'line',source:'rt',paint:{'line-color':'#2F9BFF','line-width':7},layout:{'line-cap':'round','line-join':'round'}});
+  map.addLayer({id:'pts',type:'circle',source:'pts',paint:{'circle-radius':8,'circle-color':['get','c'],'circle-stroke-color':'#fff','circle-stroke-width':3}});
+  map.on('click','alt',e=>{const i=e.features[0].properties.i;choose(i)});
+  drawPlan();
+}
+const fc=f=>({type:'FeatureCollection',features:f});
+const line=(c,p)=>({type:'Feature',properties:p||{},geometry:{type:'LineString',coordinates:c}});
+let carMk=null;
+function car(lng,lat,brg){
+  if(!map)return;
+  if(!carMk){const el=document.createElement('div');el.innerHTML='<svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" fill="#2F9BFF33"/><path d="M22 6 L34 34 L22 27 L10 34Z" fill="#2F9BFF" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>';carMk=new maplibregl.Marker({element:el,rotationAlignment:'map'}).setLngLat([lng,lat]).addTo(map)}
+  carMk.setLngLat([lng,lat]).setRotation(brg);
+}
+
+/* ---------- trang ---------- */
+let stack=['pg1'];
+function show(id){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id===id));if(stack[stack.length-1]!==id)stack.push(id);if(id==='pgS')fillSettings()}
+function goBack(){if(nav.active&&cur()==='pg3'){Android.background();return}if(stack.length>1){stack.pop();const id=stack[stack.length-1];document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id===id));if(id==='pg1'){clearRoutes()}}else Android.background()}
+const cur=()=>stack[stack.length-1];
+
+/* ---------- trang 1: diem di / dung / den ---------- */
+let W=[{me:true,name:'Vị trí của tôi'},{name:''}],act=1,S={};
+function renderW(){
+  const n=W.length;$('wps').innerHTML=W.map((w,i)=>{
+    const k=i===0?'<span class="k" style="background:#2F9BFF">●</span>':i===n-1?'<span class="k" style="background:#E0313B;color:#fff">B</span>':`<span class="k" style="background:#FFC21A">${i}</span>`;
+    const lab=i===0?'Điểm đi':i===n-1?'Điểm đến':'Điểm dừng '+i;
+    return `<button class="wp ${i===act?'act':''}" onclick="edit(${i})">${k}<span class="t ${w.name?'':'ph'}">${w.name||lab+'…'}</span>${i>0&&i<n-1?`<span class="x" onclick="event.stopPropagation();delStop(${i})">×</span>`:''}</button>`}).join('');
+  $('bView').disabled=!W.every(w=>w.me||w.lat!==undefined);
+  $('q').placeholder=act===0?'Tìm điểm đi…':act===W.length-1?'Tìm điểm đến…':'Tìm điểm dừng…';
+}
+function edit(i){act=i;renderW();$('q').value='';$('q').focus();quick()}
+function addStop(){if(W.length>=6)return toast('Tối đa 4 điểm dừng');W.splice(W.length-1,0,{name:''});act=W.length-2;renderW();$('q').focus()}
+function delStop(i){W.splice(i,1);act=W.length-1;renderW()}
+function quick(){
+  const rec=(()=>{try{return JSON.parse(pv('recent','[]'))}catch(e){return[]}})();
+  let h='';if(act===0)h+=`<button class="pl" onclick="useMe()"><i>◎</i><span><b>Vị trí của tôi</b><small>GPS</small></span></button>`;
+  h+=rec.slice(0,5).map((r,i)=>`<button class="pl" onclick='pick(${JSON.stringify(r).replace(/'/g,"&#39;")})'><i>↺</i><span><b>${esc(r.name)}</b><small>${esc(r.addr||'')}</small></span></button>`).join('');
+  h+='<div class="hint">Mẹo: chạm giữ trên bản đồ để chọn điểm.</div>';$('res').innerHTML=h;
+}
+const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let tq;function typed(){clearTimeout(tq);const q=$('q').value.trim();if(q.length<3){quick();return}tq=setTimeout(async()=>{$('res').innerHTML='<div class="hint">Đang tìm…</div>';const r=JSON.parse(JSON.stringify(await call('search',q)));if(r.err){$('res').innerHTML='<div class="hint">Lỗi: '+esc(r.err)+'</div>';return}
+  $('res').innerHTML=r.items.length?r.items.map(x=>`<button class="pl" onclick='pick(${JSON.stringify(x).replace(/'/g,"&#39;")})'><i>📍</i><span><b>${esc(x.name)}</b><small>${esc(x.addr)}</small></span></button>`).join(''):'<div class="hint">Không thấy. Thử gõ thêm quận/huyện.</div>'},500)}
+function pick(x){W[act]={name:x.name,addr:x.addr,lat:x.lat,lon:x.lon};
+  let rec=[];try{rec=JSON.parse(pv('recent','[]'))}catch(e){}rec=[x,...rec.filter(r=>r.name!==x.name)].slice(0,8);setP('recent',JSON.stringify(rec));
+  const nx=W.findIndex((w,i)=>!w.me&&w.lat===undefined);act=nx<0?W.length-1:nx;renderW();$('q').value='';quick();drawPlan();
+  if(map)map.flyTo({center:[x.lon,x.lat],zoom:14});}
+function useMe(){W[0]={me:true,name:'Vị trí của tôi'};act=W.length-1;renderW()}
+async function pickOnMap(ll){if(cur()!=='pg1')return;const name=await call('reverse',ll.lat,ll.lng);pick({name,addr:'Chọn trên bản đồ',lat:ll.lat,lon:ll.lng})}
+function syncChips(){[['cWaze','srcWaze',true],['cGofa','srcGofa',true],['cVml','srcVml',false]].forEach(([id,k,d])=>$(id).classList.toggle('on',!!pv(k,d)))}
+function togSrc(k){const d={srcWaze:true,srcGofa:true,srcVml:false}[k];setP(k,!pv(k,d));if(k==='srcVml'&&P.srcVml)toast('VietMap Live: giai đoạn 2')}
+function drawPlan(){if(!ready)return;const f=[];W.forEach((w,i)=>{const p=w.me?(st.fix?[st.lon,st.lat]:null):(w.lat!==undefined?[w.lon,w.lat]:null);if(p)f.push({type:'Feature',properties:{c:i===0?'#2F9BFF':i===W.length-1?'#E0313B':'#FFC21A'},geometry:{type:'Point',coordinates:p}})});map.getSource('pts').setData(fc(f))}
+
+/* ---------- trang 2: xem tuyen ---------- */
+let R=[],ch=0,mode=pv('routeMode','fast');
+function wpsNow(){return W.map(w=>w.me?{lat:st.lat,lon:st.lon,name:'Vị trí của tôi'}:{lat:w.lat,lon:w.lon,name:w.name})}
+async function viewRoute(){
+  if(W[0].me&&!st.fix)return toast('Chưa có GPS, chờ chút…');
+  show('pg2');$('p2t').textContent=(W[0].me?'Vị trí của tôi':W[0].name)+' → '+W[W.length-1].name;await plan()}
+async function plan(){
+  $('dur').textContent='Đang tìm tuyến…';$('bGo').disabled=true;$('alts').innerHTML='';
+  const r=await call('plan',JSON.stringify(wpsNow()),mode);
+  if(r.err){$('dur').textContent='Lỗi: '+r.err;return}
+  R=r.routes;ch=0;choose(0);fit();
+}
+function choose(i){ch=i;Android.choose(i);const r=R[i];if(!r)return;
+  if(ready){map.getSource('rt').setData(fc([line(r.coords)]));map.getSource('alt').setData(fc(R.map((x,j)=>j===i?null:line(x.coords,{i:j})).filter(Boolean)))}
+  $('alts').innerHTML=R.length>1?R.map((x,j)=>`<button class="chip ${j===i?'on':''}" onclick="choose(${j})">${fmtMin(x.dur)} · ${fmtKm(x.dist)}</button>`).join(''):'';
+  const eta=new Date(Date.now()+r.dur*1000);
+  $('dur').innerHTML=`${fmtMin(r.dur)} <small>· ${fmtKm(r.dist)} · đến ${hm(eta)}</small>`;
+  $('legs').textContent=W.length>2?`Qua ${W.length-2} điểm dừng · ${r.steps.length} lần rẽ`:`${r.steps.length} lần rẽ · tuyến bám đường thật (OSRM / OpenStreetMap)`;
+  $('bGo').disabled=false;
+}
+function fit(){if(!ready||!R[ch])return;const b=new maplibregl.LngLatBounds();R[ch].coords.forEach(c=>b.extend(c));map.fitBounds(b,{padding:{top:90,bottom:330,left:40,right:40},duration:600})}
+document.querySelectorAll('#mode button').forEach(b=>{b.classList.toggle('on',b.dataset.m===mode);b.onclick=()=>{mode=b.dataset.m;document.querySelectorAll('#mode button').forEach(x=>x.classList.toggle('on',x===b));plan()}});
+function clearRoutes(){if(!ready)return;map.getSource('rt').setData(fc([]));map.getSource('alt').setData(fc([]))}
+const fmtMin=s=>{const m=Math.round(s/60);return m>=60?`${Math.floor(m/60)} giờ ${m%60} phút`:`${m} phút`};
+const fmtKm=m=>m>=1000?(m/1000).toFixed(1).replace('.',',')+' km':Math.round(m)+' m';
+const hm=d=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+
+/* ---------- trang 3: dan duong ---------- */
+let nav={active:false};
+function startNav(sim){Android.start(!!sim);if(ready)map.getSource('alt').setData(fc([]));show('pg3');follow=true}
+function endNav(){Android.stop();stack=['pg1'];show('pg1');clearRoutes();if(ready)map.easeTo({pitch:0,bearing:0,zoom:14})}
+const ARW={1:'↑',2:'↰',3:'↱',4:'↖',5:'↗',6:'↰',7:'↱',8:'↶',11:'⟳',13:'↖',14:'↗',15:'↖',16:'↗',17:'⚑'};
+const AL={1:'CSGT',2:'Camera tốc độ',3:'Camera đèn đỏ',5:'Tai nạn',6:'Kẹt xe',8:'Đổi tốc độ',13:'Xe dừng'};
+function alertColor(c){return c===1||c===5||c===13?'#FF4D4F':(c===2||c===3||(c>=40&&c<=46))?'#FF8A3D':'#FFC21A'}
+function renderNav(s){
+  $('tA').textContent=ARW[s.turn]||'↑';$('tM').textContent=s.arrived?'Đã đến':fmtKm(s.dist);$('tS').textContent=s.street||'';
+  $('eta').innerHTML=(s.eta||'--:--')+'<small> đến</small>';$('rem').innerHTML=fmtKm(s.remainM||0)+'<br><small style="color:#C9D6CE">'+(s.remainMin||0)+' phút</small>';
+  $('navHint').textContent=s.rerouting?'Đang tìm lại đường…':s.off?'Bạn đang đi lệch tuyến':(s.sim?'Chạy thử · ':'')+(s.hudOk?'HUD đang nhận':'HUD chưa nối');
+  const lim=s.lim||0,over=lim>0&&s.kmh>lim+2;let rc='#22C55E';
+  let al=null;if(s.alert){const a=s.alert.split('|');al={c:+a[1],d:+a[2],v:+a[4]}}
+  if(over)rc='#FF4D4F';else if(al&&alertColor(al.c)==='#FFC21A')rc='#FFC21A';
+  $('ring').style.setProperty('--rc',rc);$('ring').classList.toggle('over',over);$('spd').textContent=s.kmh;
+  $('mini').style.display=lim?'flex':'none';$('mini').textContent=lim;
+  const wc=$('wc');if(over||al){const c=over?'#FF4D4F':alertColor(al.c);wc.style.setProperty('--wc',c);wc.classList.add('on');
+    $('wcT').textContent=over?'VƯỢT TỐC ĐỘ · GIỚI HẠN '+lim:(al.d>=0?fmtKm(al.d)+' · ':'')+'Waze';$('wcM').textContent=over?'Giảm tốc độ!':(AL[al.c]||'Cảnh báo')+(al.c===8&&al.v?' '+al.v:'')}else wc.classList.remove('on');
+}
+
+/* ---------- su kien tu Kotlin ---------- */
+let st={fix:false},lastFix=0;
+window.onEvt=(t,o)=>{
+  if(t==='state'){st=o;
+    $('hudDot').className='dot '+(o.hudOk?'ok':'warn');$('hudTxt').textContent=o.hudOk?(o.hudMap?'HUD · bản đồ':'HUD (fw cũ)'):'HUD chưa nối';
+    $('wzDot').className='dot '+(o.wazeOk?'ok':'');$('wzTxt').textContent=o.wazeOk?'Waze Mod':'Waze '+(o.waze==='tắt'?'tắt':'chưa nối');
+    if(cur()==='pgS')fillLive();
+    if(o.fix){car(o.lon,o.lat,o.brg);if(!lastFix&&map&&cur()==='pg1')map.jumpTo({center:[o.lon,o.lat],zoom:14});lastFix=1;drawPlan()}
+    nav=o;if(o.active){if(cur()!=='pg3'&&cur()!=='pgS')show('pg3');renderNav(o);
+      if(follow&&map)map.easeTo({center:[o.lon,o.lat],bearing:o.brg,pitch:50,zoom:o.dist<250?17.2:o.kmh>70?15.2:16.2,duration:950,offset:[0,Math.round(innerHeight*.18)]})}
+    else if(cur()==='pg3'){stack=['pg1'];show('pg1')}
+  }else if(t==='route'){if(ready)map.getSource('rt').setData(fc([line(o.coords)]))}
+  else if(t==='banner'){const b=$('ban');b.textContent=o.text;b.style.borderColor=o.kind==='R'?'#FFC21A':'#22C55E';b.classList.add('on');clearTimeout(b._t);b._t=setTimeout(()=>b.classList.remove('on'),o.kind==='A'?6000:3500)}
+};
+
+/* ---------- cai dat ---------- */
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tab').forEach(t=>t.hidden=t.dataset.t!==b.dataset.t)});
+function fillSettings(){
+  $('pWaze').checked=pv('srcWaze',true);$('pSound').checked=pv('sound',true);$('pBub').checked=pv('bubble',true);$('pIdle').checked=pv('mapIdle',false);
+  $('pCam').value=pv('camBrand','70mai');$('pSsid').value=pv('camSsid','');$('pLens').value=pv('camLens','front');$('pRes').value=pv('camRes','720p');$('pMount').value=pv('camMount','mid');$('pSim').value=String(pv('simKmh',50));
+  $('sHudName').textContent=pv('hudName','')||'Chưa chọn';fillLive();
+}
+function fillLive(){$('sHud').textContent=st.hud||'—';$('sWz').textContent=st.waze||'—'}
+async function scanHud(){$('hudList').innerHTML='<div class="hint">Đang quét 8 giây…</div>';const l=await call('hudScan');
+  $('hudList').innerHTML=l.length?l.map(d=>`<button class="pl" onclick="pickHud('${d.mac}','${esc(d.name).replace(/'/g,'')}')"><i>📡</i><span><b>${esc(d.name)}</b><small>${d.mac}${d.rssi?' · '+d.rssi+' dBm':''}</small></span></button>`).join(''):'<div class="hint">Không thấy HUD. Bật HUD, để gần điện thoại rồi quét lại.</div>'}
+function pickHud(mac,name){Android.hudPick(mac,name);P.hudMac=mac;P.hudName=name;$('sHudName').textContent=name;toast('Đang nối '+name)}
+async function scanDev(){$('devOut').innerHTML='<div class="hint">Đang đo…</div>';const d=await call('deviceScan');
+  let gpu='';try{const gl=document.createElement('canvas').getContext('webgl');const x=gl.getExtension('WEBGL_debug_renderer_info');gpu=x?gl.getParameter(x.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER)}catch(e){}
+  $('devOut').innerHTML=`<div class="row" style="margin:10px 0"><div class="tier">${d.tier}</div><div class="hint" style="flex:1">${esc(d.advice)}</div></div>`+
+  [['Máy',d.model],['Hệ điều hành',d.android],['Chip',d.soc],['CPU',d.cores+' nhân · '+d.ghz+' GHz'],['GPU',gpu||'—'],['RAM',d.ram],['Tăng tốc AI',d.npu],['Đo CPU',d.gflops+' GFLOPS'],['Kiến trúc',d.abi]].map(([k,v])=>`<div class="kv"><span>${k}</span><span>${esc(v)}</span></div>`).join('')}
+
+renderW();quick();syncChips();initMap();
+try{onEvt('state',JSON.parse(Android.state()))}catch(e){}
+</script>
+</body></html>

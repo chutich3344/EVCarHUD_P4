@@ -1,0 +1,126 @@
+package com.evcarhud.nav
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.WindowManager
+import android.webkit.ConsoleMessage
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Giao dien = trang assets/app.html (MapLibre GL JS + nen OpenFreeMap) trong WebView; moi viec that do Core lam. */
+class MainActivity : Activity() {
+    private lateinit var web: WebView
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(s: Bundle?) {
+        super.onCreate(s)
+        Core.init(this)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.statusBarColor = 0xFF0B0D14.toInt()
+        web = WebView(this)
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.settings.mediaPlaybackRequiresUserGesture = false
+        web.setBackgroundColor(0xFF0B0D14.toInt())
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(m: ConsoleMessage) = true
+        }
+        web.addJavascriptInterface(Bridge(), "Android")
+        web.loadUrl("file:///android_asset/app.html")
+        setContentView(web)
+        Core.ui = { t, o -> runOnUiThread { js("window.onEvt&&onEvt('$t',${o})") } }
+        askPerms()
+    }
+
+    private fun js(s: String) { web.evaluateJavascript(s, null) }
+    private fun cb(id: Int, v: Any?) = runOnUiThread { js("window.__cb&&__cb($id,${v ?: "null"})") }
+
+    private fun askPerms() {
+        val need = ArrayList<String>()
+        need += Manifest.permission.ACCESS_FINE_LOCATION
+        if (Build.VERSION.SDK_INT >= 31) { need += Manifest.permission.BLUETOOTH_CONNECT; need += Manifest.permission.BLUETOOTH_SCAN }
+        if (Build.VERSION.SDK_INT >= 33) need += Manifest.permission.POST_NOTIFICATIONS
+        val miss = need.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (miss.isNotEmpty()) requestPermissions(miss.toTypedArray(), 1) else startSvc()
+    }
+
+    override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, g: IntArray) {
+        super.onRequestPermissionsResult(rc, p, g)
+        startSvc()
+    }
+
+    private fun startSvc() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) NavService.start(this)
+        if (Core.prefs.hudMac.isNotEmpty() && !Core.hud.ready) Core.hud.start(Core.prefs.hudMac)
+    }
+
+    override fun onResume() { super.onResume(); Core.fg = true; startSvc(); NavService.refresh(this) }
+    override fun onPause() { Core.fg = false; NavService.refresh(this); super.onPause() }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() { js("window.goBack&&goBack()") }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(rc: Int, res: Int, data: Intent?) {
+        super.onActivityResult(rc, res, data)
+        if (rc == 7) Core.waze.retry()
+    }
+
+    inner class Bridge {
+        @JavascriptInterface fun prefs(): String = Core.prefs.all().toString()
+        @JavascriptInterface fun setPref(k: String, json: String) = runOnUiThread {
+            val v = try { JSONArray("[$json]").get(0) } catch (_: Exception) { json }
+            Core.prefs.set(k, if (v == JSONObject.NULL) null else v)
+            if (k == "srcWaze") { if (Core.prefs.srcWaze) Core.waze.start() else Core.waze.stop() }
+        }
+        @JavascriptInterface fun state(): String = Core.stateJson().toString()
+        @JavascriptInterface fun search(q: String, id: Int) = runOnUiThread {
+            Core.search(q) { a, e -> cb(id, JSONObject().put("items", a ?: JSONArray()).put("err", e ?: "")) }
+        }
+        @JavascriptInterface fun reverse(lat: Double, lon: Double, id: Int) = runOnUiThread {
+            Core.reverse(lat, lon) { s -> cb(id, JSONObject.quote(s)) }
+        }
+        @JavascriptInterface fun plan(wpsJson: String, mode: String, id: Int) = runOnUiThread {
+            val a = JSONArray(wpsJson)
+            val w = (0 until a.length()).map { val o = a.getJSONObject(it); Wp(o.getDouble("lat"), o.getDouble("lon"), o.optString("name")) }
+            Core.plan(w, mode) { r, e -> cb(id, JSONObject().put("routes", r ?: JSONArray()).put("err", e ?: "")) }
+        }
+        @JavascriptInterface fun choose(i: Int) = runOnUiThread { Core.chosen = i }
+        @JavascriptInterface fun start(sim: Boolean) = runOnUiThread { if (!Core.start(sim)) js("window.toast&&toast('Chưa có tuyến')") }
+        @JavascriptInterface fun stop() = runOnUiThread { Core.stop() }
+        @JavascriptInterface fun hudScan(id: Int) = runOnUiThread {
+            Core.hud.scan { l -> cb(id, JSONArray().apply { l.forEach { put(JSONObject().put("name", it.name).put("mac", it.mac).put("rssi", it.rssi)) } }) }
+        }
+        @JavascriptInterface fun hudPick(mac: String, name: String) = runOnUiThread {
+            Core.prefs.hudMac = mac; Core.prefs.hudName = name; Core.hud.start(mac)
+        }
+        @JavascriptInterface fun wazeAllow() = runOnUiThread {
+            try {
+                @Suppress("DEPRECATION")
+                startActivityForResult(Intent(WazeModLink.ACTION_REQUEST).setPackage(WazeModLink.PKG), 7)
+            } catch (_: Exception) { Core.waze.retry() }
+        }
+        @JavascriptInterface fun deviceScan(id: Int) { Thread { cb(id, DeviceScan.run(this@MainActivity)) }.start() }
+        @JavascriptInterface fun laneDemo(view: String) = runOnUiThread { Core.laneDemo(if (view == "P") 'P' else 'T') }
+        @JavascriptInterface fun overlayOk(): Boolean = Settings.canDrawOverlays(this@MainActivity)
+        @JavascriptInterface fun overlayPerm() = runOnUiThread {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }
+        @JavascriptInterface fun openWifi() = runOnUiThread {
+            startActivity(Intent(if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS))
+        }
+        @JavascriptInterface fun beep(n: Int) = runOnUiThread { Beep.play(n) }
+        @JavascriptInterface fun background() = runOnUiThread { moveTaskToBack(true) }
+        @JavascriptInterface fun exit() = runOnUiThread { Core.stop(); finishAndRemoveTask() }
+    }
+}

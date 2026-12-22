@@ -1,0 +1,475 @@
+package com.evcarhud.nav
+
+import android.content.Context
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+
+/**
+ * Loi dan duong (1 the hien cho ca app). Chay tren luong chinh; viec mang (OSRM / Nominatim / Overpass) chay luong phu.
+ *  - Lo trinh: diem di + diem dung + diem den -> OSRM (toi da 3 tuyen) -> nguoi dung chon -> dan duong
+ *  - Bam tuyen, di sai > 45 m trong 4 giay -> tu tinh lai tuyen (bao "Dang tim lai duong" len HUD)
+ *  - Day len HUD P4: goc O, duong pho W (Overpass, ban kinh 1,5 km), tuyen R, vi tri P 5 lan/giay,
+ *    D1 re + gio den, E1 canh bao Waze Mod, N1 da den / diem dung / tim lai duong.
+ */
+object Core {
+    lateinit var app: Context
+    private val main = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
+    private val ioRoads = Executors.newSingleThreadExecutor()
+    lateinit var hud: HudBle
+    lateinit var waze: WazeModLink
+    lateinit var prefs: Prefs
+    var ui: ((String, JSONObject) -> Unit)? = null      // su kien cho trang HTML
+    var fg = false                                      // app dang mo tren man hinh
+    private var inited = false
+
+    fun init(ctx: Context) {
+        if (inited) return
+        inited = true
+        app = ctx.applicationContext
+        prefs = Prefs(app)
+        hud = HudBle(app) { emitState() }
+        hud.onReady = { resendMap() }
+        waze = WazeModLink(app, { }) { b -> onWaze(b) }
+        if (prefs.hudMac.isNotEmpty()) hud.start(prefs.hudMac)
+        if (prefs.srcWaze) waze.start()
+        main.post(tick)
+    }
+
+    // ------------------------------------------------------------ vi tri
+    var lat = 0.0; var lon = 0.0; var brg = 0.0; var kmh = 0.0
+    var hasFix = false
+    private var fixAt = 0L
+
+    /** Vi tri GPS that (bo qua khi dang chay gia lap). */
+    fun onGps(la: Double, lo: Double, speedMs: Float, bearing: Float?) {
+        if (sim) return
+        onFix(la, lo, speedMs * 3.6, bearing?.toDouble())
+    }
+
+    private fun onFix(la: Double, lo: Double, k: Double, b: Double?) {
+        if (hasFix && b == null && Geo.dist(lat, lon, la, lo) > 3) brg = Geo.bearing(lat, lon, la, lo)
+        if (b != null && k > 3) brg = b
+        lat = la; lon = lo; kmh = k; hasFix = true; fixAt = SystemClock.elapsedRealtime()
+        ensureOrigin()
+        if (active) progress()
+        roadsMaybe()
+    }
+
+    // ------------------------------------------------------------ lap lo trinh (trang 1, 2)
+    var wps = ArrayList<Wp>()          // [diem di, dung..., den]
+    var routes: List<Route> = emptyList()
+    var chosen = 0
+
+    fun search(q: String, cb: (JSONArray?, String?) -> Unit) {
+        val la = if (hasFix) lat else null; val lo = if (hasFix) lon else null
+        io.execute {
+            val r = try { Router.search(q, la, lo) to null } catch (e: Exception) { null to (e.message ?: "lỗi mạng") }
+            main.post { cb(r.first, r.second) }
+        }
+    }
+
+    fun reverse(la: Double, lo: Double, cb: (String) -> Unit) { io.execute { val s = Router.reverse(la, lo); main.post { cb(s) } } }
+
+    fun plan(points: List<Wp>, mode: String, cb: (JSONArray?, String?) -> Unit) {
+        wps = ArrayList(points)
+        prefs.routeMode = mode
+        io.execute {
+            val r = try { Router.route(points, mode) to null } catch (e: Exception) { emptyList<Route>() to (e.message ?: "lỗi mạng") }
+            main.post {
+                routes = r.first
+                chosen = 0
+                val a = JSONArray(); routes.forEach { a.put(it.toJson()) }
+                cb(if (r.second == null) a else null, r.second)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ dan duong (trang 3)
+    var active = false; private set
+    var sim = false; private set
+    var route: Route? = null; private set
+    private var rEnu: Enu? = null
+    private var rx = DoubleArray(0); private var ry = DoubleArray(0)
+    private var seg = 0
+    var along = 0.0; private set
+    private var offN = 0
+    private var offRoute = false
+    private var rerouting = false
+    private var lastReroute = 0L
+    private var nextLeg = 0
+    private var arrived = false
+    private var simAlong = 0.0
+    private var startedAt = 0L
+
+    fun start(simulate: Boolean): Boolean {
+        val r = routes.getOrNull(chosen) ?: return false
+        sim = simulate
+        setRoute(r)
+        active = true; arrived = false; nextLeg = 0; offN = 0; simAlong = 0.0
+        startedAt = SystemClock.elapsedRealtime()
+        if (sim) { lat = r.pts[0]; lon = r.pts[1]; hasFix = true }
+        NavService.start(app)
+        emitState()
+        return true
+    }
+
+    fun stop() {
+        if (!active) return
+        active = false; sim = false; route = null
+        hud.text("D1|0")
+        hud.text("E1|-")
+        hud.bin(byteArrayOf('C'.code.toByte(), 2))
+        hudRx = DoubleArray(0); hudRy = DoubleArray(0)
+        emitState()
+        NavService.refresh(app)
+    }
+
+    private fun setRoute(r: Route) {
+        route = r
+        val e = Enu(r.pts[0], r.pts[1]); rEnu = e
+        rx = DoubleArray(r.n) { e.x(r.pts[2 * it + 1]) }; ry = DoubleArray(r.n) { e.y(r.pts[2 * it]) }
+        seg = 0; along = 0.0
+        sendRoute()
+        ui?.invoke("route", r.toJson())
+    }
+
+    /** Bam vi tri len tuyen: tim doan gan nhat quanh doan hien tai. */
+    private fun progress() {
+        val r = route ?: return
+        val e = rEnu ?: return
+        val px = e.x(lon); val py = e.y(lat)
+        var bd = Double.MAX_VALUE; var bi = seg; var bt = 0.0
+        val a = (seg - 3).coerceAtLeast(0); val b = (seg + 80).coerceAtMost(r.n - 2)
+        for (i in a..b) {
+            val (d, t) = Geo.segProj(px, py, rx[i], ry[i], rx[i + 1], ry[i + 1])
+            if (d < bd) { bd = d; bi = i; bt = t }
+        }
+        if (bd > 80) {                              // lac xa (vd. vua doi tuyen): quet ca tuyen
+            for (i in 0 until r.n - 1) {
+                val (d, t) = Geo.segProj(px, py, rx[i], ry[i], rx[i + 1], ry[i + 1])
+                if (d < bd) { bd = d; bi = i; bt = t }
+            }
+        }
+        seg = bi
+        along = r.cum[bi] + (r.cum[bi + 1] - r.cum[bi]) * bt
+        offRoute = bd > 45
+        if (!sim && offRoute) offN++ else offN = 0
+        if (offN >= 4) reroute()
+        // diem dung / da den
+        val ends = r.legEnds
+        if (nextLeg < ends.size - 1 && along >= ends[nextLeg] - 25) {
+            val name = wps.getOrNull(nextLeg + 1)?.name ?: ""
+            banner('S', "Đã tới điểm dừng · $name")
+            nextLeg++
+        }
+        if (!arrived && (r.dist - along < 25 || (along > r.dist - 60 && Geo.dist(lat, lon, wps.last().lat, wps.last().lon) < 30))) {
+            arrived = true
+            banner('A', "Đã đến nơi · ${wps.lastOrNull()?.name ?: ""}")
+            main.postDelayed({ if (arrived) stop() }, 10000)
+        }
+    }
+
+    private fun reroute() {
+        val now = SystemClock.elapsedRealtime()
+        if (rerouting || now - lastReroute < 12000 || wps.size < 2) return
+        rerouting = true; lastReroute = now; offN = 0
+        banner('R', "Đang tìm lại đường…")
+        val rest = ArrayList<Wp>()
+        rest += Wp(lat, lon, "Vị trí xe")
+        rest.addAll(wps.drop(nextLeg + 1))
+        val b = brg
+        io.execute {
+            val r = try { Router.route(rest, prefs.routeMode, b).firstOrNull() } catch (_: Exception) { null }
+            main.post {
+                rerouting = false
+                if (r == null || !active) return@post
+                wps = ArrayList(listOf(wps.first()) + rest.drop(1)); nextLeg = 0
+                setRoute(r)
+            }
+        }
+    }
+
+    private fun banner(kind: Char, text: String) {
+        hud.text("N1|$kind|${clean(text, 60)}")
+        ui?.invoke("banner", JSONObject().put("kind", kind.toString()).put("text", text))
+        if (kind == 'A' || kind == 'S') Beep.play(if (kind == 'A') 3 else 2) else Beep.play(1)
+    }
+
+    private fun nextStep(): Step? = route?.steps?.firstOrNull { it.at > along + 3 }
+
+    private fun remainM() = ((route?.dist ?: 0.0) - along).coerceAtLeast(0.0)
+    private fun remainS(): Double { val r = route ?: return 0.0; return if (r.dist > 0) r.dur * remainM() / r.dist else 0.0 }
+    private fun eta(): String = SimpleDateFormat("HH:mm", Locale.US).format(Date(System.currentTimeMillis() + (remainS() * 1000).toLong()))
+
+    private fun d1(): String {
+        if (!active) return "D1|0"
+        if (arrived) return "D1|17|0|0|0|0|${eta()}|${clean(wps.lastOrNull()?.name ?: "", 32)}"
+        val s = nextStep()
+        val trn = s?.turn ?: 1
+        val dist = ((s?.at ?: route!!.dist) - along).roundToInt().coerceAtLeast(0)
+        return "D1|$trn|$dist|${s?.exit ?: 0}|${remainM().roundToInt()}|${((remainS() + 59) / 60).toInt()}|${eta()}|${clean(s?.name ?: "", 32)}"
+    }
+
+    private fun clean(s: String, n: Int) = s.replace('|', '/').replace('\n', ' ').trim().take(n)
+
+    // ------------------------------------------------------------ Waze Mod (Data API)
+    private var wzLim = 0
+    private var wzAt = 0L
+    private var wzAlert: String = "E1|-"
+    var wzStreet = ""
+
+    private fun onWaze(b: Bundle?) {
+        if (b == null) { wzLim = 0; wzAlert = "E1|-"; emitState(); return }
+        wzAt = SystemClock.elapsedRealtime()
+        wzLim = b.getInt("speed_limit", 0)
+        wzStreet = b.getString("current_street") ?: ""
+        var a = "E1|-"
+        @Suppress("DEPRECATION") val al = b.getParcelableArray("alerts")
+        if (al != null) for (p in al) {
+            val x = p as? Bundle ?: continue
+            val t = x.getInt("type", 0); if (t <= 0) continue
+            val v = if (t == 6) x.getInt("jam_delay_min", 0) else x.getInt("value", 0)
+            a = "E1|$t|${x.getInt("distance_m", -1)}|W|$v"
+            break
+        }
+        wzAlert = a
+    }
+
+    private fun wazeFresh() = prefs.srcWaze && waze.ok && SystemClock.elapsedRealtime() - wzAt < 6000
+
+    // ------------------------------------------------------------ ban do tren HUD
+    private var enu: Enu? = null
+    private var ways: List<Way> = emptyList()
+    private var wx: List<DoubleArray> = emptyList(); private var wy: List<DoubleArray> = emptyList()
+    private var roadsLat = 0.0; private var roadsLon = 0.0; private var roadsAt = 0L
+    private var roadsBusy = false
+    private var hudRx = DoubleArray(0); private var hudRy = DoubleArray(0)
+    private var hudSeg = 0
+    private var osmLim = 0
+
+    private fun le16(b: ByteArray, o: Int, v: Int) { b[o] = v.toByte(); b[o + 1] = (v shr 8).toByte() }
+    private fun le32(b: ByteArray, o: Int, v: Int) { for (i in 0..3) b[o + i] = (v shr (8 * i)).toByte() }
+    private fun c16(v: Double) = v.roundToInt().coerceIn(-32000, 32000)
+
+    private fun ensureOrigin() {
+        val e = enu
+        if (e != null && Geo.dist(e.lat0, e.lon0, lat, lon) < 20000) return
+        enu = Enu(lat, lon)
+        resendMap()
+    }
+
+    /** Gui lai toan bo ban do (HUD vua noi lai / doi goc). */
+    fun resendMap() {
+        val e = enu ?: return
+        val o = ByteArray(9); o[0] = 'O'.code.toByte()
+        le32(o, 1, (e.lat0 * 1e7).roundToInt()); le32(o, 5, (e.lon0 * 1e7).roundToInt())
+        hud.bin(o)
+        sendWays()
+        if (active) sendRoute()
+    }
+
+    private fun roadsMaybe() {
+        if (roadsBusy || !hasFix) return
+        val now = SystemClock.elapsedRealtime()
+        val moved = roadsAt == 0L || Geo.dist(roadsLat, roadsLon, lat, lon) > 800
+        if (!moved || now - roadsAt < 15000 && roadsAt != 0L) return
+        if (!(active || fg || hud.ready)) return
+        roadsBusy = true; roadsAt = now
+        val la = lat; val lo = lon
+        ioRoads.execute {
+            val w = try { Router.ways(la, lo, 1500) } catch (_: Exception) { null }
+            main.post {
+                roadsBusy = false
+                if (w == null) { roadsAt = SystemClock.elapsedRealtime() - 10000; return@post }
+                roadsLat = la; roadsLon = lo
+                ways = w
+                sendWays()
+            }
+        }
+    }
+
+    private fun sendWays() {
+        val e = enu ?: return
+        if (ways.isEmpty()) return
+        val cx = e.x(lon); val cy = e.y(lat)
+        val xs = ways.map { w -> DoubleArray(w.lon.size) { e.x(w.lon[it]) } }
+        val ys = ways.mapIndexed { i, w -> DoubleArray(w.lat.size) { e.y(ways[i].lat[it]) } }
+        wx = xs; wy = ys
+        // gan xe truoc, duong lon truoc
+        val order = ways.indices.sortedBy { i -> var m = Double.MAX_VALUE; for (k in xs[i].indices) m = minOf(m, hypot(xs[i][k] - cx, ys[i][k] - cy)); m - ways[i].cls * 300 }
+        hud.bin(byteArrayOf('C'.code.toByte(), 1))
+        var pkt = ByteArray(HudBle.MAX); var n = 2; var seq = 0
+        pkt[0] = 'W'.code.toByte()
+        var total = 0; var cnt = 0
+        fun flush() { if (n > 2) { pkt[1] = (seq++).toByte(); hud.bin(pkt.copyOf(n)) }; pkt = ByteArray(HudBle.MAX); pkt[0] = 'W'.code.toByte(); n = 2 }
+        for (i in order) {
+            val keep = Geo.simplify(xs[i], ys[i], 3.0)
+            var k0 = 0
+            while (k0 < keep.size - 1) {
+                val k1 = minOf(keep.size, k0 + 50)
+                val c = k1 - k0
+                if (total + c > 12000 || cnt >= 2000) { flush(); return }
+                if (n + 2 + 4 * c > HudBle.MAX) flush()
+                pkt[n] = ways[i].cls.toByte(); pkt[n + 1] = c.toByte(); n += 2
+                for (k in k0 until k1) { le16(pkt, n, c16(xs[i][keep[k]])); le16(pkt, n + 2, c16(ys[i][keep[k]])); n += 4 }
+                total += c; cnt++
+                k0 = k1 - 1
+            }
+        }
+        flush()
+    }
+
+    private fun sendRoute() {
+        val e = enu ?: return
+        val r = route ?: return
+        val xs = DoubleArray(r.n) { e.x(r.pts[2 * it + 1]) }; val ys = DoubleArray(r.n) { e.y(r.pts[2 * it]) }
+        var tol = 2.0
+        var keep = Geo.simplify(xs, ys, tol)
+        while (keep.size > 4000) { tol *= 1.6; keep = Geo.simplify(xs, ys, tol) }
+        hudRx = DoubleArray(keep.size) { xs[keep[it]] }; hudRy = DoubleArray(keep.size) { ys[keep[it]] }
+        hudSeg = 0
+        hud.bin(byteArrayOf('C'.code.toByte(), 2))
+        val tot = keep.size
+        var i0 = 0
+        while (i0 < tot) {
+            val c = minOf(59, tot - i0)
+            val b = ByteArray(5 + 4 * c); b[0] = 'R'.code.toByte()
+            le16(b, 1, i0); le16(b, 3, tot)
+            for (k in 0 until c) { le16(b, 5 + 4 * k, c16(hudRx[i0 + k])); le16(b, 7 + 4 * k, c16(hudRy[i0 + k])) }
+            hud.bin(b)
+            i0 += c
+        }
+    }
+
+    private fun limitNow(): Int {
+        if (wazeFresh() && wzLim > 0) return wzLim
+        return osmLim
+    }
+
+    /** Toc do toi da tu OSM: duong gan nhat trong 25 m co the maxspeed. */
+    private fun osmLimit() {
+        val e = enu ?: return
+        val px = e.x(lon); val py = e.y(lat)
+        var bd = 25.0; var lim = 0
+        for (i in wx.indices) {
+            val xs = wx[i]; val ys = wy[i]
+            for (k in 0 until xs.size - 1) {
+                val d = Geo.segProj(px, py, xs[k], ys[k], xs[k + 1], ys[k + 1]).first
+                if (d < bd) {
+                    // cung huong voi xe moi tinh (duong song song gan nhau)
+                    val h = (atan2(xs[k + 1] - xs[k], ys[k + 1] - ys[k]) * 180 / PI + 360) % 360
+                    val ad = Geo.angDiff(h, brg)
+                    if (kmh < 5 || ad < 35 || ad > 145) { bd = d; lim = ways[i].maxspeed }
+                }
+            }
+        }
+        osmLim = lim
+    }
+
+    private fun sendPos() {
+        val e = enu ?: return
+        var x = e.x(lon); var y = e.y(lat)
+        var idx = 0xFFFF
+        if (active && hudRx.size > 1) {
+            var bd = Double.MAX_VALUE; var bi = hudSeg; var bt = 0.0
+            val a = (hudSeg - 2).coerceAtLeast(0); val b = (hudSeg + 60).coerceAtMost(hudRx.size - 2)
+            for (i in a..b) { val (d, t) = Geo.segProj(x, y, hudRx[i], hudRy[i], hudRx[i + 1], hudRy[i + 1]); if (d < bd) { bd = d; bi = i; bt = t } }
+            if (bd > 60) for (i in 0 until hudRx.size - 1) { val (d, t) = Geo.segProj(x, y, hudRx[i], hudRy[i], hudRx[i + 1], hudRy[i + 1]); if (d < bd) { bd = d; bi = i; bt = t } }
+            hudSeg = bi; idx = bi
+            if (bd < 25) {                                   // dang tren tuyen: ve xe dung giua vach xanh
+                x = hudRx[bi] + (hudRx[bi + 1] - hudRx[bi]) * bt
+                y = hudRy[bi] + (hudRy[bi + 1] - hudRy[bi]) * bt
+            }
+        }
+        val p = ByteArray(17); p[0] = 'P'.code.toByte()
+        le32(p, 1, (x * 100).roundToInt()); le32(p, 5, (y * 100).roundToInt())
+        le16(p, 9, ((brg % 360) * 100).roundToInt()); le16(p, 11, (kmh * 10).roundToInt().coerceIn(0, 65000))
+        le16(p, 13, idx); p[15] = limitNow().coerceIn(0, 255).toByte(); p[16] = ((if (active) 1 else 0) or (if (prefs.mapIdle) 2 else 0)).toByte()   // bit1: hien ban do ca khi khong dan
+        hud.pos(p)
+    }
+
+    // ------------------------------------------------------------ nhip 5 lan/giay
+    private var tk = 0
+    private var lastD1 = ""; private var lastE1 = ""; private var d1At = 0L
+    private val tick: Runnable = object : Runnable {
+        override fun run() {
+            main.postDelayed(this, 200)
+            tk++
+            if (sim && active) simStep(0.2)
+            val fresh = hasFix && SystemClock.elapsedRealtime() - fixAt < 5000
+            if (fresh && (active || prefs.mapIdle)) sendPos()
+            if (tk % 5 == 0) {
+                osmLimit()
+                val now = SystemClock.elapsedRealtime()
+                val d = d1()
+                if (active || lastD1 != "D1|0") if (d != lastD1 || now - d1At > 3000) { hud.text(d); lastD1 = d; d1At = now }
+                val e1 = if (wazeFresh()) wzAlert else "E1|-"
+                if (e1 != lastE1 || (e1 != "E1|-" && tk % 15 == 0)) { hud.text(e1); lastE1 = e1 }
+                emitState()
+            }
+            if (laneLeft > 0) laneStep()
+        }
+    }
+
+    // ------------------------------------------------------------ chay gia lap doc tuyen
+    private fun simStep(dt: Double) {
+        val r = route ?: return
+        val ns = nextStep()
+        val toTurn = (ns?.at ?: r.dist) - simAlong
+        val target = if (toTurn < 60) 25.0 else if (toTurn < 150) 38.0 else prefs.simKmh.toDouble()
+        val k = kmh + (target - kmh).coerceIn(-12 * dt * 3.6, 6 * dt * 3.6)
+        simAlong = (simAlong + k / 3.6 * dt).coerceAtMost(r.dist)
+        var i = 0
+        while (i < r.n - 2 && r.cum[i + 1] < simAlong) i++
+        val t = if (r.cum[i + 1] > r.cum[i]) (simAlong - r.cum[i]) / (r.cum[i + 1] - r.cum[i]) else 0.0
+        val la = r.pts[2 * i] + (r.pts[2 * i + 2] - r.pts[2 * i]) * t
+        val lo = r.pts[2 * i + 1] + (r.pts[2 * i + 3] - r.pts[2 * i + 1]) * t
+        val b = Geo.bearing(r.pts[2 * i], r.pts[2 * i + 1], r.pts[2 * i + 2], r.pts[2 * i + 3])
+        onFix(la, lo, k, b)
+    }
+
+    // ------------------------------------------------------------ thu man lan tren HUD (gia lap goi L2)
+    private var laneLeft = 0
+    private var laneView = 'T'
+    private var laneT = 0.0
+    fun laneDemo(view: Char) { laneView = view; laneLeft = 5 * 30; laneT = 0.0 }
+    private fun laneStep() {
+        laneLeft--; laneT += 0.2
+        val lane = if ((laneT / 8).toInt() % 2 == 0) 3 else 2
+        val lead = (32 + 8 * kotlin.math.sin(laneT / 3)).roundToInt()
+        hud.text("L2|5|$lane|${70 + (laneT.toInt() % 20)}|$lead|$laneView|${72 + (laneT.toInt() % 12)}|80|60|1|Thử màn làn từ camera")
+    }
+
+    // ------------------------------------------------------------ trang thai cho giao dien
+    fun stateJson(): JSONObject {
+        val o = JSONObject()
+        o.put("fix", hasFix).put("lat", lat).put("lon", lon).put("brg", brg).put("kmh", kmh.roundToInt()).put("lim", limitNow())
+        o.put("hud", hud.state).put("hudOk", hud.ready).put("hudMap", hud.hasMap).put("backlog", hud.backlog)
+        o.put("waze", if (prefs.srcWaze) waze.status else "tắt").put("wazeOk", wazeFresh())
+        o.put("active", active).put("sim", sim).put("arrived", arrived).put("off", offRoute).put("rerouting", rerouting)
+        if (active) {
+            val s = nextStep()
+            o.put("turn", s?.turn ?: 1).put("dist", ((s?.at ?: route!!.dist) - along).roundToInt()).put("street", s?.name ?: "")
+                .put("remainM", remainM().roundToInt()).put("remainMin", ((remainS() + 59) / 60).toInt()).put("eta", eta())
+                .put("along", along).put("total", route!!.dist).put("nextLeg", nextLeg)
+            if (wazeFresh() && wzAlert != "E1|-") o.put("alert", wzAlert)
+        }
+        o.put("wstreet", wzStreet)
+        return o
+    }
+
+    private fun emitState() { ui?.invoke("state", stateJson()) }
+}
