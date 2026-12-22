@@ -148,6 +148,26 @@ int main(int argc, char **argv)
     if (force >= 0) ui_set_mode(force);
     run(400);
     navmap_init();                                 /* 22/12 man ban do (tren board: main.c) */
+    if (getenv("SBVID")) {                          /* 23/12: video man cho doc -> xe chay (ngang) -> dung lai (doc), 10 hinh/giay */
+        int fr = 0;
+        #define SBF(n) for (int _i = 0; _i < (n); _i++) { uint8_t c0[2] = {'C', 0}; navmap_on_bin(c0, 2); run(100); \
+            snprintf(p, sizeof p, "%s/sbv_%05d.bmp", dir, fr++); save_bmp(p); }
+        ui_set_mode(UI_MODE_NIGHT);
+        ui_set_year(2026); ui_set_date(23, 12); ui_set_time(6, 12, 3);
+        ui_set_phone(true);
+        ui_set_weather(UI_WX_CLOUD, "Nhiều mây");
+        ui_set_weather_detail(26, 78, 20, 31, 24, "Nhiều mây", "Hồ Chí Minh");
+        SBF(40);
+        ui_set_signal(true); ui_set_speed_limit(60);
+        for (int v = 0; v <= 45; v += 3) { ui_set_speed(v); SBF(2); }
+        SBF(30);
+        for (int v = 45; v >= 0; v -= 3) { ui_set_speed(v); SBF(2); }
+        ui_set_signal(false);
+        SBF(60);
+        ui_set_mode(UI_MODE_DAY);
+        SBF(30);
+        return 0;
+    }
     if (getenv("SBDOC")) {                          /* 23/12: man cho DOC (PA 2), chay voi NMPORT=1 -> sb_doc_*.bmp */
         ui_set_mode(UI_MODE_NIGHT);
         ui_set_year(2026);
