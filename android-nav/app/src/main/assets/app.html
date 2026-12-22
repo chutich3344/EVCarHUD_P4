@@ -61,7 +61,9 @@ input.q{width:100%;min-height:46px;border-radius:14px;background:rgba(255,255,25
 .wcard{position:absolute;right:58px;top:calc(130px + env(safe-area-inset-top));width:min(300px,calc(100% - 80px));min-height:64px;border-radius:18px;background:#0A0B0F;border:3px solid var(--wc,#FFC21A);padding:8px 74px 8px 12px;display:none}
 .wcard.on{display:block}
 .wcard .t{font-size:12px;font-weight:800;color:var(--wc,#FFC21A)}.wcard .m{font-size:17px;font-weight:800}
-.recenter{position:absolute;right:12px;bottom:calc(150px + env(safe-area-inset-bottom))}
+.recenter{position:absolute;right:12px;bottom:calc(150px + env(safe-area-inset-bottom));width:52px;height:52px;font-size:24px;color:#5CB8FF;background:rgba(11,13,20,.88);border:2px solid #2F9BFF}
+.mini.est{border-color:#8A93A3;color:#333}
+#scrim{position:fixed;left:0;right:0;top:0;height:calc(56px + env(safe-area-inset-top));background:linear-gradient(rgba(11,13,20,.9),rgba(11,13,20,0));pointer-events:none;z-index:5}
 .banner{position:absolute;left:16px;right:16px;top:40%;padding:16px;text-align:center;font-size:20px;font-weight:800;border-radius:20px;background:rgba(18,22,30,.95);border:2px solid var(--acc);display:none;z-index:9}
 .banner.on{display:block}
 .toast{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);background:#000c;padding:10px 16px;border-radius:20px;font-size:14px;display:none;z-index:10;max-width:90%}
@@ -85,7 +87,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
 .pl .km{flex:none;font-size:12px;color:#9AA3AE;margin-left:auto}
 </style></head>
 <body>
-<div id="map"></div>
+<div id="map"></div><div id="scrim"></div>
 
 <!-- TRANG 1: LO TRINH -->
 <div class="page on" id="pg1">
@@ -219,10 +221,34 @@ function initMap(){
   map.on('dragstart',()=>{follow=false});
   map.on('contextmenu',e=>pickOnMap(e.lngLat));
 }
+/* nen toi kieu ban do 3D EVCarHUD (repo evcarhud-3d-map): de doc chu thanh trang thai, vach tuyen noi */
+function darkify(){
+  let st;try{st=map.getStyle()}catch(e){return}if(!st||!st.layers)return;
+  for(const l of st.layers){const id=String(l.id).toLowerCase();try{
+    if(l.type==='background')map.setPaintProperty(l.id,'background-color','#172735');
+    else if(l.type==='fill'){
+      if(/park|grass|wood|forest|green|landcover/.test(id)){map.setPaintProperty(l.id,'fill-color','#203d3a');map.setPaintProperty(l.id,'fill-opacity',.72)}
+      else if(/water|river|lake/.test(id)){map.setPaintProperty(l.id,'fill-color','#163c56');map.setPaintProperty(l.id,'fill-opacity',.92)}
+      else if(id.includes('building')){map.setPaintProperty(l.id,'fill-color','#344b61');map.setPaintProperty(l.id,'fill-opacity',.38)}
+      else{map.setPaintProperty(l.id,'fill-color','#24343e');map.setPaintProperty(l.id,'fill-opacity',.8)}}
+    else if(l.type==='line'&&/road|street|highway|path|link|bridge|tunnel/.test(id)){
+      const minor=/minor|service|residential/.test(id),cas=id.includes('casing');
+      map.setPaintProperty(l.id,'line-color',cas?'#607386':minor?'#394653':'#526575');
+      map.setPaintProperty(l.id,'line-opacity',/path|tunnel|service/.test(id)?.3:minor?.62:.94)}
+    else if(l.type==='fill-extrusion'){
+      map.setPaintProperty(l.id,'fill-extrusion-color',['interpolate',['linear'],['coalesce',['get','render_height'],['get','height'],8],0,'#344b61',12,'#40576d',30,'#536b82',70,'#617990']);
+      map.setPaintProperty(l.id,'fill-extrusion-height',['min',38,['*',['coalesce',['get','render_height'],['get','height'],6],.8]]);
+      map.setPaintProperty(l.id,'fill-extrusion-opacity',.85)}
+    else if(l.type==='symbol'){
+      if(/poi|amenity|shop|transit|station|airport/.test(id))map.setLayoutProperty(l.id,'visibility','none');
+      map.setPaintProperty(l.id,'text-color','#C9D3DD');map.setPaintProperty(l.id,'text-halo-color','rgba(12,20,33,.9)');map.setPaintProperty(l.id,'text-halo-width',1.2)}
+  }catch(e){}}
+}
 function addLayers(){
-  /* bo nha 3D cua nen liberty: che vach tuyen khi nghieng ban do */
-  try{map.getStyle().layers.forEach(l=>{if(l.type==='fill-extrusion')map.setLayoutProperty(l.id,'visibility','none')})}catch(e){}
+  darkify();
   if(map.getSource('rt'))return;
+  map.addSource('cn',{type:'geojson',data:fc([])});
+  map.addLayer({id:'cn',type:'line',source:'cn',paint:{'line-color':'#5CB8FF','line-width':4,'line-dasharray':[1.2,1.6]},layout:{'line-cap':'round'}});
   map.addSource('alt',{type:'geojson',data:fc([])});map.addSource('rt',{type:'geojson',data:fc([])});map.addSource('pts',{type:'geojson',data:fc([])});
   map.addLayer({id:'alt',type:'line',source:'alt',paint:{'line-color':'#8A93A3','line-width':7,'line-opacity':.7},layout:{'line-cap':'round','line-join':'round'}});
   map.addLayer({id:'rtc',type:'line',source:'rt',paint:{'line-color':'#0B4FA8','line-width':11},layout:{'line-cap':'round','line-join':'round'}});
@@ -233,7 +259,16 @@ function addLayers(){
 }
 const fc=f=>({type:'FeatureCollection',features:f});
 const line=(c,p)=>({type:'Feature',properties:p||{},geometry:{type:'LineString',coordinates:c}});
-let carMk=null;
+let carMk=null,rtC=[];
+/* xe lech khoi tuyen (GPS trong nha, dau tuyen o duong gan nhat): net dut noi xe -> diem gan nhat tren tuyen */
+function link(o){
+  if(!ready||!map.getSource('cn'))return;
+  let f=[];
+  if(o.active&&rtC.length>1){const k=Math.cos(o.lat*Math.PI/180);let bd=1e18,bp=null;
+    for(const c of rtC){const dx=(c[0]-o.lon)*k,dy=c[1]-o.lat,d=dx*dx+dy*dy;if(d<bd){bd=d;bp=c}}
+    if(bp&&Math.sqrt(bd)*111320>15)f=[line([[o.lon,o.lat],bp])]}
+  map.getSource('cn').setData(fc(f));
+}
 function car(lng,lat,brg){
   if(!map)return;
   if(!carMk){const el=document.createElement('div');el.innerHTML='<svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" fill="#2F9BFF33"/><path d="M22 6 L34 34 L22 27 L10 34Z" fill="#2F9BFF" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>';carMk=new maplibregl.Marker({element:el,rotationAlignment:'map'}).setLngLat([lng,lat]).addTo(map)}
@@ -323,7 +358,7 @@ function renderNav(s){
   let al=null;if(s.alert){const a=s.alert.split('|');al={c:+a[1],d:+a[2],v:+a[4]}}
   if(over)rc='#FF4D4F';else if(al&&alertColor(al.c)==='#FFC21A')rc='#FFC21A';
   $('ring').style.setProperty('--rc',rc);$('ring').classList.toggle('over',over);$('spd').textContent=s.kmh;
-  $('mini').style.display=lim?'flex':'none';$('mini').textContent=lim;
+  $('mini').style.display=lim?'flex':'none';$('mini').textContent=s.limEst?'~'+lim:lim;$('mini').classList.toggle('est',!!s.limEst);
   const wc=$('wc');if(over||al){const c=over?'#FF4D4F':alertColor(al.c);wc.style.setProperty('--wc',c);wc.classList.add('on');
     $('wcT').textContent=over?'VƯỢT TỐC ĐỘ · GIỚI HẠN '+lim:(al.d>=0?fmtKm(al.d)+' · ':'')+'Waze';$('wcM').textContent=over?'Giảm tốc độ!':(AL[al.c]||'Cảnh báo')+(al.c===8&&al.v?' '+al.v:'')}else wc.classList.remove('on');
 }
@@ -335,11 +370,11 @@ window.onEvt=(t,o)=>{
     $('hudDot').className='dot '+(o.hudOk?'ok':'warn');$('hudTxt').textContent=o.hudOk?(o.hudMap?'HUD · bản đồ':'HUD (fw cũ)'):(o.hud&&o.hud.startsWith('Đang')?'Đang nối HUD…':'HUD chưa nối');
     $('wzDot').className='dot '+(o.wazeOk?'ok':'');$('wzTxt').textContent=o.wazeOk?'Waze Mod':o.waze==='tắt'?'Waze tắt':/quyền/.test(o.waze||'')?'Waze: bấm xin quyền':'Waze chưa nối';
     if(cur()==='pgS')fillLive();
-    if(o.fix){car(o.lon,o.lat,o.brg);if(!lastFix&&map&&cur()==='pg1')map.jumpTo({center:[o.lon,o.lat],zoom:14});lastFix=1;drawPlan()}
+    if(o.fix){car(o.lon,o.lat,o.brg);link(o);if(!lastFix&&map&&cur()==='pg1')map.jumpTo({center:[o.lon,o.lat],zoom:14});lastFix=1;drawPlan()}
     nav=o;if(o.active){if(cur()!=='pg3'&&cur()!=='pgS')show('pg3');renderNav(o);
       if(follow&&map)map.easeTo({center:[o.lon,o.lat],bearing:o.brg,pitch:50,zoom:o.dist<250?17.2:o.kmh>70?15.2:16.2,duration:950,offset:[0,Math.round(innerHeight*.18)]})}
     else if(cur()==='pg3'){stack=['pg1'];show('pg1')}
-  }else if(t==='route'){if(ready)map.getSource('rt').setData(fc([line(o.coords)]))}
+  }else if(t==='route'){rtC=o.coords||[];if(ready)map.getSource('rt').setData(fc([line(o.coords)]))}
   else if(t==='banner'){const b=$('ban');b.textContent=o.text;b.style.borderColor=o.kind==='R'?'#FFC21A':'#22C55E';b.classList.add('on');clearTimeout(b._t);b._t=setTimeout(()=>b.classList.remove('on'),o.kind==='A'?6000:3500)}
 };
 

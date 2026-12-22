@@ -222,7 +222,40 @@ object Core {
         val s = nextStep()
         val trn = s?.turn ?: 1
         val dist = ((s?.at ?: route!!.dist) - along).roundToInt().coerceAtLeast(0)
-        return "D1|$trn|$dist|${s?.exit ?: 0}|${remainM().roundToInt()}|${((remainS() + 59) / 60).toInt()}|${eta()}|${clean(s?.name ?: "", 32)}"
+        return "D1|$trn|$dist|${s?.exit ?: 0}|${remainM().roundToInt()}|${((remainS() + 59) / 60).toInt()}|${eta()}|${clean(stepName(s), 32)}"
+    }
+
+    /** Ten duong sau cho re: OSRM de trong (duong noi khu) -> ten duong OSM gan diem sau cho re 20 m -> chu theo kieu re. */
+    private val nameCache = HashMap<Step, String>()
+    private fun stepName(s: Step?): String {
+        if (s == null) return ""
+        if (s.name.isNotEmpty()) return s.name
+        nameCache[s]?.let { return it }
+        var n = ""
+        val r = route; val e = enu
+        if (r != null && e != null && ways.isNotEmpty()) {
+            val target = s.at + 20
+            var i = 0
+            while (i < r.n - 2 && r.cum[i + 1] < target) i++
+            val f = ((target - r.cum[i]) / (r.cum[i + 1] - r.cum[i]).coerceAtLeast(0.1)).coerceIn(0.0, 1.0)
+            val la = r.pts[2 * i] + (r.pts[2 * i + 2] - r.pts[2 * i]) * f
+            val lo = r.pts[2 * i + 1] + (r.pts[2 * i + 3] - r.pts[2 * i + 1]) * f
+            val px = e.x(lo); val py = e.y(la)
+            var bd = 20.0
+            for (k in wx.indices) {
+                if (ways[k].name.isEmpty()) continue
+                val xs = wx[k]; val ys = wy[k]
+                for (q in 0 until xs.size - 1) {
+                    val d = Geo.segProj(px, py, xs[q], ys[q], xs[q + 1], ys[q + 1]).first
+                    if (d < bd) { bd = d; n = ways[k].name }
+                }
+            }
+        }
+        if (n.isEmpty()) n = when (s.turn) {
+            2, 4, 6 -> "Rẽ trái"; 3, 5, 7 -> "Rẽ phải"; 8 -> "Quay đầu"; 11 -> "Vào vòng xuyến"
+            13 -> "Đi nhánh trái"; 14 -> "Đi nhánh phải"; 17 -> "Điểm đến"; else -> "Đi thẳng"
+        } else nameCache[s] = n                                  // chi nho khi tim thay (duong pho co the tai sau)
+        return n
     }
 
     private fun clean(s: String, n: Int) = s.replace('|', '/').replace('\n', ' ').trim().take(n)
@@ -261,7 +294,7 @@ object Core {
     private var roadsInfo = "chưa tải đường phố"
     private var hudRx = DoubleArray(0); private var hudRy = DoubleArray(0)
     private var hudSeg = 0
-    private var osmLim = 0
+    private var osmLim = 0; private var osmEst = false
 
     private fun le16(b: ByteArray, o: Int, v: Int) { b[o] = v.toByte(); b[o + 1] = (v shr 8).toByte() }
     private fun le32(b: ByteArray, o: Int, v: Int) { for (i in 0..3) b[o + i] = (v shr (8 * i)).toByte() }
@@ -363,12 +396,23 @@ object Core {
         if (wazeFresh() && wzLim > 0) return wzLim
         return osmLim
     }
+    /** Bien dang dung la so uoc tinh theo luat (OSM khong ghi maxspeed). */
+    private fun limitEst() = !(wazeFresh() && wzLim > 0) && osmEst && osmLim > 0
+
+    /** Huong gui HUD/ban do: dung yen thi GPS khong co huong -> lay huong doan tuyen phia truoc. */
+    private fun hdgOut(): Double {
+        if (kmh >= 5 || !active || hudRx.size < 2) return brg
+        val i = hudSeg.coerceIn(0, hudRx.size - 2)
+        var j = i + 1
+        while (j < hudRx.size - 1 && Math.hypot(hudRx[j] - hudRx[i], hudRy[j] - hudRy[i]) < 8) j++
+        return (atan2(hudRx[j] - hudRx[i], hudRy[j] - hudRy[i]) * 180 / PI + 360) % 360
+    }
 
     /** Toc do toi da tu OSM: duong gan nhat trong 25 m co the maxspeed. */
     private fun osmLimit() {
         val e = enu ?: return
         val px = e.x(lon); val py = e.y(lat)
-        var bd = 25.0; var lim = 0
+        var bd = 25.0; var lim = 0; var near = -1
         for (i in wx.indices) {
             val xs = wx[i]; val ys = wy[i]
             for (k in 0 until xs.size - 1) {
@@ -377,9 +421,15 @@ object Core {
                     // cung huong voi xe moi tinh (duong song song gan nhau)
                     val h = (atan2(xs[k + 1] - xs[k], ys[k + 1] - ys[k]) * 180 / PI + 360) % 360
                     val ad = Geo.angDiff(h, brg)
-                    if (kmh < 5 || ad < 35 || ad > 145) { bd = d; lim = ways[i].maxspeed }
+                    if (kmh < 5 || ad < 35 || ad > 145) { bd = d; lim = ways[i].maxspeed; near = i }
                 }
             }
+        }
+        osmEst = false
+        if (lim == 0 && near >= 0 && !ways[near].fast) {      // OSM khong ghi: theo luat VN (khu dan cu) 50, duong doi 60
+            val w = ways[near]
+            lim = if (w.oneway && w.cls >= 1) 60 else 50
+            osmEst = true
         }
         osmLim = lim
     }
@@ -394,15 +444,15 @@ object Core {
             for (i in a..b) { val (d, t) = Geo.segProj(x, y, hudRx[i], hudRy[i], hudRx[i + 1], hudRy[i + 1]); if (d < bd) { bd = d; bi = i; bt = t } }
             if (bd > 60) for (i in 0 until hudRx.size - 1) { val (d, t) = Geo.segProj(x, y, hudRx[i], hudRy[i], hudRx[i + 1], hudRy[i + 1]); if (d < bd) { bd = d; bi = i; bt = t } }
             hudSeg = bi; idx = bi
-            if (bd < 25) {                                   // dang tren tuyen: ve xe dung giua vach xanh
+            if (bd < 30) {                                   // dang tren tuyen: ve xe dung giua vach xanh
                 x = hudRx[bi] + (hudRx[bi + 1] - hudRx[bi]) * bt
                 y = hudRy[bi] + (hudRy[bi + 1] - hudRy[bi]) * bt
             }
         }
         val p = ByteArray(17); p[0] = 'P'.code.toByte()
         le32(p, 1, (x * 100).roundToInt()); le32(p, 5, (y * 100).roundToInt())
-        le16(p, 9, ((brg % 360) * 100).roundToInt()); le16(p, 11, (kmh * 10).roundToInt().coerceIn(0, 65000))
-        le16(p, 13, idx); p[15] = limitNow().coerceIn(0, 255).toByte(); p[16] = ((if (active) 1 else 0) or (if (prefs.mapIdle) 2 else 0) or (if (prefs.hudPortrait) 4 else 0)).toByte()   // bit1: ban do ca khi khong dan, bit2: HUD doc
+        le16(p, 9, ((hdgOut() % 360) * 100).roundToInt()); le16(p, 11, (kmh * 10).roundToInt().coerceIn(0, 65000))
+        le16(p, 13, idx); p[15] = limitNow().coerceIn(0, 255).toByte(); p[16] = ((if (active) 1 else 0) or (if (prefs.mapIdle) 2 else 0) or (if (prefs.hudPortrait) 4 else 0) or (if (limitEst()) 8 else 0)).toByte()   // bit1: ban do ca khi khong dan, bit2: HUD doc
         hud.pos(p)
     }
 
@@ -477,13 +527,13 @@ object Core {
     // ------------------------------------------------------------ trang thai cho giao dien
     fun stateJson(): JSONObject {
         val o = JSONObject()
-        o.put("fix", hasFix).put("lat", lat).put("lon", lon).put("brg", brg).put("kmh", kmh.roundToInt()).put("lim", limitNow())
+        o.put("fix", hasFix).put("lat", lat).put("lon", lon).put("brg", hdgOut()).put("kmh", kmh.roundToInt()).put("lim", limitNow()).put("limEst", limitEst())
         o.put("hud", hud.state).put("hudName", prefs.hudName).put("hudOk", hud.ready).put("hudMap", hud.hasMap).put("backlog", hud.backlog)
         o.put("waze", if (prefs.srcWaze) waze.status else "tắt").put("wazeOk", prefs.srcWaze && waze.ok)
         o.put("active", active).put("sim", sim).put("arrived", arrived).put("off", offRoute).put("rerouting", rerouting)
         if (active) {
             val s = nextStep()
-            o.put("turn", s?.turn ?: 1).put("dist", ((s?.at ?: route!!.dist) - along).roundToInt()).put("street", s?.name ?: "")
+            o.put("turn", s?.turn ?: 1).put("dist", ((s?.at ?: route!!.dist) - along).roundToInt()).put("street", stepName(s))
                 .put("remainM", remainM().roundToInt()).put("remainMin", ((remainS() + 59) / 60).toInt()).put("eta", eta())
                 .put("along", along).put("total", route!!.dist).put("nextLeg", nextLeg)
             if (wazeFresh() && wzAlert != "E1|-") o.put("alert", wzAlert)

@@ -42,7 +42,7 @@ static float tx, ty, th_deg, cx_, cy_, ch_deg;      /* t*: muc tieu tu goi; c*: 
 static int spd_kmh, lim_kmh, rt_idx = -1;
 static uint32_t pos_tick, lane_tick, al_tick, ban_tick, ban_ms;
 static bool have_pos;
-static uint8_t pflags;                                   /* bit0 dang dan, bit1 hien ban do ca khi khong dan, bit2 HUD doc */
+static uint8_t pflags;                                   /* bit0 dang dan, bit1 hien ban do ca khi khong dan, bit2 HUD doc, bit3 bien uoc tinh */
 static float zoom = 0.55f;
 
 /* D1 */
@@ -188,8 +188,15 @@ static void map_draw(lv_event_t *e)
     float hr = ch_deg * (float)M_PI / 180.f;
     view_t v = {.ox = W / 2.f, .oy = H * 0.78f, .k = zoom, .hx = sinf(hr), .hy = cosf(hr), .cx = cx_, .cy = cy_,
                 .x0 = a.x1, .y0 = a.y1};
-    lv_color_t c_min = night ? hx(0x3A3F4E) : hx(0xC3C7D2), c_maj = night ? hx(0xE8892B) : hx(0xF0A050),
-               c_rt = night ? hx(0x2F9BFF) : hx(0x1677E8);
+    /* 22/12: ban do luon nen toi (HUD phan chieu kinh); duong nho mo, tuyen xanh sang noi bat ca ngay lan dem */
+    (void)night;
+    lv_color_t c_min = hx(0x454B5A), c_maj = hx(0xB86A22), c_rt = hx(0x2F9BFF);
+    {
+        lv_draw_rect_dsc_t bg;
+        lv_draw_rect_dsc_init(&bg);
+        bg.bg_color = hx(0x0B0D14); bg.bg_opa = LV_OPA_COVER;
+        lv_draw_rect(L, &bg, &a);
+    }
     float R = (W + H) / v.k;                          /* ban kinh can ve (m) */
     /* duong pho: nho truoc, lon sau */
     for (int pass = 0; pass < 2; pass++) {
@@ -211,7 +218,7 @@ static void map_draw(lv_event_t *e)
         }
     }
     /* tuyen con lai: tu vi tri xe toi dich */
-    if (rt_n > 1) {
+    if (rt_n > 1 && (pflags & 1)) {
         int i0 = rt_idx >= 0 && rt_idx < rt_n - 1 ? rt_idx + 1 : 1;
         for (int pass = 0; pass < 2; pass++) {
             float px, py;
@@ -219,8 +226,8 @@ static void map_draw(lv_event_t *e)
             for (int i = rt_idx >= 0 ? i0 : 1; i < rt_n; i++) {
                 float sx, sy;
                 proj(&v, rt[i].x, rt[i].y, &sx, &sy);
-                if (pass == 0) seg(L, px, py, sx, sy, 22, c_rt, 80);
-                else seg(L, px, py, sx, sy, 10, c_rt, LV_OPA_COVER);
+                if (pass == 0) seg(L, px, py, sx, sy, 26, c_rt, 90);
+                else seg(L, px, py, sx, sy, 12, c_rt, LV_OPA_COVER);
                 px = sx; py = sy;
             }
         }
@@ -228,7 +235,7 @@ static void map_draw(lv_event_t *e)
         proj(&v, rt[rt_n - 1].x, rt[rt_n - 1].y, &sx, &sy);
         dot(L, sx, sy, 9, hx(0xE0313B), LV_OPA_COVER, 3, hx(0xFFFFFF));
     }
-    car_marker(L, a.x1 + v.ox, a.y1 + v.oy, night);
+    car_marker(L, a.x1 + v.ox, a.y1 + v.oy, true);
 }
 
 /* ---------------- ve lan (khong dan duong) ---------------- */
@@ -342,6 +349,8 @@ static void ring_paint(int kmh, int lim, bool warn)
     lv_obj_set_style_shadow_opa(ring, over && !blink_on ? LV_OPA_TRANSP : 140, 0);
     lv_obj_set_style_text_color(ring_v, hx(c), 0);
     hide(mini, lim <= 0);
+    bool est = (pflags & 8) && lim > 0 && ui_get_limit() <= 0;   /* bit3: so uoc tinh theo luat (OSM khong ghi) */
+    lv_obj_set_style_border_color(mini, hx(est ? 0x8A93A3 : 0xE01E26), 0);
     if (lim > 0) {
         snprintf(b, sizeof b, "%d", lim % 1000);
         lv_label_set_text(mini_v, b);
@@ -493,7 +502,7 @@ static void tick_cb(lv_timer_t *t)
     blink_on = (lv_tick_get() / 400) & 1;
     /* dang dan duong (tuyen / D1) > lan tu cam (L2) > ban do khong dan (co bit1) */
     bool pos_ok = have_pos && lv_tick_elaps(pos_tick) < MAP_HOLD_MS;
-    bool nav_ok = pos_ok && (rt_n > 1 || d_on);
+    bool nav_ok = pos_ok && (((pflags & 1) && rt_n > 1) || d_on);   /* app bao het dan (bit0 = 0): bo tuyen cu */
     bool lane_ok = !nav_ok && lane_tick && lv_tick_elaps(lane_tick) < LANE_HOLD_MS;
     bool map_ok = nav_ok || (!lane_ok && pos_ok && (pflags & 2));
     int m = map_ok ? 1 : lane_ok ? 2 : 0;

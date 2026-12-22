@@ -101,7 +101,7 @@ static void nm_pos(float x, float y, float hdg, int kmh, int idx, int lim)
     uint8_t b[17] = {'P'};
     w32(b + 1, (int32_t)(x * 100)); w32(b + 5, (int32_t)(y * 100));
     w16(b + 9, (int)(hdg * 100)); w16(b + 11, kmh * 10); w16(b + 13, idx); b[15] = (uint8_t)lim;
-    b[16] = getenv("NMDOC") ? 4 : 0;                /* NMDOC=1: app chon HUD doc */
+    b[16] = 1 | (getenv("NMDOC") ? 4 : 0) | (getenv("NMHLP") ? 0 : 8);   /* dang dan; NMDOC=1: HUD doc; bien uoc tinh */
     navmap_on_bin(b, 17);
 }
 static void nm_txt(const char *s) { navmap_on_text(s, strlen(s)); }
