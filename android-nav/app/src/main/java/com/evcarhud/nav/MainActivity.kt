@@ -12,6 +12,7 @@ import android.provider.Settings
 import android.view.WindowManager
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import org.json.JSONArray
@@ -20,6 +21,7 @@ import org.json.JSONObject
 /** Giao dien = trang assets/app.html (MapLibre GL JS + nen OpenFreeMap) trong WebView; moi viec that do Core lam. */
 class MainActivity : Activity() {
     private lateinit var web: WebView
+    private var pendingPerm: PermissionRequest? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(s: Bundle?) {
@@ -34,6 +36,13 @@ class MainActivity : Activity() {
         web.setBackgroundColor(0xFF0B0D14.toInt())
         web.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(m: ConsoleMessage) = true
+            // quet ma QR Wi-Fi camera bang getUserMedia trong trang
+            override fun onPermissionRequest(r: PermissionRequest) {
+                runOnUiThread {
+                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) r.grant(r.resources)
+                    else { pendingPerm = r; requestPermissions(arrayOf(Manifest.permission.CAMERA), 2) }
+                }
+            }
         }
         web.addJavascriptInterface(Bridge(), "Android")
         web.loadUrl("file:///android_asset/app.html")
@@ -49,13 +58,18 @@ class MainActivity : Activity() {
         val need = ArrayList<String>()
         need += Manifest.permission.ACCESS_FINE_LOCATION
         if (Build.VERSION.SDK_INT >= 31) { need += Manifest.permission.BLUETOOTH_CONNECT; need += Manifest.permission.BLUETOOTH_SCAN }
-        if (Build.VERSION.SDK_INT >= 33) need += Manifest.permission.POST_NOTIFICATIONS
+        if (Build.VERSION.SDK_INT >= 33) { need += Manifest.permission.POST_NOTIFICATIONS; need += Manifest.permission.NEARBY_WIFI_DEVICES }
         val miss = need.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (miss.isNotEmpty()) requestPermissions(miss.toTypedArray(), 1) else startSvc()
     }
 
     override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, g: IntArray) {
         super.onRequestPermissionsResult(rc, p, g)
+        if (rc == 2) {
+            val r = pendingPerm; pendingPerm = null
+            if (g.firstOrNull() == PackageManager.PERMISSION_GRANTED) r?.grant(r.resources) else r?.deny()
+            return
+        }
         startSvc()
     }
 
@@ -116,6 +130,14 @@ class MainActivity : Activity() {
         @JavascriptInterface fun overlayPerm() = runOnUiThread {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         }
+        @JavascriptInterface fun camScan(id: Int) = runOnUiThread { Core.cam.scan { a -> cb(id, a) } }
+        @JavascriptInterface fun camConnect(ssid: String, pass: String, id: Int) = runOnUiThread {
+            Core.cam.connect(ssid, pass) { r ->
+                if (r == "ok") { Core.prefs.set("camSsid", ssid); Core.prefs.set("camPass", pass) }
+                cb(id, JSONObject.quote(r))
+            }
+        }
+        @JavascriptInterface fun camState(): String = Core.cam.state
         @JavascriptInterface fun openWifi() = runOnUiThread {
             startActivity(Intent(if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS))
         }

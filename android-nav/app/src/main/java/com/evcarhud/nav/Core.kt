@@ -31,6 +31,7 @@ object Core {
     lateinit var hud: HudBle
     lateinit var waze: WazeModLink
     lateinit var prefs: Prefs
+    lateinit var cam: CamWifi
     var ui: ((String, JSONObject) -> Unit)? = null      // su kien cho trang HTML
     var fg = false                                      // app dang mo tren man hinh
     private var inited = false
@@ -40,6 +41,7 @@ object Core {
         inited = true
         app = ctx.applicationContext
         prefs = Prefs(app)
+        cam = CamWifi(app)
         hud = HudBle(app) { emitState() }
         hud.onReady = { resendMap() }
         waze = WazeModLink(app, { }) { b -> onWaze(b) }
@@ -76,7 +78,7 @@ object Core {
     fun search(q: String, cb: (JSONArray?, String?) -> Unit) {
         val la = if (hasFix) lat else null; val lo = if (hasFix) lon else null
         io.execute {
-            val r = try { Router.search(q, la, lo) to null } catch (e: Exception) { null to (e.message ?: "lỗi mạng") }
+            val r = try { Router.suggest(q, la, lo) to null } catch (e: Exception) { null to (e.message ?: "lỗi mạng") }
             main.post { cb(r.first, r.second) }
         }
     }

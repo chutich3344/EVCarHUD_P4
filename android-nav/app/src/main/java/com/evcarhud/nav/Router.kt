@@ -50,6 +50,33 @@ object Router {
         } finally { c.disconnect() }
     }
 
+    /**
+     * Goi y khi dang go (Photon cua Komoot, du lieu OSM, cho phep tim theo tien to): uu tien quanh xe, khung Viet Nam.
+     * Loi thi dung Nominatim.
+     */
+    fun suggest(q: String, lat: Double?, lon: Double?): JSONArray {
+        try {
+            val bias = if (lat != null && lon != null) "&lat=$lat&lon=$lon&location_bias_scale=0.4" else ""
+            val u = "https://photon.komoot.io/api/?limit=8&bbox=102.1,8.3,109.6,23.4&q=" + URLEncoder.encode(q, "UTF-8") + bias
+            val fs = JSONObject(get(u)).optJSONArray("features") ?: JSONArray()
+            val out = JSONArray()
+            for (i in 0 until fs.length()) {
+                val f = fs.getJSONObject(i)
+                val pr = f.optJSONObject("properties") ?: continue
+                val c = f.optJSONObject("geometry")?.optJSONArray("coordinates") ?: continue
+                val name = pr.optString("name").ifEmpty { listOf(pr.optString("housenumber"), pr.optString("street")).filter { it.isNotEmpty() }.joinToString(" ") }
+                if (name.isEmpty()) continue
+                val addr = listOf(pr.optString("street"), pr.optString("district"), pr.optString("city"), pr.optString("state"))
+                    .filter { it.isNotEmpty() && it != name }.distinct().joinToString(", ")
+                val la = c.optDouble(1); val lo = c.optDouble(0)
+                val d = if (lat != null && lon != null) Geo.dist(lat, lon, la, lo) else -1.0
+                out.put(JSONObject().put("name", name).put("addr", addr).put("lat", la).put("lon", lo).put("km", d / 1000))
+            }
+            if (out.length() > 0) return out
+        } catch (_: Exception) {}
+        return search(q, lat, lon)
+    }
+
     /** Tim dia diem (Nominatim, uu tien quanh vi tri xe, gioi han Viet Nam). */
     fun search(q: String, lat: Double?, lon: Double?): JSONArray {
         val vb = if (lat != null && lon != null) "&viewbox=${lon - 0.5},${lat + 0.5},${lon + 0.5},${lat - 0.5}" else ""
@@ -70,14 +97,14 @@ object Router {
     fun reverse(lat: Double, lon: Double): String = try {
         val o = JSONObject(get("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&lat=$lat&lon=$lon"))
         o.optString("name").ifEmpty { o.optString("display_name").split(",").take(2).joinToString(",") }
-    } catch (_: Exception) { "%.5f, %.5f".format(lat, lon) }
+    } catch (_: Exception) { String.format(java.util.Locale.US, "%.5f, %.5f", lat, lon) }
 
     /**
      * Tinh tuyen qua cac diem (OSRM). mode: fast (nhanh nhat) / short (ngan nhat) / nohw (tranh cao toc: OSRM cong cong
      * khong co tuy chon nay -> chon tuyen thay the it duong cao toc nhat). Tra ve toi da 3 tuyen, tuyen dau la de xuat.
      */
     fun route(wps: List<Wp>, mode: String, bearing: Double? = null): List<Route> {
-        val co = wps.joinToString(";") { "%.6f,%.6f".format(it.lon, it.lat) }
+        val co = wps.joinToString(";") { String.format(java.util.Locale.US, "%.6f,%.6f", it.lon, it.lat) }   // may tieng Viet viet "106,7" -> OSRM bao HTTP 400
         val bearings = if (bearing != null) "&bearings=${bearing.toInt()},60" + (1 until wps.size).joinToString("") { ";" } else ""
         val alt = if (wps.size == 2) "&alternatives=3" else ""
         val j = JSONObject(get("$OSRM/route/v1/driving/$co?overview=full&geometries=polyline6&steps=true$alt$bearings"))

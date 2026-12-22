@@ -79,6 +79,10 @@ input.q{width:100%;min-height:46px;border-radius:14px;background:rgba(255,255,25
 select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;border:1px solid #2A2D38;padding:0 10px;margin-top:4px}
 .tier{font-size:44px;font-weight:900;color:var(--acc)}
 .maplibregl-ctrl-attrib{font-size:10px}
+.modal{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;padding:16px;z-index:20}
+.modal.on{display:flex}.modal .card{width:100%}
+.pl mark{background:none;color:#9EF0C0}
+.pl .km{flex:none;font-size:12px;color:#9AA3AE;margin-left:auto}
 </style></head>
 <body>
 <div id="map"></div>
@@ -149,13 +153,15 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
 
   <div class="tab" data-t="cam" hidden>
     <div class="card"><h3>Camera hành trình (vẽ làn khi không dẫn đường)</h3>
+      <div class="kv"><span>Đang nối</span><span id="camNow">—</span></div>
+      <button class="go" onclick="camScan()">Quét camera quanh xe</button>
+      <div id="camList"></div>
+      <div class="hint">Chạm vào camera: app tự nối bằng mật khẩu mặc định 12345678. Sai mật khẩu thì app hỏi nhập lại hoặc quét mã QR Wi-Fi dán trên camera. Điện thoại vẫn giữ 4G cho bản đồ.</div></div>
+    <div class="card"><h3>Tuỳ chọn camera</h3>
       <label>Loại camera<select id="pCam" onchange="setP('camBrand',this.value)"><option value="70mai">70mai (M310 Plus 3K…)</option><option value="mirror">Cam gương (Sinjet / mirror_wifi)</option><option value="phone">Camera điện thoại</option></select></label>
-      <label>Wi-Fi camera<input class="inp" id="pSsid" placeholder="70mai_M310… / mirror_wifi_…" onchange="setP('camSsid',this.value)"></label>
       <label>Mắt camera<select id="pLens" onchange="setP('camLens',this.value)"><option value="front">Mắt trước</option><option value="rear">Mắt sau</option></select></label>
       <label>Độ phân giải luồng<select id="pRes" onchange="setP('camRes',this.value)"><option>720p</option><option>1080p</option></select></label>
-      <label>Góc gắn<select id="pMount" onchange="setP('camMount',this.value)"><option value="mid">Giữa kính</option><option value="left">Lệch trái</option><option value="right">Lệch phải</option></select></label>
-      <ol class="hint" style="padding-left:18px;margin-top:8px"><li>Bật camera, chờ phát Wi-Fi.</li><li>Bấm “Mở Wi-Fi”, chọn mạng camera (mật khẩu thường 12345678).</li><li>Quay lại app: AI đọc làn + biển, đẩy lên HUD (giai đoạn 2).</li></ol>
-      <button class="go sec" onclick="Android.openWifi()">Mở Wi-Fi</button></div>
+      <label>Góc gắn<select id="pMount" onchange="setP('camMount',this.value)"><option value="mid">Giữa kính</option><option value="left">Lệch trái</option><option value="right">Lệch phải</option></select></label></div>
     <div class="card"><h3>Thử màn làn trên HUD</h3><div class="hint">Gửi dữ liệu làn mẫu 30 giây để xem HUD vẽ (chưa cần camera).</div>
       <div class="row" style="margin-top:8px"><button class="ghost" style="flex:1" onclick="Android.laneDemo('T')">Làn 2D</button><button class="ghost" style="flex:1" onclick="Android.laneDemo('P')">Làn 3D</button></div></div>
   </div>
@@ -176,6 +182,13 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
   </div>
 </div>
 
+<div class="modal" id="pw"><div class="card" style="margin:0">
+  <h3 id="pwT">Mật khẩu Wi-Fi camera</h3><div class="hint" id="pwH"></div>
+  <input class="inp" id="pwI" type="text" autocomplete="off" placeholder="Mật khẩu (thường 12345678)">
+  <button class="go" onclick="pwOk()">Nối</button><button class="go sec" onclick="qrOpen()">▣ Quét mã QR Wi-Fi</button><button class="go sec" onclick="pwClose()">Huỷ</button></div></div>
+<div class="modal" id="qr" style="padding:0;align-items:stretch"><video id="qrV" playsinline muted style="width:100%;height:100%;object-fit:cover"></video>
+  <div style="position:absolute;left:12%;right:12%;top:28%;aspect-ratio:1;border:3px solid #22C55E;border-radius:18px"></div>
+  <div style="position:absolute;left:0;right:0;bottom:30px;text-align:center"><div class="hint" style="color:#fff;margin-bottom:10px">Đưa mã QR Wi-Fi của camera vào khung</div><button class="ghost" onclick="qrClose()">Đóng</button></div></div>
 <div class="banner" id="ban"></div>
 <div class="toast" id="toast"></div>
 
@@ -223,7 +236,7 @@ function car(lng,lat,brg){
 /* ---------- trang ---------- */
 let stack=['pg1'];
 function show(id){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id===id));if(stack[stack.length-1]!==id)stack.push(id);if(id==='pgS')fillSettings()}
-function goBack(){if(nav.active&&cur()==='pg3'){Android.background();return}if(stack.length>1){stack.pop();const id=stack[stack.length-1];document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id===id));if(id==='pg1'){clearRoutes()}}else Android.background()}
+function goBack(){if($('qr').classList.contains('on')){qrClose();return}if($('pw').classList.contains('on')){pwClose();return}if(nav.active&&cur()==='pg3'){Android.background();return}if(stack.length>1){stack.pop();const id=stack[stack.length-1];document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id===id));if(id==='pg1'){clearRoutes()}}else Android.background()}
 const cur=()=>stack[stack.length-1];
 
 /* ---------- trang 1: diem di / dung / den ---------- */
@@ -246,8 +259,11 @@ function quick(){
   h+='<div class="hint">Mẹo: chạm giữ trên bản đồ để chọn điểm.</div>';$('res').innerHTML=h;
 }
 const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let tq;function typed(){clearTimeout(tq);const q=$('q').value.trim();if(q.length<3){quick();return}tq=setTimeout(async()=>{$('res').innerHTML='<div class="hint">Đang tìm…</div>';const r=JSON.parse(JSON.stringify(await call('search',q)));if(r.err){$('res').innerHTML='<div class="hint">Lỗi: '+esc(r.err)+'</div>';return}
-  $('res').innerHTML=r.items.length?r.items.map(x=>`<button class="pl" onclick='pick(${JSON.stringify(x).replace(/'/g,"&#39;")})'><i>📍</i><span><b>${esc(x.name)}</b><small>${esc(x.addr)}</small></span></button>`).join(''):'<div class="hint">Không thấy. Thử gõ thêm quận/huyện.</div>'},500)}
+let tq,qSeq=0;function typed(){clearTimeout(tq);const q=$('q').value.trim();if(q.length<2){quick();return}
+  tq=setTimeout(async()=>{const my=++qSeq;if(!$('res').innerHTML.includes('class="pl"'))$('res').innerHTML='<div class="hint">Đang tìm…</div>';
+  const r=await call('search',q);if(my!==qSeq)return;if(r.err){$('res').innerHTML='<div class="hint">Lỗi: '+esc(r.err)+'</div>';return}
+  const re=new RegExp('('+q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').split(/\s+/).join('|')+')','ig');
+  $('res').innerHTML=r.items.length?r.items.map(x=>`<button class="pl" onclick='pick(${JSON.stringify(x).replace(/'/g,"&#39;")})'><i>📍</i><span><b>${esc(x.name).replace(re,'<mark>$1</mark>')}</b><small>${esc(x.addr)}</small></span>${x.km>=0?`<span class="km">${x.km<1?Math.round(x.km*1000)+' m':x.km.toFixed(1).replace('.',',')+' km'}</span>`:''}</button>`).join(''):'<div class="hint">Không thấy. Thử gõ thêm quận/huyện.</div>'},250)}
 function pick(x){W[act]={name:x.name,addr:x.addr,lat:x.lat,lon:x.lon};
   let rec=[];try{rec=JSON.parse(pv('recent','[]'))}catch(e){}rec=[x,...rec.filter(r=>r.name!==x.name)].slice(0,8);setP('recent',JSON.stringify(rec));
   const nx=W.findIndex((w,i)=>!w.me&&w.lat===undefined);act=nx<0?W.length-1:nx;renderW();$('q').value='';quick();drawPlan();
@@ -324,7 +340,7 @@ window.onEvt=(t,o)=>{
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tab').forEach(t=>t.hidden=t.dataset.t!==b.dataset.t)});
 function fillSettings(){
   $('pWaze').checked=pv('srcWaze',true);$('pSound').checked=pv('sound',true);$('pBub').checked=pv('bubble',true);$('pIdle').checked=pv('mapIdle',false);
-  $('pCam').value=pv('camBrand','70mai');$('pSsid').value=pv('camSsid','');$('pLens').value=pv('camLens','front');$('pRes').value=pv('camRes','720p');$('pMount').value=pv('camMount','mid');$('pSim').value=String(pv('simKmh',50));
+  $('pCam').value=pv('camBrand','70mai');$('camNow').textContent=Android.camState?Android.camState():'—';$('pLens').value=pv('camLens','front');$('pRes').value=pv('camRes','720p');$('pMount').value=pv('camMount','mid');$('pSim').value=String(pv('simKmh',50));
   $('sHudName').textContent=pv('hudName','')||'Chưa chọn';fillLive();
 }
 function fillLive(){$('sHud').textContent=st.hud||'—';$('sWz').textContent=st.waze||'—'}
@@ -335,6 +351,27 @@ async function scanDev(){$('devOut').innerHTML='<div class="hint">Đang đo…</
   let gpu='';try{const gl=document.createElement('canvas').getContext('webgl');const x=gl.getExtension('WEBGL_debug_renderer_info');gpu=x?gl.getParameter(x.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER)}catch(e){}
   $('devOut').innerHTML=`<div class="row" style="margin:10px 0"><div class="tier">${d.tier}</div><div class="hint" style="flex:1">${esc(d.advice)}</div></div>`+
   [['Máy',d.model],['Hệ điều hành',d.android],['Chip',d.soc],['CPU',d.cores+' nhân · '+d.ghz+' GHz'],['GPU',gpu||'—'],['RAM',d.ram],['Tăng tốc AI',d.npu],['Đo CPU',d.gflops+' GFLOPS'],['Kiến trúc',d.abi]].map(([k,v])=>`<div class="kv"><span>${k}</span><span>${esc(v)}</span></div>`).join('')}
+
+/* ---------- camera hanh trinh ---------- */
+let camTry='';
+async function camScan(){$('camList').innerHTML='<div class="hint">Đang quét Wi-Fi…</div>';const l=await call('camScan');
+  $('camList').innerHTML=l.length?l.slice(0,12).map(w=>`<button class="pl" onclick="camGo('${esc(w.ssid).replace(/'/g,"\\'")}','${w.lock?'12345678':''}')"><i style="${w.cam?'':'background:rgba(255,255,255,.08)'}">${w.cam?'🎥':'📶'}</i><span><b>${esc(w.ssid)}</b><small>${w.cam?'Camera hành trình · ':''}${w.rssi} dBm${w.lock?' · có mật khẩu':''}</small></span></button>`).join(''):'<div class="hint">Không thấy mạng nào. Bật camera, chờ 20 giây rồi quét lại (cần bật Vị trí).</div>'}
+async function camGo(ssid,pass){camTry=ssid;$('camNow').textContent='Đang nối '+ssid+'…';toast('Đang nối '+ssid+(pass?' (mật khẩu 12345678)':''));
+  const r=await call('camConnect',ssid,pass);
+  if(r==='ok'){$('camNow').textContent='✓ '+ssid;setP('camSsid',ssid);if(/^mirror/i.test(ssid))setP('camBrand','mirror');else if(/70mai/i.test(ssid))setP('camBrand','70mai');$('pCam').value=pv('camBrand','70mai');pwClose();toast('Đã nối '+ssid)}
+  else if(r==='old'){toast('Android 9 trở xuống: chọn mạng camera trong Wi-Fi');Android.openWifi()}
+  else{$('camNow').textContent='Chưa nối';$('pwT').textContent='Không nối được '+ssid;$('pwH').textContent=pass?'Mật khẩu 12345678 không đúng. Nhập mật khẩu khác hoặc quét mã QR trên camera / trong app hãng.':'Nhập mật khẩu hoặc quét mã QR.';$('pwI').value='';$('pw').classList.add('on')}}
+function pwOk(){const p=$('pwI').value.trim();if(p.length<8)return toast('Mật khẩu Wi-Fi tối thiểu 8 ký tự');$('pw').classList.remove('on');camGo(camTry,p)}
+function pwClose(){$('pw').classList.remove('on')}
+let qrStream=null,qrTimer=0;
+async function qrOpen(){if(!('BarcodeDetector' in window)){toast('Máy chưa hỗ trợ quét QR trong app, anh nhập tay giúp');return}
+  try{qrStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})}catch(e){toast('Chưa có quyền camera');return}
+  const v=$('qrV');v.srcObject=qrStream;await v.play();$('qr').classList.add('on');const bd=new BarcodeDetector({formats:['qr_code']});
+  qrTimer=setInterval(async()=>{try{const c=await bd.detect(v);if(!c.length)return;const t=c[0].rawValue||'';
+    const m=t.match(/^WIFI:(.*)$/i);if(!m){toast('Mã QR không phải Wi-Fi');return}
+    const g=k=>{const x=t.match(new RegExp('[:;]'+k+':((?:\\\\.|[^;])*)'));return x?x[1].replace(/\\(.)/g,'$1'):''};
+    const ss=g('S'),pw=g('P');qrClose();pwClose();if(ss)camGo(ss,pw);else toast('QR thiếu tên Wi-Fi')}catch(e){}},400)}
+function qrClose(){clearInterval(qrTimer);if(qrStream)qrStream.getTracks().forEach(t=>t.stop());qrStream=null;$('qr').classList.remove('on')}
 
 renderW();quick();syncChips();initMap();
 try{onEvt('state',JSON.parse(Android.state()))}catch(e){}

@@ -14,7 +14,7 @@ class Prefs(ctx: Context) {
     val bubble get() = p.getBoolean("bubble", true)
     val simKmh get() = p.getInt("simKmh", 50)
 
-    private val keys = listOf("srcWaze", "srcVml", "srcGofa", "mapIdle", "bubble", "sound", "simKmh", "camBrand", "camSsid", "camRes",
+    private val keys = listOf("srcWaze", "srcVml", "srcGofa", "mapIdle", "bubble", "sound", "simKmh", "camBrand", "camSsid", "camPass", "camRes",
         "camMount", "camLens", "idleView", "routeMode", "hudMac", "hudName", "home", "work", "recent")
 
     fun all(): JSONObject {
