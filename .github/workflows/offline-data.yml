@@ -28,7 +28,12 @@ jobs:
         with: { python-version: "3.12" }
       - name: Tai OSM Viet Nam
         run: |
-          curl -sSLf -o vn.osm.pbf https://download.geofabrik.de/asia/vietnam-latest.osm.pbf
+          for u in https://download.geofabrik.de/asia/vietnam-latest.osm.pbf \
+                   https://download.openstreetmap.fr/extracts/asia/vietnam-latest.osm.pbf \
+                   http://download.geofabrik.de/asia/vietnam-latest.osm.pbf; do
+            curl -sSLf --retry 4 --retry-all-errors --retry-delay 20 -o vn.osm.pbf "$u" && break
+            echo "loi tai $u"
+          done
           ls -la vn.osm.pbf
       - name: Do thi tim duong
         run: |
