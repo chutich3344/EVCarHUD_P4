@@ -447,8 +447,11 @@ static void tick_cb(lv_timer_t *t)
     static unsigned k;
     k++;
     blink_on = (lv_tick_get() / 400) & 1;
-    bool map_ok = have_pos && lv_tick_elaps(pos_tick) < MAP_HOLD_MS && (rt_n > 1 || d_on || (pflags & 2));
-    bool lane_ok = !map_ok && lane_tick && lv_tick_elaps(lane_tick) < LANE_HOLD_MS;
+    /* dang dan duong (tuyen / D1) > lan tu cam (L2) > ban do khong dan (co bit1) */
+    bool pos_ok = have_pos && lv_tick_elaps(pos_tick) < MAP_HOLD_MS;
+    bool nav_ok = pos_ok && (rt_n > 1 || d_on);
+    bool lane_ok = !nav_ok && lane_tick && lv_tick_elaps(lane_tick) < LANE_HOLD_MS;
+    bool map_ok = nav_ok || (!lane_ok && pos_ok && (pflags & 2));
     int m = map_ok ? 1 : lane_ok ? 2 : 0;
     if (m != mode) {
         mode = m;
