@@ -1,8 +1,13 @@
 # Build app "EVCarHUD Nav" (thu muc android-nav/): app dan duong moi day ban do + vach tuyen len HUD P4.
-# Chi chay khi bam tay (Actions > Build app Nav > Run workflow) de khong build lien tuc moi lan day code.
+# Build khi day code app len nhanh dan duong (gom sua roi day 1 lan, khong build lat nhat) hoac bam tay.
 name: Build app Nav
 
 on:
+  push:
+    branches: [claude/project-thread-fdjrbp]
+    paths:
+      - "android-nav/**"
+      - ".github/workflows/android-nav.yml"
   workflow_dispatch:
 
 permissions:
