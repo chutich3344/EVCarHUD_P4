@@ -59,8 +59,9 @@ class H(osmium.SimpleHandler):
         hw = t.get("highway")
         if hw not in CAR:
             return
-        if hw == "service" and t.get("service") in ("parking_aisle", "driveway", "drive-through", "emergency_access"):
-            return
+        if hw == "service" and (t.get("service") in ("parking_aisle", "driveway", "drive-through", "emergency_access")
+                                or not (t.get("name") or t.get("ref"))):
+            return   # duong noi bo khong ten (bai xe, loi vao nha, khu cong nghiep...) bo cho goi nho
         if t.get("area") == "yes":
             return
         for k in ("access", "motor_vehicle", "motorcar", "vehicle"):
@@ -132,6 +133,62 @@ def dist(la1, lo1, la2, lo2):
     return 6371008.8 * math.hypot(x, y)
 
 
+def simplify(la, lo, a, b, tol=1.5):
+    """Douglas-Peucker tren doan [a..b] (chi so), sai so tol met: tra danh sach chi so giu lai."""
+    import math
+    if b - a < 2:
+        return list(range(a, b + 1))
+    kx = math.cos(la[a] * math.pi / 180e6) * 0.11132; ky = 0.110574   # met / (1e-6 do)
+    keep = {a, b}
+    st = [(a, b)]
+    while st:
+        i, j = st.pop()
+        if j - i < 2:
+            continue
+        ax, ay = lo[i] * kx, la[i] * ky; bx, by = lo[j] * kx, la[j] * ky
+        dx, dy = bx - ax, by - ay; l2 = dx * dx + dy * dy
+        best, bi = -1.0, -1
+        for k in range(i + 1, j):
+            px, py = lo[k] * kx - ax, la[k] * ky - ay
+            if l2 < 1e-9:
+                d = math.hypot(px, py)
+            else:
+                t = max(0.0, min(1.0, (px * dx + py * dy) / l2))
+                d = math.hypot(px - t * dx, py - t * dy)
+            if d > best:
+                best, bi = d, k
+        if best > tol:
+            keep.add(bi); st.append((i, bi)); st.append((bi, j))
+    return sorted(keep)
+
+
+def encode_shape(S, shape, nS):
+    """Moi doan: diem dau tuyet doi (2 x i32) roi cac buoc chenh (2 x i16, 1e-6 do); buoc qua lon thi chen diem giua.
+    Tra (bytes, byteOff[], cnt[])."""
+    out = bytearray(); offs = array("i"); cnts = array("i")
+    for s in range(nS):
+        off = S[7 * s + 2]; cnt = S[7 * s + 3] & 0xFFFF
+        offs.append(len(out))
+        pla, plo = shape[2 * off], shape[2 * off + 1]
+        out += struct.pack("<ii", pla, plo)
+        n = 1
+        for k in range(off + 1, off + cnt):
+            la, lo = shape[2 * k], shape[2 * k + 1]
+            dla, dlo = la - pla, lo - plo
+            m = max(abs(dla), abs(dlo)) // 32000 + 1
+            qla, qlo = pla, plo
+            for j in range(1, m + 1):
+                ila = pla + dla * j // m; ilo = plo + dlo * j // m
+                out += struct.pack("<hh", ila - qla, ilo - qlo)
+                qla, qlo = ila, ilo
+                n += 1
+            pla, plo = la, lo
+        if n > 65535:
+            raise SystemExit("shape too long")
+        cnts.append(n)
+    return out, offs, cnts
+
+
 def main(src, dst):
     h = H()
     h.apply_file(src, locations=True, idx="flex_mem")
@@ -166,11 +223,12 @@ def main(src, dst):
                 b = vert(ids[i], la[i], lo[i])
                 off = len(shape) // 2
                 L = 0.0
-                for k in range(start, i + 1):
+                for k in range(start + 1, i + 1):
+                    L += dist(la[k - 1], lo[k - 1], la[k], lo[k])
+                keep = simplify(la, lo, start, i)
+                for k in keep:
                     shape.append(la[k]); shape.append(lo[k])
-                    if k > start:
-                        L += dist(la[k - 1], lo[k - 1], la[k], lo[k])
-                cnt = i - start + 1
+                cnt = len(keep)
                 if cnt > 65535:
                     raise SystemExit("shape too long")
                 s = len(S) // 7
@@ -273,19 +331,25 @@ def main(src, dst):
         noff.append(len(blob)); blob += n.encode("utf-8")
     noff.append(len(blob))
 
+    sb, soff, scnt = encode_shape(S, shape, nS)
+    print("shape bytes", len(sb), flush=True)
     with open(dst, "wb") as f:
         f.write(b"EVG1")
-        f.write(struct.pack("<I7i5i", 1, nV, nS, len(shape) // 2, len(nameList), len(R), len(adj), 0,
+        f.write(struct.pack("<I7i5i", 2, nV, nS, len(sb), len(nameList), len(R), len(adj), 0,
                             la0, lo0, GSTEP, rows, cols))
         f.write(struct.pack("<i", len(gList)))
         V = array("i")
         for i in range(nV):
             V.append(vlat[i]); V.append(vlon[i])
         f.write(V.tobytes()); f.write(first.tobytes()); f.write(adj.tobytes())
+        rec = bytearray()
         for s in range(nS):
             a, b, off, m, L, nm, fl = S[7 * s:7 * s + 7]
-            f.write(struct.pack("<iiiHBBiiBBH", a, b, off, m & 0xFFFF, (m >> 16) & 0xFF, (m >> 24) & 0xFF, L, nm, fl & 0xFF, (fl >> 8) & 0xFF, 0))
-        f.write(shape.tobytes())
+            cls = (m >> 24) & 0xFF
+            rec += struct.pack("<iiiHBBiI", a, b, soff[s], scnt[s], (m >> 16) & 0xFF, (fl >> 8) & 0xFF, L,
+                               (nm & 0xFFFFFF) | (((fl & 0x0F) | (cls << 4)) << 24))
+        f.write(rec)
+        f.write(sb)
         f.write(noff.tobytes()); f.write(bytes(blob))
         Ra = array("i")
         for r in R:
