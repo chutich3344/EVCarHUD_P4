@@ -16,9 +16,12 @@ class Prefs(ctx: Context) {
     val bubble get() = p.getBoolean("bubble", true)
     val voice get() = p.getBoolean("voice", true)                // chi duong bang giong noi
     val simKmh get() = p.getInt("simKmh", 50)
+    val offMap get() = p.getBoolean("offMap", true)              // co goi offline thi ve ban do tu goi (khong ton mang)
+    val routeSrc get() = p.getString("routeSrc", "auto") ?: "auto" // auto: HERE/OSRM khi co mang, mat mang dung offline; offline: luon offline
+    val hereKey get() = (p.getString("hereKey", "") ?: "").trim()
 
     private val keys = listOf("srcWaze", "srcVml", "srcGofa", "mapIdle", "hudPortrait", "wazeCo", "voice", "bubble", "sound", "simKmh", "camBrand", "camSsid", "camPass", "camRes",
-        "camMount", "camLens", "idleView", "routeMode", "hudMac", "hudName", "home", "work", "recent")
+        "camMount", "camLens", "idleView", "routeMode", "offMap", "routeSrc", "hereKey", "hudMac", "hudName", "home", "work", "recent")
 
     fun all(): JSONObject {
         val o = JSONObject()

@@ -41,6 +41,7 @@ object Core {
         inited = true
         app = ctx.applicationContext
         prefs = Prefs(app)
+        Offline.init(app)
         cam = CamWifi(app)
         hud = HudBle(app) { emitState() }
         hud.onReady = { resendMap() }
@@ -196,7 +197,7 @@ object Core {
         rest.addAll(wps.drop(nextLeg + 1))
         val b = brg
         io.execute {
-            val r = try { Router.route(rest, prefs.routeMode, b).firstOrNull() } catch (_: Exception) { null }
+            val r = try { Router.route(rest, prefs.routeMode, b, preferOffline = true).firstOrNull() } catch (_: Exception) { null }
             main.post {
                 rerouting = false
                 if (r == null || !active) return@post

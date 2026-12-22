@@ -44,6 +44,11 @@ class MainActivity : Activity() {
                 }
             }
         }
+        // goi ban do offline: tra o ban do / kieu / font tu may thay vi tai mang
+        web.webViewClient = object : android.webkit.WebViewClient() {
+            override fun shouldInterceptRequest(v: WebView, r: android.webkit.WebResourceRequest) =
+                Offline.intercept(r.url.toString(), Core.prefs.offMap) ?: super.shouldInterceptRequest(v, r)
+        }
         web.addJavascriptInterface(Bridge(), "Android")
         web.loadUrl("file:///android_asset/app.html")
         setContentView(web)
@@ -154,6 +159,11 @@ class MainActivity : Activity() {
             }
         }
         @JavascriptInterface fun camView() = runOnUiThread { startActivity(Intent(this@MainActivity, CamTestActivity::class.java)) }
+        @JavascriptInterface fun offStatus(): String = Offline.status().toString()
+        @JavascriptInterface fun offRemote(id: Int) { Thread { val r = try { Offline.remote().let { JSONObject().put("ver", it.first).put("mb", it.second) } } catch (e: Exception) { JSONObject().put("err", e.message ?: "lỗi mạng") }; cb(id, r) }.start() }
+        @JavascriptInterface fun offDownload() = Offline.download { e -> runOnUiThread { js("window.offDone&&offDone(${JSONObject.quote(e ?: "")})") } }
+        @JavascriptInterface fun offCancel() = Offline.cancel()
+        @JavascriptInterface fun offDelete() = Offline.delete()
         @JavascriptInterface fun camState(): String = Core.cam.status(Core.prefs.all().optString("camSsid")).toString()
         @JavascriptInterface fun openWifi() = runOnUiThread {
             startActivity(Intent(if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS))

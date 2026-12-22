@@ -405,6 +405,38 @@ class OfflineGraph(file: File) {
         return segName(sn.s).ifEmpty { null }
     }
 
+    // ---------------------------------------------------------------- tim ten duong offline (khi mat mang)
+    class Hit(val name: String, val lat: Double, val lon: Double, val d: Double)
+
+    fun searchStreets(q: String, lat: Double?, lon: Double?, limit: Int = 8): List<Hit> {
+        val nq = norm(q).trim(); if (nq.length < 2) return emptyList()
+        val ids = HashMap<Int, String>()
+        val nc = normAll ?: Array(nNames) { if (it == 0) "" else norm(rawName(it)) }.also { normAll = it }
+        for (i in 1 until nNames) if (nc[i].contains(nq)) { ids[i] = rawName(i); if (ids.size >= 60) break }
+        if (ids.isEmpty()) return emptyList()
+        val best = HashMap<Int, Hit>()
+        for (s in 0 until nS) {
+            val ni = sName(s); if (ni !in ids) continue
+            val o = sOff(s) + sCnt(s) / 2
+            val la = shLat(o); val lo = shLon(o)
+            val d = if (lat != null && lon != null) Geo.dist(lat, lon, la, lo) else 0.0
+            val h = best[ni]; if (h == null || d < h.d) best[ni] = Hit(ids[ni]!!, la, lo, d)
+        }
+        return best.values.sortedBy { it.d }.take(limit)
+    }
+
+    private var normAll: Array<String>? = null
+    private fun rawName(i: Int): String {
+        val a = b.getInt(oNameOff + 4 * i); val e = b.getInt(oNameOff + 4 * i + 4)
+        val by = ByteArray(e - a); for (k in by.indices) by[k] = b.get(oNameBlob + a + k)
+        return String(by, Charsets.UTF_8)
+    }
+
+    private fun norm(s: String): String {
+        val t = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+        return t.replace('đ', 'd')
+    }
+
     private class Heap {
         var k = FloatArray(1024); var v = IntArray(1024); var size = 0
         fun push(key: Float, x: Int) {

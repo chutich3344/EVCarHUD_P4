@@ -146,12 +146,27 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
 <!-- CAI DAT -->
 <div class="page" id="pgS">
   <div class="row"><button class="icon" onclick="goBack()">←</button><b style="font-size:20px">Cài đặt</b></div>
-  <div class="tabs" id="tabs"><button data-t="hud" class="on">HUD</button><button data-t="src">Nguồn tin</button><button data-t="cam">Camera hành trình</button><button data-t="dev">Cấu hình máy</button><button data-t="etc">Khác</button></div>
+  <div class="tabs" id="tabs"><button data-t="hud" class="on">HUD</button><button data-t="map">Bản đồ offline</button><button data-t="src">Nguồn tin</button><button data-t="cam">Camera hành trình</button><button data-t="dev">Cấu hình máy</button><button data-t="etc">Khác</button></div>
 
   <div class="tab" data-t="hud">
     <div class="card"><h3>HUD đang chọn</h3><div class="kv"><span>Tên</span><span id="sHudName">—</span></div><div class="kv"><span>Trạng thái</span><span id="sHud">—</span></div>
       <button class="go" onclick="scanHud()">Tìm HUD quanh xe</button><div id="hudList"></div>
       <div class="hint">App ghi vào dịch vụ EVCarHUD trên cùng kết nối Bluetooth với Waze/GOFA, không chiếm HUD. HUD cần firmware có màn bản đồ (4556d007).</div></div>
+  </div>
+
+  <div class="tab" data-t="map" hidden>
+    <div class="card"><h3>Bản đồ Việt Nam offline</h3>
+      <div class="kv"><span>Trên máy</span><span id="offSt">—</span></div>
+      <div class="kv"><span>Bản mới nhất</span><span id="offRm">—</span></div>
+      <div id="offBarW" style="display:none;height:8px;border-radius:4px;background:#1e222c;margin:8px 0;overflow:hidden"><div id="offBar" style="height:100%;width:0;background:var(--acc)"></div></div>
+      <button class="go" id="offGo" onclick="offGo()">Tải bản đồ offline</button>
+      <div class="row" style="margin-top:8px"><button class="ghost" style="flex:1" id="offStop" onclick="Android.offCancel()" hidden>Dừng tải</button><button class="ghost" style="flex:1" id="offDel" onclick="offDel()" hidden>Xoá gói</button></div>
+      <label class="sw"><span>Dùng bản đồ offline<small>Có gói thì bản đồ trên điện thoại và đường phố gửi lên HUD lấy từ máy, không tốn mạng, chạy cả khi mất sóng.</small></span><input type="checkbox" id="pOff" onchange="setP('offMap',this.checked)"></label>
+      <div class="hint">Gói gồm bản đồ cả nước, chữ/biểu tượng và đường ô tô để tìm đường không cần mạng (dữ liệu OpenStreetMap). Tải một lần, nên tải qua Wi-Fi nhà. Dừng giữa chừng thì lần sau tải tiếp, không tải lại từ đầu. Tìm địa chỉ cụ thể vẫn cần mạng; mất mạng thì app tìm được theo tên đường.</div></div>
+    <div class="card"><h3>Tìm đường</h3>
+      <label>Cách tìm đường<select id="pRsrc" onchange="setP('routeSrc',this.value)"><option value="auto">Tự động: có mạng tìm online, mất mạng dùng offline</option><option value="offline">Luôn offline (không tốn mạng)</option></select></label>
+      <label>Khoá HERE (không bắt buộc)<input id="pHere" type="password" autocomplete="off" placeholder="Dán khoá HERE để có kẹt xe" style="width:100%;margin-top:6px;padding:10px 12px;border-radius:12px;border:1px solid #2a2f3a;background:#12151F;color:#fff;font-size:14px" onchange="setP('hereKey',this.value.trim())"></label>
+      <div class="hint">Có khoá HERE: tuyến tính theo kẹt xe thực tế, giờ đến sát hơn. Không có khoá: dùng OSRM (OpenStreetMap, không có kẹt xe). Đi lệch tuyến thì app tìm lại bằng gói offline cho nhanh. Tuyến tìm offline ghi nhãn “Offline”.</div></div>
   </div>
 
   <div class="tab" data-t="src" hidden>
@@ -375,6 +390,16 @@ const hm=d=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padS
 
 /* ---------- trang 3: dan duong ---------- */
 let nav={active:false};
+function offSt(){const o=JSON.parse(Android.offStatus());
+  $('offSt').textContent=o.busy?('Đang tải '+o.pct+'%'+(o.stage?' · '+o.stage:'')):o.ready?('Có · bản '+o.ver+' · '+o.mb+' MB'):(o.err?('Lỗi: '+o.err):'Chưa tải');
+  $('offBarW').style.display=o.busy?'block':'none';$('offBar').style.width=o.pct+'%';
+  $('offGo').hidden=o.busy;$('offStop').hidden=!o.busy;$('offDel').hidden=o.busy||!o.ready;
+  $('offGo').textContent=o.ready?'Cập nhật bản mới':'Tải bản đồ offline';
+  clearTimeout(window._offT);if(o.busy)window._offT=setTimeout(offSt,1000);return o}
+function offCheck(){$('offRm').textContent='đang kiểm tra…';call('offRemote').then(r=>{$('offRm').textContent=r&&!r.err?('bản '+r.ver+' · '+r.mb+' MB'):'chưa có (lỗi: '+(r&&r.err)+')';window._offMb=r&&r.mb})}
+function offGo(){if(!confirm('Tải gói bản đồ offline'+(window._offMb?(' khoảng '+window._offMb+' MB'):'')+'? Nên dùng Wi-Fi.'))return;Android.offDownload();setTimeout(offSt,300)}
+function offDel(){if(confirm('Xoá gói bản đồ offline khỏi máy?')){Android.offDelete();offSt()}}
+window.offDone=e=>{offSt();toast(e?('Tải gói chưa xong: '+e):'Đã có bản đồ offline. Mở lại app để bản đồ dùng gói.')};
 function bubSt(){const e=$('bubSt');if(e)e.textContent=pv('bubble',true)&&!Android.overlayOk()?'⚠ Chưa cấp quyền “Hiển thị trên ứng dụng khác” nên bong bóng chưa hiện. Chạm đây để cấp.':''}
 function bgGo(){if(pv('bubble',true)&&!Android.overlayOk()){window._bgWant=1;$('ov').classList.add('on');return}Android.background()}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)bubSt()});
@@ -412,9 +437,9 @@ window.onEvt=(t,o)=>{
 };
 
 /* ---------- cai dat ---------- */
-document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tab').forEach(t=>t.hidden=t.dataset.t!==b.dataset.t)});
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.t==='map'){offSt();offCheck()}document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tab').forEach(t=>t.hidden=t.dataset.t!==b.dataset.t)});
 function fillSettings(){
-  $('pWaze').checked=pv('srcWaze',true);$('pSound').checked=pv('sound',true);$('pBub').checked=pv('bubble',true);bubSt();$('pIdle').checked=pv('mapIdle',false);$('pPort').checked=pv('hudPortrait',false);$('pWzCo').checked=pv('wazeCo',true);$('pVoice').checked=pv('voice',true);
+  $('pWaze').checked=pv('srcWaze',true);$('pSound').checked=pv('sound',true);$('pBub').checked=pv('bubble',true);bubSt();$('pOff').checked=pv('offMap',true);$('pRsrc').value=pv('routeSrc','auto');$('pHere').value=pv('hereKey','');$('pIdle').checked=pv('mapIdle',false);$('pPort').checked=pv('hudPortrait',false);$('pWzCo').checked=pv('wazeCo',true);$('pVoice').checked=pv('voice',true);
   $('pCam').value=pv('camBrand','70mai');camOk=null;$('pLens').value=pv('camLens','front');$('pRes').value=pv('camRes','720p');$('pMount').value=pv('camMount','mid');$('pSim').value=String(pv('simKmh',50));
   $('sHudName').textContent=pv('hudName','')||'Chưa chọn';fillLive();
 }
