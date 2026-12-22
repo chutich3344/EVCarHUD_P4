@@ -172,6 +172,28 @@ int main(int argc, char **argv)
         int rt[] = {0, -800, 0, -160, 0, 0, 0, 160, 160, 160, 320, 160, 480, 160, 480, 320, 480, 640};
         int rn = 9;
         nm_route(rt, rn);
+        if (getenv("NMALR")) {                      /* 23/12: tung loai canh bao Waze tren man ban do */
+            ui_alert_t al[][2] = {
+                {{2, 350, -1, 0}}, {{1, 600, -1, 0}}, {{3, 180, -1, 0}}, {{5, 900, -1, 0}},
+                {{6, 1200, -1, 7}}, {{8, 2100, 50, 0}}, {{14, 450, -1, 0}}, {{56, 120, -1, 0}},
+                {{2, 350, -1, 0}, {6, 1500, -1, 5}},
+            };
+            const char *nm[] = {"camera_toc_do", "canh_sat", "camera_den_do", "tai_nan", "ket_xe", "doi_toc_do",
+                                "cong_truong", "go_giam_toc", "hai_canh_bao"};
+            ui_set_speed_limit(60);
+            for (int i = 0; i < 9; i++) {
+                ui_set_alerts(NULL, 0);
+                for (int k = 0; k < 10; k++) { nm_pos(0, -300, 0, 46, 0, 0); run(100); }
+                for (int k = 0; k < 30; k++) {
+                    nm_pos(0, -300 + k, 0, 46, 0, 0);
+                    navmap_d1(true, 3, 460 - k, 0, 3700, 8, "06:07", "Nguyễn Văn Linh");
+                    ui_set_alerts(al[i], i == 8 ? 2 : 1);
+                    run(100);
+                }
+                snprintf(p, sizeof p, "%s/alr_%d_%s.bmp", dir, i, nm[i]); save_bmp(p);
+            }
+            exit(0);
+        }
         /* chay doc tuyen: 50 km/h, 10 hinh/giay */
         float px = 0, py = -800, hd = 0;
         int seg = 0, frame = 0;
