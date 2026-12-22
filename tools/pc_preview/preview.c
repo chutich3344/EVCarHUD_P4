@@ -23,6 +23,12 @@ static void cam_open(void) { printf("(mo xem truoc camera)\n"); }
 static uint16_t fb[UI_W * UI_H];
 static uint32_t now_ms;
 int64_t esp_timer_get_time(void) { return (int64_t)now_ms * 1000; }
+static int g_w = UI_W, g_h = UI_H;              /* 22/12: doc 320x480 khi man ban do quay doc */
+void board_set_portrait(bool on)
+{
+    g_w = on ? UI_H : UI_W; g_h = on ? UI_W : UI_H;
+    lv_display_set_resolution(lv_display_get_default(), g_w, g_h);
+}
 bool board_ui_lock(void) { return true; }
 void board_ui_unlock(void) {}
 static uint32_t tick_cb(void) { return now_ms; }
@@ -31,7 +37,7 @@ static void flush_cb(lv_display_t *d, const lv_area_t *a, uint8_t *px)
 {
     const uint16_t *src = (const uint16_t *)px;
     for (int y = a->y1; y <= a->y2; y++)
-        for (int x = a->x1; x <= a->x2; x++) fb[y * UI_W + x] = *src++;
+        for (int x = a->x1; x <= a->x2; x++) fb[y * g_w + x] = *src++;
     lv_display_flush_ready(d);
 }
 
@@ -54,15 +60,15 @@ static void save_bmp(const char *path)
 {
     FILE *f = fopen(path, "wb");
     if (!f) return;
-    int row = UI_W * 3, size = 54 + row * UI_H;
+    int row = g_w * 3, size = 54 + row * g_h;
     uint8_t h[54] = {'B', 'M'};
     memcpy(h + 2, &size, 4);
     h[10] = 54; h[14] = 40;
-    int w = UI_W, hh = -UI_H;                       /* chieu cao am: tu tren xuong */
+    int w = g_w, hh = -g_h;                       /* chieu cao am: tu tren xuong */
     memcpy(h + 18, &w, 4); memcpy(h + 22, &hh, 4);
     h[26] = 1; h[28] = 24;
     fwrite(h, 1, 54, f);
-    for (int i = 0; i < UI_W * UI_H; i++) {
+    for (int i = 0; i < g_w * g_h; i++) {
         uint16_t c = fb[i];
         uint8_t bgr[3] = {(uint8_t)((c & 0x1F) << 3), (uint8_t)(((c >> 5) & 0x3F) << 2), (uint8_t)((c >> 11) << 3)};
         fwrite(bgr, 1, 3, f);
@@ -95,6 +101,7 @@ static void nm_pos(float x, float y, float hdg, int kmh, int idx, int lim)
     uint8_t b[17] = {'P'};
     w32(b + 1, (int32_t)(x * 100)); w32(b + 5, (int32_t)(y * 100));
     w16(b + 9, (int)(hdg * 100)); w16(b + 11, kmh * 10); w16(b + 13, idx); b[15] = (uint8_t)lim;
+    b[16] = getenv("NMDOC") ? 4 : 0;                /* NMDOC=1: app chon HUD doc */
     navmap_on_bin(b, 17);
 }
 static void nm_txt(const char *s) { navmap_on_text(s, strlen(s)); }

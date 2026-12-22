@@ -42,7 +42,7 @@ static float tx, ty, th_deg, cx_, cy_, ch_deg;      /* t*: muc tieu tu goi; c*: 
 static int spd_kmh, lim_kmh, rt_idx = -1;
 static uint32_t pos_tick, lane_tick, al_tick, ban_tick, ban_ms;
 static bool have_pos;
-static uint8_t pflags;                                   /* bit0 dang dan, bit1 hien ban do ca khi khong dan */
+static uint8_t pflags;                                   /* bit0 dang dan, bit1 hien ban do ca khi khong dan, bit2 HUD doc */
 static float zoom = 0.55f;
 
 /* D1 */
@@ -70,6 +70,8 @@ static lv_timer_t *tmr;
 static int chip_x, chip_y;                           /* ve xong moi dat vi tri (khong dat trong luc ve) */
 static int mode;                                     /* 0 an, 1 ban do, 2 lan */
 static bool blink_on;
+static bool port;                                    /* 22/12: dang ve doc 320x480 */
+static int SW = UI_W, SH = UI_H;                     /* kich thuoc trang hien tai */
 
 static lv_color_t hx(uint32_t c) { return lv_color_hex(c); }
 
@@ -402,14 +404,14 @@ static void overlay_map(void)
     }
     ring_paint(spd_kmh, lim_kmh, warn);
     /* duoi */
-    pill_set(pill_st, d_street, 230);
+    pill_set(pill_st, d_street, port ? SW - 16 : 230);
     b[0] = 0;
     if (d_rem_m >= 0) {
         char d[16];
         fmt_m(d, sizeof d, d_rem_m);
         snprintf(b, sizeof b, "%s%s%s", d_eta, d_eta[0] ? " · " : "", d);
     }
-    pill_set(pill_eta, b, 220);
+    pill_set(pill_eta, b, port ? SW - 16 : 220);
 }
 
 static void overlay_lane(void)
@@ -422,23 +424,58 @@ static void overlay_lane(void)
     hide(col_noov, !ln_noov);
     snprintf(b, sizeof b, "Làn %d/%d · %d%%", ln_lane, ln_n, ln_conf);
     lv_label_set_text(chip, b);
-    pill_set(pill_st, ln_road, 250);
+    pill_set(pill_st, ln_road, port ? SW - 16 : 250);
     int h, m;
     b[0] = 0;
     if (ui_get_clock(&h, &m)) snprintf(b, sizeof b, "%02d:%02d", h, m);
     pill_set(pill_eta, b, 120);
 }
 
+/* vi tri cac o theo huong man: ngang 480x320 / doc 320x480 */
+static void place(int m)
+{
+    lv_obj_set_size(pg, SW, SH);
+    lv_obj_set_size(map, SW, SH);
+    lv_obj_set_size(lane, SW, SH);
+    int ry = port ? (m == 1 ? 116 : 10) : (m == 1 ? 98 : 10);       /* doc: vong duoi the re (the re rong ca man) */
+    lv_obj_set_width(turn_card, port ? SW - 16 : 196);
+    lv_obj_set_width(turn_st, port ? SW - 16 - 24 : 172);
+    lv_obj_set_pos(ring, SW - 10 - 84, ry);
+    lv_obj_set_pos(mini, SW - 10 - 84 - 50, ry + 84 + 26 - 64);
+    if (port) { lv_obj_set_size(wc, SW - 16, 70); lv_obj_set_pos(wc, 8, ry + 84 + 34); }
+    else { lv_obj_set_size(wc, 316, 70); lv_obj_set_pos(wc, UI_W - 52 - 316, 108); }
+    lv_obj_set_width(wc_m, (port ? SW - 16 : 316) - 64 - (port ? 12 : 86));
+    lv_obj_set_pos(col_lim, 8, SH - (port ? 84 : 44) - 3 * 59);
+    lv_obj_set_pos(col_min, 8, SH - (port ? 84 : 44) - 2 * 59);
+    lv_obj_set_pos(col_noov, 11, SH - (port ? 84 : 44) - 59 + 3);
+    if (port) lv_obj_align(pill_st, LV_ALIGN_BOTTOM_LEFT, 8, -46);  /* doc: ten duong 1 dong, gio den dong duoi */
+    else lv_obj_align(pill_st, LV_ALIGN_BOTTOM_LEFT, 8, -6);
+    lv_obj_align(pill_eta, LV_ALIGN_BOTTOM_RIGHT, -8, -6);
+    if (port) { lv_obj_set_size(ban, SW - 24, 64); lv_obj_set_pos(ban, 12, SH - 170); }
+    else { lv_obj_set_size(ban, 330, 64); lv_obj_set_pos(ban, 12, 196); }
+    lv_obj_set_width(ban_t, (port ? SW - 24 : 330) - 20);
+    lv_obj_center(ban_t);
+}
+
+static void set_port(bool on)                       /* doi huong panel + bo cuc (chi khi trang ban do/lan dang hien) */
+{
+    if (on == port) return;
+    port = on;
+    board_set_portrait(on);
+    SW = on ? UI_H : UI_W;
+    SH = on ? UI_W : UI_H;
+    NM_LOG("huong %s", on ? "doc" : "ngang");
+}
+
 static void layout(int m)
 {
+    place(m);
     hide(map, m != 1);
     hide(lane, m != 2);
     hide(turn_card, m != 1);
     hide(wc, true);
     hide(chip, m != 2);
     hide(col_lim, m != 2); hide(col_min, m != 2); hide(col_noov, m != 2);
-    lv_obj_set_pos(ring, UI_W - 10 - 84, m == 1 ? 98 : 10);
-    lv_obj_set_pos(mini, UI_W - 10 - 84 - 50, (m == 1 ? 98 : 10) + 84 + 26 - 64);
 }
 
 static void tick_cb(lv_timer_t *t)
@@ -453,8 +490,10 @@ static void tick_cb(lv_timer_t *t)
     bool lane_ok = !nav_ok && lane_tick && lv_tick_elaps(lane_tick) < LANE_HOLD_MS;
     bool map_ok = nav_ok || (!lane_ok && pos_ok && (pflags & 2));
     int m = map_ok ? 1 : lane_ok ? 2 : 0;
-    if (m != mode) {
+    bool want_port = m && (pflags & 4);                   /* bit2: app chon HUD doc */
+    if (m != mode || want_port != port) {
         mode = m;
+        set_port(want_port);
         hide(pg, m == 0);
         if (m) { layout(m); ui_below_settings(pg); }
         NM_LOG("trang %d", m);
@@ -476,6 +515,8 @@ static void tick_cb(lv_timer_t *t)
         ln_x += (ln_lane - ln_x) * 0.12f;
         ln_odo += ln_kmh / 3.6f * dt;
         lv_obj_invalidate(lane);
+        int cw = lv_obj_get_width(chip), mx = SW - cw - 4;
+        if (chip_x > mx) chip_x = mx;                   /* doc: khong tran mep phai */
         if (lv_obj_get_x(chip) != chip_x || lv_obj_get_y(chip) != chip_y) lv_obj_set_pos(chip, chip_x, chip_y);
         if (k % 3 == 0) overlay_lane();
     }
