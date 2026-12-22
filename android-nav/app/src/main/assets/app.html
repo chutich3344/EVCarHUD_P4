@@ -160,7 +160,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
       <div class="kv"><span>Bản mới nhất</span><span id="offRm">—</span></div>
       <div id="offBarW" style="display:none;height:8px;border-radius:4px;background:#1e222c;margin:8px 0;overflow:hidden"><div id="offBar" style="height:100%;width:0;background:var(--acc)"></div></div>
       <button class="go" id="offGo" onclick="offGo()">Tải bản đồ offline</button>
-      <div class="row" style="margin-top:8px"><button class="ghost" style="flex:1" id="offStop" onclick="Android.offCancel()" hidden>Dừng tải</button><button class="ghost" style="flex:1" id="offDel" onclick="offDel()" hidden>Xoá gói</button></div>
+      <div class="row" style="margin-top:8px"><button class="ghost" style="flex:1" id="offStop" onclick="Android.offCancel()" style="display:none">Dừng tải</button><button class="ghost" style="flex:1" id="offDel" onclick="offDel()" style="display:none">Xoá gói</button></div>
       <label class="sw"><span>Dùng bản đồ offline<small>Có gói thì bản đồ trên điện thoại và đường phố gửi lên HUD lấy từ máy, không tốn mạng, chạy cả khi mất sóng.</small></span><input type="checkbox" id="pOff" onchange="setP('offMap',this.checked)"></label>
       <div class="hint">Gói gồm bản đồ cả nước, chữ/biểu tượng và đường ô tô để tìm đường không cần mạng (dữ liệu OpenStreetMap). Tải một lần, nên tải qua Wi-Fi nhà. Dừng giữa chừng thì lần sau tải tiếp, không tải lại từ đầu. Tìm địa chỉ cụ thể vẫn cần mạng; mất mạng thì app tìm được theo tên đường.</div></div>
     <div class="card"><h3>Tìm đường</h3>
@@ -391,9 +391,10 @@ const hm=d=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padS
 /* ---------- trang 3: dan duong ---------- */
 let nav={active:false};
 function offSt(){const o=JSON.parse(Android.offStatus());
-  $('offSt').textContent=o.busy?('Đang tải '+o.pct+'%'+(o.stage?' · '+o.stage:'')):o.ready?('Có · bản '+o.ver+' · '+o.mb+' MB'):(o.err?('Lỗi: '+o.err):'Chưa tải');
+  const stg={'vn-tiles.mbtiles':'bản đồ','vn-graph.bin.gz':'đường tìm đường','style-pack.zip':'chữ & biểu tượng'};
+  $('offSt').textContent=o.busy?('Đang tải '+o.pct+'%'+(o.stage?' · '+(stg[o.stage]||o.stage):'')):o.ready?('Có · bản '+o.ver+' · '+o.mb+' MB'):(o.err?('Lỗi: '+o.err):'Chưa tải');
   $('offBarW').style.display=o.busy?'block':'none';$('offBar').style.width=o.pct+'%';
-  $('offGo').hidden=o.busy;$('offStop').hidden=!o.busy;$('offDel').hidden=o.busy||!o.ready;
+  const sh=(id,v)=>$(id).style.display=v?'':'none';sh('offGo',!o.busy);sh('offStop',o.busy);sh('offDel',!o.busy&&o.ready);
   $('offGo').textContent=o.ready?'Cập nhật bản mới':'Tải bản đồ offline';
   clearTimeout(window._offT);if(o.busy)window._offT=setTimeout(offSt,1000);return o}
 function offCheck(){$('offRm').textContent='đang kiểm tra…';call('offRemote').then(r=>{$('offRm').textContent=r&&!r.err?('bản '+r.ver+' · '+r.mb+' MB'):'chưa có (lỗi: '+(r&&r.err)+')';window._offMb=r&&r.mb})}
