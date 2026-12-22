@@ -58,6 +58,7 @@ object Offline {
 
     fun status(): JSONObject = JSONObject().put("ready", ready).put("busy", busy).put("pct", pct).put("stage", stage)
         .put("err", err).put("ver", ver).put("mb", if (ready) sizeMb() else 0)
+        .put("tiles", "$tOk ô có · $tMiss ô trống · $tErr lỗi" + if (tLast.isNotEmpty()) " ($tLast)" else "")
 
     /** Kiem tra goi tren may chu: tra (ban moi, tong MB) hoac loi. */
     fun remote(): Pair<String, Int> {
@@ -180,10 +181,13 @@ object Offline {
         try {
             when {
                 path.startsWith("styles/") -> return resp("application/json", File(dStyle, "style.json").readBytes())
-                path.startsWith("__vn/") -> {
-                    val p = path.removePrefix("__vn/").removeSuffix(".pbf").split('/')
+                // o ban do: "__vn/z/x/y.pbf" cua goi, va ca URL o online "planet/<ban>/z/x/y.pbf" (trang da nap kieu online truoc khi co goi)
+                path.endsWith(".pbf") && !path.startsWith("fonts/") -> {
+                    val p = path.removeSuffix(".pbf").split('/').takeLast(3)
                     val z = p[0].toInt(); val x = p[1].toInt(); val y = p[2].toInt()
-                    return resp("application/x-protobuf", tile(z, x, y) ?: ByteArray(0))
+                    val t = try { tile(z, x, y) } catch (e: Exception) { tErr++; tLast = e.message ?: e.javaClass.simpleName; null }
+                    if (t == null) tMiss++ else tOk++
+                    return resp("application/x-protobuf", t ?: ByteArray(0))
                 }
                 path.startsWith("fonts/") -> {
                     val f = File(dStyle, URLDecoder.decode(path, "UTF-8"))
@@ -207,8 +211,10 @@ object Offline {
         } catch (_: Exception) { return resp("application/x-protobuf", ByteArray(0)) }
     }
 
-    private fun tile(z: Int, x: Int, y: Int): ByteArray? {
-        val d = db ?: return null
+    @Volatile var tOk = 0; @Volatile var tMiss = 0; @Volatile var tErr = 0; @Volatile var tLast = ""
+
+    @Synchronized private fun tile(z: Int, x: Int, y: Int): ByteArray? {
+        val d = db ?: throw Exception("chưa mở gói bản đồ")
         val ty = (1 shl z) - 1 - y
         d.rawQuery("SELECT tile_data FROM tiles WHERE zoom_level=? AND tile_column=? AND tile_row=?", arrayOf("$z", "$x", "$ty")).use { c ->
             if (!c.moveToFirst()) return null

@@ -44,6 +44,8 @@ class HudBle(private val ctx: Context, private val onState: (String) -> Unit) {
     private var fails = 0
     private var writeErr = 0
     private val binQ = ArrayDeque<ByteArray>()
+    private val rtQ = ArrayDeque<ByteArray>()          // tuyen (C2 + R): gui truoc duong pho de HUD co vach xanh ngay
+    private fun isRt(b: ByteArray) = b[0] == 'R'.code.toByte() || (b[0] == 'C'.code.toByte() && b.size > 1 && b[1].toInt() == 2)
     private var posLatest: ByteArray? = null
     private val txtLatest = LinkedHashMap<String, String>()
     private var inFlight: Pair<Boolean, ByteArray>? = null      // (la chu?, du lieu)
@@ -80,15 +82,24 @@ class HudBle(private val ctx: Context, private val onState: (String) -> Unit) {
     /** Goi ban do theo thu tu (O, W, R, C). Goi xoa ('O') bo het goi cu chua gui. */
     fun bin(b: ByteArray) {
         if (b.isEmpty()) return
-        if (b[0] == 'O'.code.toByte()) binQ.clear()
-        binQ.add(b)
+        if (b[0] == 'O'.code.toByte()) { binQ.clear(); rtQ.clear() }
+        if (isRt(b)) {
+            if (b[0] == 'C'.code.toByte()) rtQ.clear()           // tuyen moi: bo goi tuyen cu chua gui
+            rtQ.add(b)
+        } else binQ.add(b)
         pump()
+    }
+
+    /** Bo goi duong pho cu chua gui (sap gui bo moi). */
+    fun dropWays() {
+        val it = binQ.iterator()
+        while (it.hasNext()) { val b = it.next(); if (b[0] == 'W'.code.toByte() || (b[0] == 'C'.code.toByte() && b.size > 1 && b[1].toInt() == 1)) it.remove() }
     }
 
     /** Vi tri xe: chi giu ban moi nhat. */
     fun pos(b: ByteArray) { posLatest = b; pump() }
 
-    val backlog get() = binQ.size
+    val backlog get() = binQ.size + rtQ.size
 
     private fun pump() {
         if (busy) return
@@ -103,7 +114,8 @@ class HudBle(private val ctx: Context, private val onState: (String) -> Unit) {
         val m = map ?: return
         val p = posLatest
         if (p != null) { posLatest = null; write(g, m, p, false); return }
-        val b = binQ.poll() ?: return
+        // goc moi ('O') luon truoc; sau do tuyen; roi duong pho
+        val b = (if (binQ.peekFirst()?.get(0) == 'O'.code.toByte()) binQ.poll() else rtQ.poll() ?: binQ.poll()) ?: return
         write(g, m, b, false)
     }
 
@@ -128,7 +140,7 @@ class HudBle(private val ctx: Context, private val onState: (String) -> Unit) {
         inFlight = null
         if (f.first) { val s = String(f.second, Charsets.UTF_8); if (!txtLatest.containsKey(s.take(2))) txtLatest[s.take(2)] = s }
         else if (f.second.isNotEmpty() && f.second[0] == 'P'.code.toByte()) { if (posLatest == null) posLatest = f.second }
-        else binQ.addFirst(f.second)
+        else if (isRt(f.second)) rtQ.addFirst(f.second) else binQ.addFirst(f.second)
     }
 
     private fun connect() {

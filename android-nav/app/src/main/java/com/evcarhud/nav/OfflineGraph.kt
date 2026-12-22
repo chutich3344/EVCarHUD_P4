@@ -399,15 +399,43 @@ class OfflineGraph(file: File) {
 
     // ---------------------------------------------------------------- duong pho quanh xe (cho HUD)
     fun ways(lat: Double, lon: Double, r: Int): List<Way> {
-        val out = ArrayList<Way>()
+        val segs = ArrayList<Int>()
         cellsAround(lat, lon, r.toDouble()) { s ->
-            val n = sCnt(s); val q = pts(s)
-            var near = false
-            for (k in 0 until n) if (Geo.dist(lat, lon, q[2 * k], q[2 * k + 1]) < r) { near = true; break }
-            if (!near) return@cellsAround
-            val la = DoubleArray(n) { q[2 * it] }; val lo = DoubleArray(n) { q[2 * it + 1] }
-            val fl = sFlags(s)
-            out += Way(sCls(s), la, lo, sMax(s), segName(s), fl and 2 != 0, fl and 4 != 0)
+            val q = pts(s)
+            for (k in 0 until sCnt(s)) if (Geo.dist(lat, lon, q[2 * k], q[2 * k + 1]) < r) { segs += s; break }
+        }
+        // gop cac doan noi tiep cung ten + cung loai thanh 1 duong (it goi BLE hon, HUD ve lien mach)
+        val key = HashMap<Int, Long>()
+        for (s in segs) key[s] = (sName(s).toLong() shl 8) or (sCls(s).toLong() shl 4) or (sFlags(s) and 6).toLong()
+        val byV = HashMap<Long, ArrayList<Int>>()                       // (key, dinh) -> doan
+        fun kv(k: Long, v: Int) = k * 8_000_003L + v
+        for (s in segs) { val k = key[s]!!; if (sName(s) == 0) continue
+            byV.getOrPut(kv(k, sA(s))) { ArrayList() } += s; byV.getOrPut(kv(k, sB(s))) { ArrayList() } += s }
+        val used = HashSet<Int>()
+        val out = ArrayList<Way>()
+        for (s0 in segs) {
+            if (!used.add(s0)) continue
+            val k = key[s0]!!
+            val la = ArrayList<Double>(); val lo = ArrayList<Double>()
+            val q0 = pts(s0); for (i in 0 until sCnt(s0)) { la += q0[2 * i]; lo += q0[2 * i + 1] }
+            if (sName(s0) != 0) {
+                // noi tiep ve cuoi (dinh b) roi ve dau (dinh a)
+                for (end in 0..1) {
+                    var v = if (end == 0) sB(s0) else sA(s0)
+                    while (la.size < 400) {
+                        val nx = byV[kv(k, v)]?.firstOrNull { it !in used } ?: break
+                        used += nx
+                        val q = pts(nx); val n = sCnt(nx); val fwd = sA(nx) == v
+                        for (i in 1 until n) {
+                            val j = if (fwd) i else n - 1 - i
+                            if (end == 0) { la += q[2 * j]; lo += q[2 * j + 1] } else { la.add(0, q[2 * j]); lo.add(0, q[2 * j + 1]) }
+                        }
+                        v = if (fwd) sB(nx) else sA(nx)
+                    }
+                }
+            }
+            val fl = sFlags(s0)
+            out += Way(sCls(s0), la.toDoubleArray(), lo.toDoubleArray(), sMax(s0), segName(s0), fl and 2 != 0, fl and 4 != 0)
         }
         return out
     }

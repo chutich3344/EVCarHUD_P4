@@ -158,6 +158,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
     <div class="card"><h3>Bản đồ Việt Nam offline</h3>
       <div class="kv"><span>Trên máy</span><span id="offSt">—</span></div>
       <div class="kv"><span>Bản mới nhất</span><span id="offRm">—</span></div>
+      <div class="kv"><span>Ô bản đồ đã đọc</span><span id="offTl" style="font-weight:500;font-size:12px">—</span></div>
       <div id="offBarW" style="display:none;height:8px;border-radius:4px;background:#1e222c;margin:8px 0;overflow:hidden"><div id="offBar" style="height:100%;width:0;background:var(--acc)"></div></div>
       <button class="go" id="offGo" onclick="offGo()">Tải bản đồ offline</button>
       <div class="row" style="margin-top:8px"><button class="ghost" style="flex:1" id="offStop" onclick="Android.offCancel()" style="display:none">Dừng tải</button><button class="ghost" style="flex:1" id="offDel" onclick="offDel()" style="display:none">Xoá gói</button></div>
@@ -393,7 +394,7 @@ let nav={active:false};
 function offSt(){const o=JSON.parse(Android.offStatus());
   const stg={'vn-tiles.mbtiles':'bản đồ','vn-graph.bin.gz':'đường tìm đường','style-pack.zip':'chữ & biểu tượng'};
   $('offSt').textContent=o.busy?('Đang tải '+o.pct+'%'+(o.stage?' · '+(stg[o.stage]||o.stage):'')):o.ready?('Có · bản '+o.ver+' · '+o.mb+' MB'):(o.err?('Lỗi: '+o.err):'Chưa tải');
-  $('offBarW').style.display=o.busy?'block':'none';$('offBar').style.width=o.pct+'%';
+  $('offTl').textContent=o.tiles||'—';$('offBarW').style.display=o.busy?'block':'none';$('offBar').style.width=o.pct+'%';
   const sh=(id,v)=>$(id).style.display=v?'':'none';sh('offGo',!o.busy);sh('offStop',o.busy);sh('offDel',!o.busy&&o.ready);
   $('offGo').textContent=o.ready?'Cập nhật bản mới':'Tải bản đồ offline';
   clearTimeout(window._offT);if(o.busy)window._offT=setTimeout(offSt,1000);return o}

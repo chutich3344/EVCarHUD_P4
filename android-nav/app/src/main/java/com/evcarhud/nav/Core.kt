@@ -385,6 +385,7 @@ object Core {
         wx = xs; wy = ys
         // gan xe truoc, duong lon truoc
         val order = ways.indices.sortedBy { i -> var m = Double.MAX_VALUE; for (k in xs[i].indices) m = minOf(m, hypot(xs[i][k] - cx, ys[i][k] - cy)); m - ways[i].cls * 300 }
+        hud.dropWays()
         hud.bin(byteArrayOf('C'.code.toByte(), 1))
         var pkt = ByteArray(HudBle.MAX); var n = 2; var seq = 0
         pkt[0] = 'W'.code.toByte()
