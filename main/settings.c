@@ -33,6 +33,8 @@ bool settings_get_lcd_alt(void) { return get_u8("lcd", 0) != 0; }
 void settings_set_lcd_alt(bool on) { set_u8("lcd", on ? 1 : 0); }
 bool settings_get_rotated(void) { return get_u8("rot", 0) != 0; }   /* mac dinh khong xoay */
 void settings_set_rotated(bool on) { set_u8("rot", on ? 1 : 0); }
+bool settings_get_portrait(void) { return get_u8("port", 0) != 0; }
+void settings_set_portrait(bool on) { set_u8("port", on ? 1 : 0); }
 
 bool settings_get_sound(void) { return get_u8("snd", 1) != 0; }
 void settings_set_sound(bool on) { set_u8("snd", on ? 1 : 0); }

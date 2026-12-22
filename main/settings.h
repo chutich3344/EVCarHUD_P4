@@ -13,6 +13,8 @@ bool settings_get_lcd_alt(void);      /* true: dung chip man hinh con lai (doi b
 void settings_set_lcd_alt(bool on);
 bool settings_get_rotated(void);      /* xoay giao dien 180 do (giu tay tren man hinh 1 giay); mac dinh: co */
 void settings_set_rotated(bool on);
+bool settings_get_portrait(void);    /* 23/12: HUD gan doc (app Nav bat) - man cho doc */
+void settings_set_portrait(bool on);
 bool settings_get_clock(int64_t *unix_s, int *tz_min);   /* gio da luu lan cuoi (false: chua co) */
 void settings_set_clock(int64_t unix_s, int tz_min);
 bool settings_get_sound(void);        /* loa bat (mac dinh: co) */

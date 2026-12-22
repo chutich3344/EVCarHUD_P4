@@ -148,6 +148,35 @@ int main(int argc, char **argv)
     if (force >= 0) ui_set_mode(force);
     run(400);
     navmap_init();                                 /* 22/12 man ban do (tren board: main.c) */
+    if (getenv("SBDOC")) {                          /* 23/12: man cho DOC (PA 2), chay voi NMPORT=1 -> sb_doc_*.bmp */
+        ui_set_mode(UI_MODE_NIGHT);
+        ui_set_year(2026);
+        ui_set_date(23, 12);
+        ui_set_time(6, 12, 3);
+        ui_set_phone(true);
+        ui_set_weather(UI_WX_CLOUD, "Nhiều mây");
+        ui_set_weather_detail(26, 78, 20, 31, 24, "Nhiều mây", "Hồ Chí Minh");
+        uint8_t c0[2] = {'C', 0};
+        for (int i = 0; i < 20; i++) { navmap_on_bin(c0, 2); run(100); }
+        snprintf(p, sizeof p, "%s/sb_doc_dem.bmp", dir); save_bmp(p);
+        ui_set_mode(UI_MODE_DAY);
+        run(600);
+        snprintf(p, sizeof p, "%s/sb_doc_ngay.bmp", dir); save_bmp(p);
+        ui_set_mode(UI_MODE_NIGHT);
+        ui_set_date(14, 2);
+        ui_set_year(2027);
+        ui_set_time(21, 5, 0);
+        ui_set_weather_detail(19, 90, 85, 21, 17, "Mưa nhẹ", "Hà Nội");
+        ui_set_weather(UI_WX_RAIN, "Mưa nhẹ");
+        run(600);
+        snprintf(p, sizeof p, "%s/sb_doc_tet.bmp", dir); save_bmp(p);
+        ui_set_speed(40);                           /* Waze noi + xe chay: ve man chay ngang */
+        ui_set_signal(true);
+        ui_set_speed_limit(60);
+        run(1500);
+        snprintf(p, sizeof p, "%s/sb_doc_ra_chay.bmp", dir); save_bmp(p);
+        return 0;
+    }
     if (getenv("NMCHIP")) {                         /* 22/12: o "NAV" khi app EVCarHUD Nav dang noi */
         ui_set_time(20, 51, 1);
         ui_set_phone(true);

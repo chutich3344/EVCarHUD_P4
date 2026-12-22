@@ -42,6 +42,8 @@ void ui_set_nav_app(bool on);                   /* 22/12: o "NAV" tren thanh tra
 bool ui_ext_nav(void);                          /* 22/12: Waze/GOFA noi thang HUD dang dan duong */
 int ui_get_limit(void);                         /* 22/12: bien toc do dang ap dung (0: khong co) */
 bool ui_get_alert(ui_alert_t *out);             /* 22/12: canh bao Waze/GOFA/VML gan nhat */
+bool ui_on_standby(void);                       /* 23/12: dang o man cho (khong mo cai dat) */
+void ui_standby_portrait(bool on);              /* 23/12: man cho doc 320x480 (navmap da xoay panel) */
 void ui_below_settings(lv_obj_t *o);                     /* dat o duoi trang cai dat (nhung tren bang dieu khien) */
 enum { UI_SRC_WAZE = 0, UI_SRC_GOFA = 1 };              /* nguon du lieu dan duong (chon trong cai dat > Ket noi) */
 /* Ngay/Dem luc bat may (truoc ui_splash_create): man khoi dong dung theme nay; Tu dong ma chua co gio cung giu theme nay */

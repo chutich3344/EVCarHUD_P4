@@ -16,7 +16,12 @@
 #define NM_ALLOC(sz) heap_caps_calloc(1, (sz), MALLOC_CAP_SPIRAM)
 static const char *TAG = "navmap";
 #define NM_LOG(...) ESP_LOGI(TAG, __VA_ARGS__)
+#include "settings.h"
+#define PORT_LOAD() settings_get_portrait()
+#define PORT_SAVE(v) settings_set_portrait(v)
 #else
+#define PORT_LOAD() (getenv("NMPORT") != NULL)
+#define PORT_SAVE(v) do { } while (0)
 #define NM_ALLOC(sz) calloc(1, (sz))
 #define NM_LOG(...) do { } while (0)
 #endif
@@ -501,6 +506,8 @@ static void layout(int m)
     hide(col_lim, m != 2); hide(col_min, m != 2); hide(col_noov, m != 2);
 }
 
+static bool port_pref, sb_on;
+
 static void tick_cb(lv_timer_t *t)
 {
     (void)t;
@@ -514,13 +521,25 @@ static void tick_cb(lv_timer_t *t)
     bool lane_ok = !nav_ok && !ui_ext_nav() && lane_tick && lv_tick_elaps(lane_tick) < LANE_HOLD_MS;
     bool map_ok = nav_ok || (!lane_ok && pos_ok && (pflags & 2));
     int m = map_ok ? 1 : lane_ok ? 2 : 0;
-    bool want_port = m && (pflags & 4);                   /* bit2: app chon HUD doc */
+    if (pos_ok && (bool)(pflags & 4) != port_pref) {      /* 23/12: nho HUD gan doc (man cho doc ca khi app chua noi) */
+        port_pref = pflags & 4;
+        PORT_SAVE(port_pref);
+    }
+    bool sb_port = !m && port_pref && ui_on_standby();    /* man cho doc */
+    bool want_port = m ? (pflags & 4) != 0 : sb_port;     /* bit2: app chon HUD doc */
+    if (sb_port != sb_on) {
+        if (!sb_port) ui_standby_portrait(false);         /* tat truoc khi xoay ngang */
+    }
     if (m != mode || want_port != port) {
         mode = m;
         set_port(want_port);
         hide(pg, m == 0);
         if (m) { layout(m); ui_below_settings(pg); }
         NM_LOG("trang %d", m);
+    }
+    if (sb_port != sb_on) {
+        sb_on = sb_port;
+        if (sb_port) ui_standby_portrait(true);
     }
     if (ban && !lv_obj_has_flag(ban, LV_OBJ_FLAG_HIDDEN) && lv_tick_elaps(ban_tick) > ban_ms) hide(ban, true);
     ui_set_nav_app(bin_tick && lv_tick_elaps(bin_tick) < 8000);   /* o "NAV" tren HUD: app Nav dang gui */
@@ -549,6 +568,7 @@ static void tick_cb(lv_timer_t *t)
 
 void navmap_init(void)
 {
+    port_pref = PORT_LOAD();
     rt = NM_ALLOC(sizeof(p16_t) * MAX_RT);
     wp = NM_ALLOC(sizeof(p16_t) * MAX_WP);
     way_off = NM_ALLOC(sizeof(uint16_t) * MAX_WAY);
