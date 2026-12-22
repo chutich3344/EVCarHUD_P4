@@ -139,7 +139,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
   <div class="sheet glass">
     <div class="row" style="justify-content:space-between"><div class="big" id="eta">--:--<small> đến</small></div><div style="text-align:right;font-weight:700" id="rem"></div></div>
     <div class="hint" id="navHint"></div>
-    <div class="row" style="margin-top:8px"><button class="ghost" style="flex:1" onclick="Android.background()">⇱ Chạy nền</button><button class="ghost" style="flex:1;background:#E0313B" onclick="endNav()">Kết thúc</button></div>
+    <div class="row" style="margin-top:8px"><button class="ghost" style="flex:1" onclick="bgGo()">⇱ Chạy nền</button><button class="ghost" style="flex:1;background:#E0313B" onclick="endNav()">Kết thúc</button></div>
   </div>
 </div>
 
@@ -198,7 +198,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
     </div>
     <div class="card">
       <h3>Khi app chạy nền</h3>
-      <label class="sw"><span>Bong bóng tốc độ<small>Vòng tốc độ nổi trên app khác (Waze, Android Auto…) khi app Nav chạy nền. Chạm để mở menu.</small></span><input type="checkbox" id="pBub" onchange="setP('bubble',this.checked);if(this.checked&&!Android.overlayOk())$('ov').classList.add('on')"></label>
+      <label class="sw"><span>Bong bóng tốc độ<small>Vòng tốc độ nổi trên app khác (Waze, Android Auto…) khi app Nav chạy nền. Chạm để mở menu.</small><small id="bubSt" style="color:#F59E0B" onclick="event.preventDefault();$('ov').classList.add('on')"></small></span><input type="checkbox" id="pBub" onchange="setP('bubble',this.checked);bubSt();if(this.checked&&!Android.overlayOk())$('ov').classList.add('on')"></label>
       <label>Tốc độ chạy thử (nút Chạy thử ở trang xem tuyến)<select id="pSim" onchange="setP('simKmh',+this.value)"><option>30</option><option>50</option><option>70</option><option>90</option></select></label>
     </div>
     <button class="go red" onclick="Android.exit()">Thoát app</button>
@@ -215,7 +215,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
   <div style="position:absolute;left:0;right:0;bottom:30px;text-align:center"><div class="hint" style="color:#fff;margin-bottom:10px">Đưa mã QR Wi-Fi của camera vào khung</div><button class="ghost" onclick="qrClose()">Đóng</button></div></div>
 <div class="modal" id="ov"><div class="card" style="margin:0"><h3>Bật bong bóng tốc độ khi chạy nền</h3>
   <div class="hint" style="font-size:14px;color:#DDE6E0">Để bong bóng tốc độ nổi trên Waze / app khác, anh bật “Hiển thị trên ứng dụng khác” cho EVCarHUD Nav.<br><br>Nếu công tắc bị mờ (app cài ngoài CH Play): vào Cài đặt › Ứng dụng › EVCarHUD Nav › nút ⋮ góc trên › “Cho phép cài đặt hạn chế”, rồi bật lại.</div>
-  <button class="go" onclick="$('ov').classList.remove('on');Android.overlayPerm()">Mở cài đặt</button><button class="go sec" onclick="$('ov').classList.remove('on')">Để sau</button></div></div>
+  <button class="go" onclick="$('ov').classList.remove('on');Android.overlayPerm()">Mở cài đặt</button><button class="go sec" onclick="$('ov').classList.remove('on');if(window._bgWant){window._bgWant=0;Android.background()}">Để sau</button></div></div>
 <div class="banner" id="ban"></div>
 <div class="toast" id="toast"></div>
 
@@ -375,6 +375,9 @@ const hm=d=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padS
 
 /* ---------- trang 3: dan duong ---------- */
 let nav={active:false};
+function bubSt(){const e=$('bubSt');if(e)e.textContent=pv('bubble',true)&&!Android.overlayOk()?'⚠ Chưa cấp quyền “Hiển thị trên ứng dụng khác” nên bong bóng chưa hiện. Chạm đây để cấp.':''}
+function bgGo(){if(pv('bubble',true)&&!Android.overlayOk()){window._bgWant=1;$('ov').classList.add('on');return}Android.background()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)bubSt()});
 function startNav(sim){if(pv('bubble',true)&&!Android.overlayOk()&&!window._askedOv){window._askedOv=1;$('ov').classList.add('on')}Android.start(!!sim);if(ready)map.getSource('alt').setData(fc([]));show('pg3');follow=true}
 function endNav(){Android.stop();stack=['pg1'];show('pg1');clearRoutes();if(ready)map.easeTo({pitch:0,bearing:0,zoom:14})}
 const ARW={1:'↑',2:'↰',3:'↱',4:'↖',5:'↗',6:'↰',7:'↱',8:'↶',11:'⟳',13:'↖',14:'↗',15:'↖',16:'↗',17:'⚑'};
@@ -411,7 +414,7 @@ window.onEvt=(t,o)=>{
 /* ---------- cai dat ---------- */
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tab').forEach(t=>t.hidden=t.dataset.t!==b.dataset.t)});
 function fillSettings(){
-  $('pWaze').checked=pv('srcWaze',true);$('pSound').checked=pv('sound',true);$('pBub').checked=pv('bubble',true);$('pIdle').checked=pv('mapIdle',false);$('pPort').checked=pv('hudPortrait',false);$('pWzCo').checked=pv('wazeCo',true);$('pVoice').checked=pv('voice',true);
+  $('pWaze').checked=pv('srcWaze',true);$('pSound').checked=pv('sound',true);$('pBub').checked=pv('bubble',true);bubSt();$('pIdle').checked=pv('mapIdle',false);$('pPort').checked=pv('hudPortrait',false);$('pWzCo').checked=pv('wazeCo',true);$('pVoice').checked=pv('voice',true);
   $('pCam').value=pv('camBrand','70mai');camOk=null;$('pLens').value=pv('camLens','front');$('pRes').value=pv('camRes','720p');$('pMount').value=pv('camMount','mid');$('pSim').value=String(pv('simKmh',50));
   $('sHudName').textContent=pv('hudName','')||'Chưa chọn';fillLive();
 }
