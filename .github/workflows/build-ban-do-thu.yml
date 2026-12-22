@@ -1,0 +1,51 @@
+# Build thu firmware P4 man ban do dan duong (nhanh claude/project-thread-fdjrbp) -> ban phat hanh "ban-do-thu".
+# Ra 1 file gop p4-ban-do-<ver>-<ngay>.bin: nap o 0x0 (web /account hoac USB), giu nguyen bang phan vung.
+name: Build thu ban do P4
+
+on:
+  push:
+    branches: [claude/project-thread-fdjrbp]
+    paths: [main/**, version.txt, CMakeLists.txt, partitions.csv, sdkconfig.defaults, .github/workflows/build-ban-do-thu.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ban-do-thu
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build bang ESP-IDF 5.5
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: release-v5.5
+          target: esp32p4
+          command: git config --global --add safe.directory /app/${{ github.repository }} && idf.py build && idf.py merge-bin -o evcarhud-full.bin
+      - name: Dat ten file
+        run: |
+          VER=$(cat version.txt)
+          D=$(TZ=Asia/Ho_Chi_Minh date +%Y%m%d)
+          F="p4-ban-do-$VER-$D.bin"
+          cp build/evcarhud-full.bin "$F"
+          ls -la build/evcarhud_p4.bin "$F"
+          echo "F=$F" >> "$GITHUB_ENV"
+          echo "SHORT=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: p4-ban-do-${{ env.SHORT }}
+          path: ${{ env.F }}
+      - name: Cap nhat ban phat hanh "ban-do-thu"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ban-do-thu --yes --cleanup-tag || true
+          gh release create ban-do-thu "$F" --target "$GITHUB_SHA" \
+            --title "Firmware P4 màn bản đồ ($SHORT)" \
+            --notes "File gộp: nạp ở 0x0 (trang /account trên web hoặc USB). Có màn bản đồ dẫn đường + màn làn cho app EVCarHUD Nav, giữ nguyên mọi tính năng 1.0.63." --prerelease
