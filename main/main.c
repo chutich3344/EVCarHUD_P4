@@ -29,6 +29,7 @@
 #include "ai.h"
 #include "usb_cam.h"
 #include "obstacle_ui.h"
+#include "navmap.h"
 #include "cloud_log.h"
 #include <sys/time.h>
 #include <time.h>
@@ -278,6 +279,7 @@ void app_main(void)
         ui_set_version(ad ? ad->version : "");
     }
     obstacle_ui_init();                                      /* o canh bao xe truoc: camera USB + xADAS (BLE) */
+    navmap_init();                                           /* 22/12: man ban do dan duong + lan tu cam (app EVCarHUD Nav) */
     link_init();                                             /* bo giai ma HLP + chon duong truyen */
     hlp_dash_set_clock_hook(on_clock);
     clock_boot();

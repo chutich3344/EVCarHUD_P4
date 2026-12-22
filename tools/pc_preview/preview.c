@@ -10,6 +10,8 @@
 #include "phone_adas.h"
 #include "adas_feed.h"
 #include "detect.h"
+#include "navmap.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -69,6 +71,34 @@ static void save_bmp(const char *path)
     printf("da luu %s\n", path);
 }
 
+/* 22/12: goi nhi phan 4556d007 gia lap app EVCarHUD Nav */
+static void w16(uint8_t *b, int v) { b[0] = (uint8_t)v; b[1] = (uint8_t)(v >> 8); }
+static void w32(uint8_t *b, int32_t v) { for (int i = 0; i < 4; i++) b[i] = (uint8_t)(v >> (8 * i)); }
+static void nm_way(int cls, const int *xy, int n)
+{
+    uint8_t b[244] = {'W', 0, (uint8_t)cls, (uint8_t)n};
+    for (int i = 0; i < n; i++) { w16(b + 4 + 4 * i, xy[2 * i]); w16(b + 6 + 4 * i, xy[2 * i + 1]); }
+    navmap_on_bin(b, 4 + 4 * n);
+}
+static void nm_route(const int *xy, int n)
+{
+    for (int i0 = 0; i0 < n; i0 += 50) {
+        int c = n - i0 < 50 ? n - i0 : 50;
+        uint8_t b[244] = {'R'};
+        w16(b + 1, i0); w16(b + 3, n);
+        for (int k = 0; k < c; k++) { w16(b + 5 + 4 * k, xy[2 * (i0 + k)]); w16(b + 7 + 4 * k, xy[2 * (i0 + k) + 1]); }
+        navmap_on_bin(b, 5 + 4 * c);
+    }
+}
+static void nm_pos(float x, float y, float hdg, int kmh, int idx, int lim)
+{
+    uint8_t b[17] = {'P'};
+    w32(b + 1, (int32_t)(x * 100)); w32(b + 5, (int32_t)(y * 100));
+    w16(b + 9, (int)(hdg * 100)); w16(b + 11, kmh * 10); w16(b + 13, idx); b[15] = (uint8_t)lim;
+    navmap_on_bin(b, 17);
+}
+static void nm_txt(const char *s) { navmap_on_text(s, strlen(s)); }
+
 int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : ".";
@@ -110,6 +140,60 @@ int main(int argc, char **argv)
     ui_set_cam_hook(cam_open);
     if (force >= 0) ui_set_mode(force);
     run(400);
+    navmap_init();                                 /* 22/12 man ban do (tren board: main.c) */
+    if (getenv("NAVMAP")) {                         /* 22/12: man ban do dan duong + lan tu cam -> nm_*.bmp */
+        if (getenv("NMDAY")) ui_set_mode(UI_MODE_DAY);
+        ui_set_time(8, 42, 1);
+        uint8_t o[9] = {'O'};
+        navmap_on_bin(o, 9);
+        for (int i = -6; i <= 6; i++) {             /* luoi pho 160 m, duong lon moi 3 o */
+            int big = (i % 3 == 0) ? 1 : 0;
+            int h[4] = {-1000, i * 160, 1000, i * 160}, v[4] = {i * 160, -1000, i * 160, 1000};
+            nm_way(big, h, 2);
+            nm_way(i == 0 ? 2 : big, v, 2);
+        }
+        int rt[] = {0, -800, 0, -160, 0, 0, 0, 160, 160, 160, 320, 160, 480, 160, 480, 320, 480, 640};
+        int rn = 9;
+        nm_route(rt, rn);
+        /* chay doc tuyen: 50 km/h, 10 hinh/giay */
+        float px = 0, py = -800, hd = 0;
+        int seg = 0, frame = 0;
+        const char *shots[] = {"nm_1_thang", "nm_2_sap_re", "nm_3_camera", "nm_4_qua_toc"};
+        for (int t = 0; t < 600 && seg < rn - 1; t++) {
+            float tx_ = rt[2 * (seg + 1)], ty_ = rt[2 * (seg + 1) + 1];
+            float dx = tx_ - px, dy = ty_ - py, L = sqrtf(dx * dx + dy * dy);
+            int kmh = t > 300 && t < 360 ? 68 : 50;
+            float step = kmh / 3.6f * 0.1f;
+            if (L < step) { px = tx_; py = ty_; seg++; continue; }
+            px += dx / L * step; py += dy / L * step;
+            hd = atan2f(dx, dy) * 57.29578f; if (hd < 0) hd += 360;
+            nm_pos(px, py, hd, kmh, seg, 60);
+            /* D1 tu app: khoang cach toi diem re ke tiep */
+            float nx = rt[2 * (seg + 1)], ny = rt[2 * (seg + 1) + 1];
+            int dist = (int)sqrtf((nx - px) * (nx - px) + (ny - py) * (ny - py));
+            char d1[120];
+            snprintf(d1, sizeof d1, "D1|%d|%d|0|%d|%d|08:51|%s", seg == 1 ? 3 : seg == 3 ? 2 : 1, dist, 1500 - t * 2, 9 - t / 70,
+                     seg < 2 ? "Nguyễn Văn Linh" : "Đường số 7");
+            phone_nav_t nv;
+            if (phone_nav_parse(d1, strlen(d1), &nv)) navmap_d1(nv.on, nv.turn, nv.dist_m, nv.exit_n, nv.remain_m, nv.remain_min, nv.eta, nv.street);
+            if (t == 230) nm_txt("E1|2|300|W|0");
+            if (t == 280) nm_txt("E1|-");
+            run(100);
+            if (getenv("NMVID")) { snprintf(p, sizeof p, "%s/nmv_%05d.bmp", dir, frame++); save_bmp(p); }
+            int sh = t == 60 ? 0 : t == 140 ? 1 : t == 250 ? 2 : t == 330 ? 3 : -1;
+            if (sh >= 0) { snprintf(p, sizeof p, "%s/%s.bmp", dir, shots[sh]); save_bmp(p); }
+        }
+        nm_txt("N1|A|Đã đến nơi · Vincom Q.7");
+        run(300);
+        snprintf(p, sizeof p, "%s/nm_5_da_den.bmp", dir); save_bmp(p);
+        /* het dan duong: lan tu cam */
+        run(4500);
+        for (int t = 0; t < 30; t++) { nm_txt("L2|5|3|74|32|T|72|80|0|1|Cao tốc TP.HCM - Long Thành"); run(100); }
+        snprintf(p, sizeof p, "%s/nm_6_lan_2d.bmp", dir); save_bmp(p);
+        for (int t = 0; t < 30; t++) { nm_txt("L2|5|3|74|32|P|86|80|60|0|Cao tốc TP.HCM - Long Thành"); run(100); }
+        snprintf(p, sizeof p, "%s/nm_7_lan_3d.bmp", dir); save_bmp(p);
+        return 0;
+    }
     if (getenv("VML")) {                            /* 07/12: chi app LANE (khong Waze/GOFA): V1 VietMap Live -> dai canh bao */
         ui_set_time(7, 17, 1);
         for (int i = 0; i < 20; i++) { hlp_dash_lane(52); run(100); }

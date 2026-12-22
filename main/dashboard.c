@@ -537,6 +537,10 @@ static void beep(int times)
     if (snd_on && beep_cb) beep_cb(times);
 }
 
+/* 22/12: cho navmap.c (man ban do) dung chung am bao + ten canh bao */
+void ui_beep(int times) { beep(times); }
+const char *ui_alert_label(const ui_alert_t *a) { return alert_label(a); }
+
 static bool on_highway(void)
 {
     if (limit >= HW_KMH) return true;

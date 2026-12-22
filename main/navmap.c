@@ -1,0 +1,743 @@
+/* Man ban do dan duong + man lan tu cam - xem navmap.h, docs/NAV_MAP_BLE.md */
+#include "navmap.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "board.h"
+#include "dashboard.h"
+#include "dashboard_signs.h"
+#include "ui_fonts.h"
+
+#ifdef ESP_PLATFORM
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#define NM_ALLOC(sz) heap_caps_calloc(1, (sz), MALLOC_CAP_SPIRAM)
+static const char *TAG = "navmap";
+#define NM_LOG(...) ESP_LOGI(TAG, __VA_ARGS__)
+#else
+#define NM_ALLOC(sz) calloc(1, (sz))
+#define NM_LOG(...) do { } while (0)
+#endif
+
+/* ---------------- du lieu (PSRAM) ---------------- */
+#define MAX_RT 4000                     /* diem tuyen */
+#define MAX_WP 14000                    /* diem duong pho */
+#define MAX_WAY 2200                    /* so doan duong */
+#define MAP_HOLD_MS 4000                /* khong co goi vi tri: an ban do */
+#define LANE_HOLD_MS 3000
+#define ALERT_HOLD_MS 6000
+#define TICK_MS 66                      /* ~15 hinh/giay */
+
+typedef struct { int16_t x, y; } p16_t;
+
+static p16_t *rt, *wp;
+static uint16_t *way_off;
+static uint8_t *way_n, *way_cls;
+static int rt_n, rt_total, wp_n, way_cnt;
+
+/* vi tri xe (m, dong / bac so voi goc 'O'), huong 0 = bac, cung chieu kim dong ho */
+static float tx, ty, th_deg, cx_, cy_, ch_deg;      /* t*: muc tieu tu goi; c*: dang ve (mem) */
+static int spd_kmh, lim_kmh, rt_idx = -1;
+static uint32_t pos_tick, lane_tick, al_tick, ban_tick, ban_ms;
+static bool have_pos;
+static float zoom = 0.55f;
+
+/* D1 */
+static bool d_on;
+static int d_turn, d_dist = -1, d_exit, d_rem_m = -1, d_rem_min = -1;
+static char d_eta[8], d_street[96];
+
+/* E1 */
+static int al_code, al_dist = -1, al_val;
+static char al_src;
+
+/* L2 */
+static int ln_n = 3, ln_lane = 2, ln_conf, ln_lead, ln_kmh, ln_lim, ln_min, ln_noov;
+static char ln_view = 'T', ln_road[64];
+static float ln_x = 2, ln_odo;
+
+/* ---------------- doi tuong LVGL ---------------- */
+static lv_obj_t *pg, *map, *lane;
+static lv_obj_t *turn_card, *turn_img, *turn_d, *turn_st;
+static lv_obj_t *ring, *ring_v, *ring_u, *mini, *mini_v;
+static lv_obj_t *wc, *wc_ico, *wc_t, *wc_m;
+static lv_obj_t *pill_st, *pill_eta, *ban, *ban_t;
+static lv_obj_t *col_lim, *col_lim_v, *col_min, *col_min_v, *col_noov, *chip;
+static lv_timer_t *tmr;
+static int chip_x, chip_y;                           /* ve xong moi dat vi tri (khong dat trong luc ve) */
+static int mode;                                     /* 0 an, 1 ban do, 2 lan */
+static bool blink_on;
+
+static lv_color_t hx(uint32_t c) { return lv_color_hex(c); }
+
+static void hide(lv_obj_t *o, bool h)
+{
+    if (h) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+}
+
+static lv_obj_t *box(lv_obj_t *p, int x, int y, int w, int h, int r, uint32_t bg, lv_opa_t opa)
+{
+    lv_obj_t *o = lv_obj_create(p);
+    lv_obj_remove_style_all(o);
+    lv_obj_set_pos(o, x, y);
+    lv_obj_set_size(o, w, h);
+    lv_obj_set_style_radius(o, r, 0);
+    lv_obj_set_style_bg_color(o, hx(bg), 0);
+    lv_obj_set_style_bg_opa(o, opa, 0);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    return o;
+}
+
+static lv_obj_t *lbl(lv_obj_t *p, const lv_font_t *f, uint32_t col)
+{
+    lv_obj_t *l = lv_label_create(p);
+    lv_obj_set_style_text_font(l, f, 0);
+    lv_obj_set_style_text_color(l, hx(col), 0);
+    lv_label_set_text(l, "");
+    return l;
+}
+
+static void pill_set(lv_obj_t *l, const char *t, int maxw)   /* nhan co nen: rong theo chu, toi da maxw */
+{
+    hide(l, !t || !t[0]);
+    if (!t || !t[0]) return;
+    if (strcmp(lv_label_get_text(l), t)) lv_label_set_text(l, t);
+    lv_point_t sz;
+    lv_text_get_size(&sz, t, lv_obj_get_style_text_font(l, 0), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    int w = sz.x + 26;
+    lv_obj_set_width(l, w > maxw ? maxw : w);
+}
+
+static void fmt_m(char *b, size_t n, int m)
+{
+    if (m < 0) b[0] = 0;
+    else if (m >= 1000) snprintf(b, n, "%d,%d km", m / 1000, (m % 1000) / 100);
+    else snprintf(b, n, "%d m", m >= 100 ? (m + 5) / 10 * 10 : m);
+}
+
+/* ---------------- ve ban do ---------------- */
+typedef struct { float ox, oy, k, hx, hy, cx, cy; int x0, y0; } view_t;
+
+static inline void proj(const view_t *v, float x, float y, float *sx, float *sy)
+{
+    float dx = x - v->cx, dy = y - v->cy;
+    float rx = v->hy, ry = -v->hx;
+    *sx = v->x0 + v->ox + (dx * rx + dy * ry) * v->k;
+    *sy = v->y0 + v->oy - (dx * v->hx + dy * v->hy) * v->k;
+}
+
+static void seg(lv_layer_t *L, float x1, float y1, float x2, float y2, int w, lv_color_t c, lv_opa_t opa)
+{
+    lv_draw_line_dsc_t d;
+    lv_draw_line_dsc_init(&d);
+    d.p1.x = x1; d.p1.y = y1; d.p2.x = x2; d.p2.y = y2;
+    d.width = w; d.color = c; d.opa = opa;
+    d.round_start = d.round_end = 1;
+    lv_draw_line(L, &d);
+}
+
+static void dot(lv_layer_t *L, float x, float y, int r, lv_color_t c, lv_opa_t opa, int bw, lv_color_t bc)
+{
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.radius = LV_RADIUS_CIRCLE;
+    d.bg_color = c; d.bg_opa = opa;
+    d.border_width = bw; d.border_color = bc; d.border_opa = LV_OPA_COVER;
+    lv_area_t a = {(int)x - r, (int)y - r, (int)x + r, (int)y + r};
+    lv_draw_rect(L, &d, &a);
+}
+
+static void tri(lv_layer_t *L, float ax, float ay, float bx, float by, float cx, float cy, lv_color_t c, lv_opa_t opa)
+{
+    lv_draw_triangle_dsc_t d;
+    lv_draw_triangle_dsc_init(&d);
+    d.p[0].x = ax; d.p[0].y = ay; d.p[1].x = bx; d.p[1].y = by; d.p[2].x = cx; d.p[2].y = cy;
+    d.bg_color = c; d.bg_opa = opa;
+    lv_draw_triangle(L, &d);
+}
+
+static void quad(lv_layer_t *L, const float *q, lv_color_t c, lv_opa_t opa)   /* q: 4 diem x,y */
+{
+    tri(L, q[0], q[1], q[2], q[3], q[4], q[5], c, opa);
+    tri(L, q[0], q[1], q[4], q[5], q[6], q[7], c, opa);
+}
+
+static void car_marker(lv_layer_t *L, float x, float y, bool night)
+{
+    lv_color_t rc = night ? hx(0x2F9BFF) : hx(0x1677E8);
+    dot(L, x, y, 22, rc, 80, 0, rc);
+    tri(L, x, y - 17, x + 13, y + 13, x, y + 5, rc, LV_OPA_COVER);
+    tri(L, x, y - 17, x - 13, y + 13, x, y + 5, rc, LV_OPA_COVER);
+    tri(L, x, y - 12, x + 9, y + 9, x, y + 3, hx(0xFFFFFF), LV_OPA_COVER);
+    tri(L, x, y - 12, x - 9, y + 9, x, y + 3, hx(0xFFFFFF), LV_OPA_COVER);
+}
+
+static void map_draw(lv_event_t *e)
+{
+    lv_layer_t *L = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(map, &a);
+    int W = lv_area_get_width(&a), H = lv_area_get_height(&a);
+    bool night = ui_is_night();
+    float hr = ch_deg * (float)M_PI / 180.f;
+    view_t v = {.ox = W / 2.f, .oy = H * 0.78f, .k = zoom, .hx = sinf(hr), .hy = cosf(hr), .cx = cx_, .cy = cy_,
+                .x0 = a.x1, .y0 = a.y1};
+    lv_color_t c_min = night ? hx(0x3A3F4E) : hx(0xC3C7D2), c_maj = night ? hx(0xE8892B) : hx(0xF0A050),
+               c_rt = night ? hx(0x2F9BFF) : hx(0x1677E8);
+    float R = (W + H) / v.k;                          /* ban kinh can ve (m) */
+    /* duong pho: nho truoc, lon sau */
+    for (int pass = 0; pass < 2; pass++) {
+        for (int w = 0; w < way_cnt; w++) {
+            bool big = way_cls[w] >= 1;
+            if (big != (pass == 1)) continue;
+            int o = way_off[w], n = way_n[w];
+            int lw = way_cls[w] >= 2 ? 11 : big ? 8 : 4;
+            float px = 0, py = 0;
+            bool pin = false;
+            for (int i = 0; i < n; i++) {
+                float x = wp[o + i].x, y = wp[o + i].y;
+                bool in = fabsf(x - cx_) < R && fabsf(y - cy_) < R;
+                float sx, sy;
+                proj(&v, x, y, &sx, &sy);
+                if (i && (in || pin)) seg(L, px, py, sx, sy, lw, big ? c_maj : c_min, LV_OPA_COVER);
+                px = sx; py = sy; pin = in;
+            }
+        }
+    }
+    /* tuyen con lai: tu vi tri xe toi dich */
+    if (rt_n > 1) {
+        int i0 = rt_idx >= 0 && rt_idx < rt_n - 1 ? rt_idx + 1 : 1;
+        for (int pass = 0; pass < 2; pass++) {
+            float px, py;
+            proj(&v, rt_idx >= 0 ? cx_ : rt[0].x, rt_idx >= 0 ? cy_ : rt[0].y, &px, &py);
+            for (int i = rt_idx >= 0 ? i0 : 1; i < rt_n; i++) {
+                float sx, sy;
+                proj(&v, rt[i].x, rt[i].y, &sx, &sy);
+                if (pass == 0) seg(L, px, py, sx, sy, 22, c_rt, 80);
+                else seg(L, px, py, sx, sy, 10, c_rt, LV_OPA_COVER);
+                px = sx; py = sy;
+            }
+        }
+        float sx, sy;
+        proj(&v, rt[rt_n - 1].x, rt[rt_n - 1].y, &sx, &sy);
+        dot(L, sx, sy, 9, hx(0xE0313B), LV_OPA_COVER, 3, hx(0xFFFFFF));
+    }
+    car_marker(L, a.x1 + v.ox, a.y1 + v.oy, night);
+}
+
+/* ---------------- ve lan (khong dan duong) ---------------- */
+static void car_box(lv_layer_t *L, float x, float y, float w, float h, lv_color_t c, bool glow)
+{
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.radius = (int)(w * 0.2f);
+    d.bg_color = c; d.bg_opa = LV_OPA_COVER;
+    if (glow) { d.shadow_color = c; d.shadow_width = 16; d.shadow_opa = LV_OPA_70; }
+    lv_area_t a = {(int)(x - w / 2), (int)(y - h / 2), (int)(x + w / 2), (int)(y + h / 2)};
+    lv_draw_rect(L, &d, &a);
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = hx(0x000000); d.bg_opa = 110;
+    lv_area_t g = {a.x1 + 3, (int)(a.y1 + h * 0.22f), a.x2 - 3, (int)(a.y1 + h * 0.40f)};
+    lv_draw_rect(L, &d, &g);
+}
+
+static void lane_draw(lv_event_t *e)
+{
+    lv_layer_t *L = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(lane, &a);
+    int W = lv_area_get_width(&a), H = lv_area_get_height(&a);
+    bool night = ui_is_night();
+    lv_color_t road = night ? hx(0x1A1D24) : hx(0x9EA3AE), line = night ? hx(0xC9CED8) : hx(0xFFFFFF),
+               green = hx(0x22C55E), lead = hx(0x33AAFF);
+    const float lw = 3.5f;
+    int n = ln_n < 1 ? 1 : ln_n > 8 ? 8 : ln_n;
+    float rw = n * lw, carx = (ln_x - 0.5f) * lw - rw / 2;         /* ln_x: 1..n */
+    if (ln_view != 'P') {                                           /* 2D nhin tu tren */
+        float ppm = 11, zs = 3.6f, cx = a.x1 + W / 2.f, ego = a.y1 + H * 0.7f;
+        lv_draw_rect_dsc_t d;
+        lv_draw_rect_dsc_init(&d);
+        d.bg_color = road; d.bg_opa = LV_OPA_COVER;
+        lv_area_t r = {(int)(cx - rw / 2 * ppm), a.y1, (int)(cx + rw / 2 * ppm), a.y2};
+        lv_draw_rect(L, &d, &r);
+        lv_draw_rect_dsc_init(&d);
+        d.bg_color = green; d.bg_opa = 90;
+        d.bg_grad.dir = LV_GRAD_DIR_VER;
+        d.bg_grad.stops[0].color = green; d.bg_grad.stops[0].opa = 0; d.bg_grad.stops[0].frac = 0;
+        d.bg_grad.stops[1].color = green; d.bg_grad.stops[1].opa = 150; d.bg_grad.stops[1].frac = 255;
+        d.bg_grad.stops_count = 2;
+        lv_area_t g = {(int)(cx + (carx - lw / 2) * ppm + 2), a.y1, (int)(cx + (carx + lw / 2) * ppm - 2), (int)ego};
+        lv_draw_rect(L, &d, &g);
+        float off = fmodf(ln_odo * zs, 6 * zs * 2);
+        for (int i = 0; i <= n; i++) {
+            float x = cx + (-rw / 2 + i * lw) * ppm;
+            if (i == 0 || i == n) { seg(L, x, a.y1, x, a.y2, 3, line, LV_OPA_COVER); continue; }
+            for (float y = a.y1 - 12 * zs + off; y < a.y2; y += 12 * zs) seg(L, x, y, x, y + 6 * zs, 2, line, LV_OPA_COVER);
+        }
+        if (ln_lead > 0) car_box(L, cx + carx * ppm, ego - ln_lead * zs, 1.8f * ppm, 4.2f * ppm, lead, false);
+        car_box(L, cx + carx * ppm, ego, 1.8f * ppm, 4.2f * ppm, green, true);
+        chip_x = (int)(W / 2.f + (carx + lw / 2) * ppm + 4); chip_y = (int)(H * 0.7f) - 12;
+    } else {                                                        /* 3D phoi canh */
+        float hz = a.y1 + H * 0.34f, f = H * 0.8f, hc = 3.2f, cx = a.x1 + W / 2.f, camx = carx * 0.85f;
+#define P3(X, Z, SX, SY) do { SX = cx + f * ((X) - camx) / (Z); SY = hz + f * hc / (Z); } while (0)
+        float q[8];
+        P3(-rw / 2 - 1, 2.2f, q[0], q[1]); P3(rw / 2 + 1, 2.2f, q[2], q[3]);
+        P3(rw / 2 + 1, 400, q[4], q[5]); P3(-rw / 2 - 1, 400, q[6], q[7]);
+        quad(L, q, road, LV_OPA_COVER);
+        static const float gz[3] = {9, 25, 70};
+        static const lv_opa_t ga[2] = {115, 64};
+        for (int i = 0; i < 2; i++) {
+            P3(carx - lw / 2 + .15f, gz[i], q[0], q[1]); P3(carx + lw / 2 - .15f, gz[i], q[2], q[3]);
+            P3(carx + lw / 2 - .15f, gz[i + 1], q[4], q[5]); P3(carx - lw / 2 + .15f, gz[i + 1], q[6], q[7]);
+            quad(L, q, green, ga[i]);
+        }
+        float off = fmodf(ln_odo, 12);
+        for (int i = 0; i <= n; i++) {
+            float x = -rw / 2 + i * lw, sx1, sy1, sx2, sy2;
+            if (i == 0 || i == n) {
+                P3(x, 2.2f, sx1, sy1); P3(x, 400, sx2, sy2);
+                seg(L, sx1, sy1, sx2, sy2, 2, line, LV_OPA_COVER);
+                continue;
+            }
+            for (float z = 2.2f - off + 12; z < 200; z += 12) {
+                P3(x, z, sx1, sy1); P3(x, z + 6, sx2, sy2);
+                int w = (int)(12 / z) + 1;
+                seg(L, sx1, sy1, sx2, sy2, w, line, LV_OPA_COVER);
+            }
+        }
+        if (ln_lead > 3) {
+            float z = (float)ln_lead, x1, y1, x2, y2;
+            P3(carx - 0.9f, z, x1, y1); P3(carx + 0.9f, z, x2, y2);
+            float h = f * 1.4f / z;
+            car_box(L, (x1 + x2) / 2, y1 - h / 2, x2 - x1, h, lead, false);
+            (void)y2;
+        }
+        float x1, y1, x2, y2;
+        P3(carx - 0.9f, 9, x1, y1); P3(carx + 0.9f, 9, x2, y2);
+        float h = f * 1.4f / 9;
+        (void)y2;
+        car_box(L, (x1 + x2) / 2, y1 - h / 2, x2 - x1, h, green, true);
+        P3(carx + lw / 2, 9, x1, y1);
+        chip_x = (int)(x1 - a.x1) + 4; chip_y = (int)(y1 - a.y1) - 22;
+#undef P3
+    }
+}
+
+/* ---------------- lop phu ---------------- */
+static void ring_paint(int kmh, int lim, bool warn)
+{
+    char b[8];
+    snprintf(b, sizeof b, "%d", kmh < 0 ? 0 : kmh % 1000);
+    lv_label_set_text(ring_v, b);
+    bool over = lim > 0 && kmh > lim + 2;
+    uint32_t c = over ? 0xFF4D4F : warn ? 0xFFC21A : 0x22C55E;
+    lv_obj_set_style_border_color(ring, hx(over && !blink_on ? 0x5A1416 : c), 0);
+    lv_obj_set_style_shadow_color(ring, hx(c), 0);
+    lv_obj_set_style_shadow_opa(ring, over && !blink_on ? LV_OPA_TRANSP : 140, 0);
+    lv_obj_set_style_text_color(ring_v, hx(c), 0);
+    hide(mini, lim <= 0);
+    if (lim > 0) {
+        snprintf(b, sizeof b, "%d", lim % 1000);
+        lv_label_set_text(mini_v, b);
+    }
+}
+
+static uint32_t alert_col(int code)
+{
+    if (code == 1 || code == 5 || code == 13) return 0xFF4D4F;                       /* CSGT, tai nan, xe dung */
+    if (code == 2 || code == 3 || (code >= 40 && code <= 46)) return 0xFF8A3D;       /* camera */
+    return 0xFFC21A;
+}
+
+static void overlay_map(void)
+{
+    char b[48];
+    /* the re */
+    bool tc = d_on && d_turn > 0;
+    hide(turn_card, !tc);
+    if (tc) {
+        const lv_image_dsc_t *im = arrow_for_turn(d_turn);
+        hide(turn_img, !im);
+        if (im) lv_image_set_src(turn_img, im);
+        fmt_m(b, sizeof b, d_dist);
+        lv_label_set_text(turn_d, b);
+        lv_label_set_text(turn_st, d_street);
+    }
+    /* canh bao */
+    bool al = al_code > 0 && lv_tick_elaps(al_tick) < ALERT_HOLD_MS;
+    bool over = lim_kmh > 0 && spd_kmh > lim_kmh + 2;
+    bool show_wc = al || over;
+    hide(wc, !show_wc);
+    bool warn = false;
+    if (show_wc) {
+        uint32_t c;
+        if (over && (!al || alert_col(al_code) != 0xFF4D4F)) {
+            c = 0xFF4D4F;
+            lv_image_set_src(wc_ico, &sign_cam_speed);
+            snprintf(b, sizeof b, "VƯỢT TỐC ĐỘ · GIỚI HẠN %d", lim_kmh);
+            lv_label_set_text(wc_t, b);
+            snprintf(b, sizeof b, "Giảm tốc độ!");
+            lv_label_set_text(wc_m, b);
+        } else {
+            c = alert_col(al_code);
+            warn = c == 0xFFC21A;
+            ui_alert_t x = {.code = al_code, .dist = al_dist, .value = al_val, .jam_min = al_code == 6 ? al_val : 0};
+            lv_image_set_src(wc_ico, sign_for_alert(al_code));
+            char d[16];
+            fmt_m(d, sizeof d, al_dist);
+            const char *src = al_src == 'V' ? "VML" : al_src == 'W' ? "Waze" : al_src == 'C' ? "Camera" : "";
+            snprintf(b, sizeof b, "%s%s%s", d, d[0] && src[0] ? " · " : "", src);
+            lv_label_set_text(wc_t, b);
+            lv_label_set_text(wc_m, ui_alert_label(&x));
+        }
+        lv_obj_set_style_border_color(wc, hx(c), 0);
+        lv_obj_set_style_shadow_color(wc, hx(c), 0);
+        lv_obj_set_style_text_color(wc_t, hx(c), 0);
+        bool bl = (c != 0xFFC21A) && (over || (al_dist >= 0 && al_dist < 150));
+        lv_obj_set_style_border_opa(wc, bl && !blink_on ? LV_OPA_30 : LV_OPA_COVER, 0);
+    }
+    ring_paint(spd_kmh, lim_kmh, warn);
+    /* duoi */
+    pill_set(pill_st, d_street, 230);
+    b[0] = 0;
+    if (d_rem_m >= 0) {
+        char d[16];
+        fmt_m(d, sizeof d, d_rem_m);
+        snprintf(b, sizeof b, "%s%s%s", d_eta, d_eta[0] ? " · " : "", d);
+    }
+    pill_set(pill_eta, b, 220);
+}
+
+static void overlay_lane(void)
+{
+    char b[48];
+    ring_paint(ln_kmh, ln_lim, false);
+    hide(col_lim, true);                                /* bien gioi han da long canh vong toc do */
+    hide(col_min, ln_min <= 0);
+    if (ln_min > 0) { snprintf(b, sizeof b, "%d", ln_min); lv_label_set_text(col_min_v, b); }
+    hide(col_noov, !ln_noov);
+    snprintf(b, sizeof b, "Làn %d/%d · %d%%", ln_lane, ln_n, ln_conf);
+    lv_label_set_text(chip, b);
+    pill_set(pill_st, ln_road, 250);
+    int h, m;
+    b[0] = 0;
+    if (ui_get_clock(&h, &m)) snprintf(b, sizeof b, "%02d:%02d", h, m);
+    pill_set(pill_eta, b, 120);
+}
+
+static void layout(int m)
+{
+    hide(map, m != 1);
+    hide(lane, m != 2);
+    hide(turn_card, m != 1);
+    hide(wc, true);
+    hide(chip, m != 2);
+    hide(col_lim, m != 2); hide(col_min, m != 2); hide(col_noov, m != 2);
+    lv_obj_set_pos(ring, UI_W - 10 - 84, m == 1 ? 98 : 10);
+    lv_obj_set_pos(mini, UI_W - 10 - 84 - 50, (m == 1 ? 98 : 10) + 84 + 26 - 64);
+}
+
+static void tick_cb(lv_timer_t *t)
+{
+    (void)t;
+    static unsigned k;
+    k++;
+    blink_on = (lv_tick_get() / 400) & 1;
+    bool map_ok = have_pos && lv_tick_elaps(pos_tick) < MAP_HOLD_MS && (rt_n > 1 || d_on);
+    bool lane_ok = !map_ok && lane_tick && lv_tick_elaps(lane_tick) < LANE_HOLD_MS;
+    int m = map_ok ? 1 : lane_ok ? 2 : 0;
+    if (m != mode) {
+        mode = m;
+        hide(pg, m == 0);
+        if (m) { layout(m); ui_below_settings(pg); }
+        NM_LOG("trang %d", m);
+    }
+    if (ban && !lv_obj_has_flag(ban, LV_OBJ_FLAG_HIDDEN) && lv_tick_elaps(ban_tick) > ban_ms) hide(ban, true);
+    if (!m) return;
+    float dt = TICK_MS / 1000.f;
+    if (m == 1) {
+        float a = 0.25f;
+        cx_ += (tx - cx_) * a;
+        cy_ += (ty - cy_) * a;
+        float dh = fmodf(th_deg - ch_deg + 540.f, 360.f) - 180.f;
+        ch_deg = fmodf(ch_deg + dh * 0.2f + 360.f, 360.f);
+        float zt = d_on && d_dist >= 0 && d_dist < 250 ? 0.85f : spd_kmh > 70 ? 0.38f : 0.55f;
+        zoom += (zt - zoom) * 0.06f;
+        lv_obj_invalidate(map);
+        if (k % 3 == 0) overlay_map();
+    } else {
+        ln_x += (ln_lane - ln_x) * 0.12f;
+        ln_odo += ln_kmh / 3.6f * dt;
+        lv_obj_invalidate(lane);
+        if (lv_obj_get_x(chip) != chip_x || lv_obj_get_y(chip) != chip_y) lv_obj_set_pos(chip, chip_x, chip_y);
+        if (k % 3 == 0) overlay_lane();
+    }
+}
+
+void navmap_init(void)
+{
+    rt = NM_ALLOC(sizeof(p16_t) * MAX_RT);
+    wp = NM_ALLOC(sizeof(p16_t) * MAX_WP);
+    way_off = NM_ALLOC(sizeof(uint16_t) * MAX_WAY);
+    way_n = NM_ALLOC(MAX_WAY);
+    way_cls = NM_ALLOC(MAX_WAY);
+    lv_obj_t *root = ui_screen();
+    if (!root) root = lv_screen_active();
+    pg = box(root, 0, 0, UI_W, UI_H, 0, 0x000000, LV_OPA_COVER);
+    map = box(pg, 0, 0, UI_W, UI_H, 0, 0x0B0D14, LV_OPA_TRANSP);
+    lv_obj_add_event_cb(map, map_draw, LV_EVENT_DRAW_MAIN, NULL);
+    lane = box(pg, 0, 0, UI_W, UI_H, 0, 0x06070A, LV_OPA_TRANSP);
+    lv_obj_add_event_cb(lane, lane_draw, LV_EVENT_DRAW_MAIN, NULL);
+
+    /* the re */
+    turn_card = box(pg, 8, 8, 196, 100, 16, 0x12151F, 235);
+    lv_obj_set_style_border_width(turn_card, 1, 0);
+    lv_obj_set_style_border_color(turn_card, hx(0x2A2D38), 0);
+    turn_img = lv_image_create(turn_card);
+    lv_obj_set_pos(turn_img, 6, 4);                     /* mui ten 64 px */
+    turn_d = lbl(turn_card, &ui_font_dist30, 0xFFFFFF);
+    lv_obj_set_pos(turn_d, 76, 18);
+    turn_st = lbl(turn_card, &ui_font_txt16, 0xC9CED8);
+    lv_obj_set_pos(turn_st, 12, 72);
+    lv_obj_set_width(turn_st, 172);
+    lv_label_set_long_mode(turn_st, LV_LABEL_LONG_DOT);
+
+    /* the canh bao (long vao ben trai vong toc do) */
+    wc = box(pg, UI_W - 52 - 316, 108, 316, 70, 18, 0x0A0B0F, LV_OPA_COVER);
+    lv_obj_set_style_border_width(wc, 3, 0);
+    lv_obj_set_style_shadow_width(wc, 16, 0);
+    lv_obj_set_style_shadow_opa(wc, 110, 0);
+    wc_ico = lv_image_create(wc);
+    lv_obj_set_pos(wc_ico, 8, 8);
+    wc_t = lbl(wc, &ui_font_cap12, 0xFFC21A);
+    lv_obj_set_pos(wc_t, 64, 8);
+    wc_m = lbl(wc, &ui_font_txt20, 0xFFFFFF);
+    lv_obj_set_pos(wc_m, 64, 26);
+    lv_obj_set_width(wc_m, 316 - 64 - 86);
+    lv_label_set_long_mode(wc_m, LV_LABEL_LONG_DOT);
+
+    /* vong toc do + bien nho long */
+    ring = box(pg, UI_W - 94, 98, 84, 84, LV_RADIUS_CIRCLE, 0x0A0B0F, LV_OPA_COVER);
+    lv_obj_set_style_border_width(ring, 5, 0);
+    lv_obj_set_style_border_color(ring, hx(0x22C55E), 0);
+    lv_obj_set_style_shadow_width(ring, 18, 0);
+    ring_v = lbl(ring, &ui_font_r36, 0x22C55E);
+    lv_obj_align(ring_v, LV_ALIGN_CENTER, 0, -6);
+    ring_u = lbl(ring, &ui_font_cap12, 0xFFFFFF);
+    lv_label_set_text(ring_u, "KM/H");
+    lv_obj_align(ring_u, LV_ALIGN_CENTER, 0, 20);
+    mini = box(pg, 0, 0, 64, 64, LV_RADIUS_CIRCLE, 0xFFFFFF, LV_OPA_COVER);
+    lv_obj_set_style_border_width(mini, 6, 0);
+    lv_obj_set_style_border_color(mini, hx(0xE01E26), 0);
+    mini_v = lbl(mini, &ui_font_dist26, 0x000000);
+    lv_obj_center(mini_v);
+
+    /* cot bien (man lan) */
+    col_lim = box(pg, 8, UI_H - 44 - 3 * 59, 54, 54, LV_RADIUS_CIRCLE, 0xFFFFFF, LV_OPA_COVER);
+    lv_obj_set_style_border_width(col_lim, 5, 0);
+    lv_obj_set_style_border_color(col_lim, hx(0xE01E26), 0);
+    col_lim_v = lbl(col_lim, &ui_font_dist26, 0x000000);
+    lv_obj_center(col_lim_v);
+    col_min = box(pg, 8, UI_H - 44 - 2 * 59, 54, 54, LV_RADIUS_CIRCLE, 0x1D4ED8, LV_OPA_COVER);
+    lv_obj_set_style_border_width(col_min, 3, 0);
+    lv_obj_set_style_border_color(col_min, hx(0xFFFFFF), 0);
+    col_min_v = lbl(col_min, &ui_font_dist26, 0xFFFFFF);
+    lv_obj_center(col_min_v);
+    col_noov = lv_image_create(pg);
+    lv_image_set_src(col_noov, &sign_no_passing);
+    lv_image_set_scale(col_noov, 288);                  /* 48 -> 54 px */
+    lv_obj_set_pos(col_noov, 11, UI_H - 44 - 59 + 3);
+    chip = lbl(pg, &ui_font_txt14, 0x5CF08F);
+    lv_obj_set_style_bg_color(chip, hx(0x0A0B0F), 0);
+    lv_obj_set_style_bg_opa(chip, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(chip, 2, 0);
+    lv_obj_set_style_border_color(chip, hx(0x22C55E), 0);
+    lv_obj_set_style_radius(chip, 9, 0);
+    lv_obj_set_style_pad_hor(chip, 8, 0);
+    lv_obj_set_style_pad_ver(chip, 3, 0);
+
+    /* duoi */
+    pill_st = lbl(pg, &ui_font_txt16, 0xFFFFFF);
+    pill_eta = lbl(pg, &ui_font_txt16, 0xFFFFFF);
+    lv_obj_t *pl[2] = {pill_st, pill_eta};
+    for (int i = 0; i < 2; i++) {
+        lv_obj_set_style_bg_color(pl[i], hx(0x12151F), 0);
+        lv_obj_set_style_bg_opa(pl[i], 235, 0);
+        lv_obj_set_style_border_width(pl[i], 1, 0);
+        lv_obj_set_style_border_color(pl[i], hx(0x2A2D38), 0);
+        lv_obj_set_style_radius(pl[i], 16, 0);
+        lv_obj_set_style_pad_hor(pl[i], 12, 0);
+        lv_obj_set_style_pad_ver(pl[i], 5, 0);
+    }
+    lv_obj_align(pill_st, LV_ALIGN_BOTTOM_LEFT, 8, -6);
+    lv_label_set_long_mode(pill_st, LV_LABEL_LONG_DOT);
+    lv_label_set_long_mode(pill_eta, LV_LABEL_LONG_DOT);
+    lv_obj_align(pill_eta, LV_ALIGN_BOTTOM_RIGHT, -8, -6);
+
+    /* thong bao giua man (da den / diem dung / tim lai duong) */
+    ban = box(pg, 12, 196, 330, 64, 18, 0x12151F, 245);   /* duoi the re, trai vong toc do */
+    lv_obj_set_style_border_width(ban, 2, 0);
+    lv_obj_set_style_border_color(ban, hx(0x22C55E), 0);
+    ban_t = lbl(ban, &ui_font_txt20, 0xFFFFFF);
+    lv_obj_set_width(ban_t, 310);
+    lv_label_set_long_mode(ban_t, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(ban_t, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_center(ban_t);
+    hide(ban, true);
+
+    hide(pg, true);
+    tmr = lv_timer_create(tick_cb, TICK_MS, NULL);
+}
+
+bool navmap_active(void) { return mode != 0; }
+
+/* ---------------- nhan du lieu ---------------- */
+static int16_t rd16(const uint8_t *p) { return (int16_t)(p[0] | p[1] << 8); }
+static int32_t rd32(const uint8_t *p) { return (int32_t)((uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24); }
+
+void navmap_on_bin(const uint8_t *b, size_t n)
+{
+    if (!n || !rt) return;
+    board_ui_lock();
+    switch (b[0]) {
+    case 'O':                                   /* goc moi: xoa het */
+        rt_n = rt_total = wp_n = way_cnt = 0;
+        rt_idx = -1;
+        have_pos = false;
+        NM_LOG("goc moi");
+        break;
+    case 'C':                                   /* xoa: 1 duong pho, 2 tuyen */
+        if (n >= 2 && (b[1] & 1)) wp_n = way_cnt = 0;
+        if (n >= 2 && (b[1] & 2)) { rt_n = rt_total = 0; rt_idx = -1; }
+        break;
+    case 'W': {                                 /* W seq [cls n (x y)*n]* */
+        size_t i = 2;
+        while (i + 2 <= n) {
+            int cls = b[i], cnt = b[i + 1];
+            i += 2;
+            if (i + (size_t)cnt * 4 > n) break;
+            if (way_cnt < MAX_WAY && wp_n + cnt <= MAX_WP && cnt >= 2) {
+                way_off[way_cnt] = (uint16_t)wp_n;
+                way_n[way_cnt] = (uint8_t)cnt;
+                way_cls[way_cnt] = (uint8_t)cls;
+                for (int k = 0; k < cnt; k++) { wp[wp_n + k].x = rd16(b + i + 4 * k); wp[wp_n + k].y = rd16(b + i + 4 * k + 2); }
+                wp_n += cnt;
+                way_cnt++;
+            }
+            i += (size_t)cnt * 4;
+        }
+        break;
+    }
+    case 'R': {                                 /* R idx16 total16 (x y)* */
+        if (n < 5) break;
+        int idx = (uint16_t)rd16(b + 1), tot = (uint16_t)rd16(b + 3);
+        if (tot > MAX_RT) tot = MAX_RT;
+        rt_total = tot;
+        int cnt = (int)(n - 5) / 4;
+        for (int k = 0; k < cnt && idx + k < tot; k++) { rt[idx + k].x = rd16(b + 5 + 4 * k); rt[idx + k].y = rd16(b + 7 + 4 * k); }
+        if (idx + cnt >= tot) rt_n = tot;       /* nhan du goi cuoi moi ve */
+        break;
+    }
+    case 'P': {                                 /* P x_cm32 y_cm32 hdg16 spd16 idx16 lim8 flags8 */
+        if (n < 17) break;
+        tx = rd32(b + 1) / 100.f;
+        ty = rd32(b + 5) / 100.f;
+        th_deg = (uint16_t)rd16(b + 9) / 100.f;
+        spd_kmh = ((uint16_t)rd16(b + 11) + 5) / 10;
+        int ix = (uint16_t)rd16(b + 13);
+        rt_idx = ix == 0xFFFF ? -1 : ix;
+        lim_kmh = b[15];
+        if (!have_pos) { cx_ = tx; cy_ = ty; ch_deg = th_deg; have_pos = true; }
+        pos_tick = lv_tick_get();
+        break;
+    }
+    default: break;
+    }
+    board_ui_unlock();
+}
+
+static int split(char *s, char **f, int max)
+{
+    int k = 0;
+    for (char *p = s; k < max && p; ) {
+        f[k++] = p;
+        p = strchr(p, '|');
+        if (p) *p++ = 0;
+    }
+    return k;
+}
+
+bool navmap_on_text(const char *s, size_t n)
+{
+    if (n < 3 || s[2] != '|') return false;
+    char b[200], *f[12] = {0};
+    if (n >= sizeof b) n = sizeof b - 1;
+    memcpy(b, s, n);
+    b[n] = 0;
+    if (!strncmp(b, "E1|", 3)) {               /* E1|ma HLP|met|nguon W/V/C|gia tri ; E1|- het */
+        int k = split(b + 3, f, 4);
+        board_ui_lock();
+        if (f[0][0] == '-' || k < 2) al_code = 0;
+        else {
+            al_code = atoi(f[0]);
+            al_dist = atoi(f[1]);
+            al_src = k > 2 ? f[2][0] : 0;
+            al_val = k > 3 ? atoi(f[3]) : 0;
+            al_tick = lv_tick_get();
+        }
+        board_ui_unlock();
+        return true;
+    }
+    if (!strncmp(b, "N1|", 3)) {               /* N1|A da den / S diem dung / R tim lai duong|chu */
+        int k = split(b + 3, f, 2);
+        char kind = f[0][0];
+        board_ui_lock();
+        if (ban) {
+            lv_label_set_text(ban_t, k > 1 ? f[1] : "");
+            lv_obj_set_style_border_color(ban, hx(kind == 'R' ? 0xFFC21A : 0x22C55E), 0);
+            hide(ban, false);
+            lv_obj_move_foreground(ban);
+            ban_tick = lv_tick_get();
+            ban_ms = kind == 'A' ? 6000 : 3500;
+            ui_beep(kind == 'A' ? 3 : kind == 'S' ? 2 : 1);
+        }
+        board_ui_unlock();
+        NM_LOG("thong bao %c", kind);
+        return true;
+    }
+    if (!strncmp(b, "L2|", 3)) {               /* L2|so lan|lan|tin %|xe truoc m|T/P|km/h|bien|toi thieu|cam vuot|ten duong */
+        int k = split(b + 3, f, 10);
+        if (k < 3) return true;
+        board_ui_lock();
+        ln_n = atoi(f[0]);
+        ln_lane = atoi(f[1]);
+        if (ln_n < 1) ln_n = 1;
+        if (ln_lane < 1) ln_lane = 1;
+        if (ln_lane > ln_n) ln_lane = ln_n;
+        ln_conf = k > 2 ? atoi(f[2]) : 0;
+        ln_lead = k > 3 ? atoi(f[3]) : 0;
+        ln_view = k > 4 && f[4][0] == 'P' ? 'P' : 'T';
+        ln_kmh = k > 5 ? atoi(f[5]) : 0;
+        ln_lim = k > 6 ? atoi(f[6]) : 0;
+        ln_min = k > 7 ? atoi(f[7]) : 0;
+        ln_noov = k > 8 ? atoi(f[8]) : 0;
+        snprintf(ln_road, sizeof ln_road, "%s", k > 9 ? f[9] : "");
+        if (!lane_tick || lv_tick_elaps(lane_tick) > LANE_HOLD_MS) ln_x = (float)ln_lane;
+        lane_tick = lv_tick_get();
+        board_ui_unlock();
+        return true;
+    }
+    return false;
+}
+
+void navmap_d1(bool on, int turn, int dist_m, int exit_n, int remain_m, int remain_min, const char *eta, const char *street)
+{
+    d_on = on;
+    if (!on) { d_turn = 0; d_dist = d_rem_m = d_rem_min = -1; d_eta[0] = d_street[0] = 0; return; }
+    d_turn = turn; d_dist = dist_m; d_exit = exit_n; d_rem_m = remain_m; d_rem_min = remain_min;
+    snprintf(d_eta, sizeof d_eta, "%s", eta ? eta : "");
+    snprintf(d_street, sizeof d_street, "%s", street ? street : "");
+}
