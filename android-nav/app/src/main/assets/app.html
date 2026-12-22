@@ -219,6 +219,8 @@ function initMap(){
   map.on('contextmenu',e=>pickOnMap(e.lngLat));
 }
 function addLayers(){
+  /* bo nha 3D cua nen liberty: che vach tuyen khi nghieng ban do */
+  try{map.getStyle().layers.forEach(l=>{if(l.type==='fill-extrusion')map.setLayoutProperty(l.id,'visibility','none')})}catch(e){}
   if(map.getSource('rt'))return;
   map.addSource('alt',{type:'geojson',data:fc([])});map.addSource('rt',{type:'geojson',data:fc([])});map.addSource('pts',{type:'geojson',data:fc([])});
   map.addLayer({id:'alt',type:'line',source:'alt',paint:{'line-color':'#8A93A3','line-width':7,'line-opacity':.7},layout:{'line-cap':'round','line-join':'round'}});
@@ -315,7 +317,7 @@ function alertColor(c){return c===1||c===5||c===13?'#FF4D4F':(c===2||c===3||(c>=
 function renderNav(s){
   $('tA').textContent=ARW[s.turn]||'↑';$('tM').textContent=s.arrived?'Đã đến':fmtKm(s.dist);$('tS').textContent=s.street||'';
   $('eta').innerHTML=(s.eta||'--:--')+'<small> đến</small>';$('rem').innerHTML=fmtKm(s.remainM||0)+'<br><small style="color:#C9D6CE">'+(s.remainMin||0)+' phút</small>';
-  $('navHint').textContent=s.rerouting?'Đang tìm lại đường…':s.off?'Bạn đang đi lệch tuyến':(s.sim?'Chạy thử · ':'')+(s.hudOk?'HUD đang nhận':'HUD chưa nối');
+  $('navHint').textContent=s.rerouting?'Đang tìm lại đường…':s.off?'Bạn đang đi lệch tuyến':(s.sim?'Chạy thử · ':'')+(s.hudOk?'HUD đang nhận':'HUD chưa nối')+' · '+(s.roads||'');
   const lim=s.lim||0,over=lim>0&&s.kmh>lim+2;let rc='#22C55E';
   let al=null;if(s.alert){const a=s.alert.split('|');al={c:+a[1],d:+a[2],v:+a[4]}}
   if(over)rc='#FF4D4F';else if(al&&alertColor(al.c)==='#FFC21A')rc='#FFC21A';

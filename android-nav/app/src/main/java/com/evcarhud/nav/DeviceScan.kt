@@ -32,7 +32,7 @@ object DeviceScan {
         val n = 192
         val a = FloatArray(n * n) { (it % 7) * 0.1f }; val b = FloatArray(n * n) { (it % 5) * 0.2f }; val c = FloatArray(n * n)
         var best = Long.MAX_VALUE
-        repeat(3) {
+        repeat(6) {                                       // 2 lan dau de JIT bien dich, lay lan nhanh nhat
             val t0 = System.nanoTime()
             for (i in 0 until n) for (k in 0 until n) { val av = a[i * n + k]; val bo = k * n; val co = i * n; for (j in 0 until n) c[co + j] += av * b[bo + j] }
             best = minOf(best, System.nanoTime() - t0)

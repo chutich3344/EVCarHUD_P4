@@ -173,7 +173,14 @@ object Router {
     /** Duong pho trong ban kinh r met quanh (lat, lon) tu Overpass, gom ca toc do toi da. */
     fun ways(lat: Double, lon: Double, r: Int): List<Way> {
         val q = "[out:json][timeout:20];way(around:$r,$lat,$lon)[highway~\"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$\"];out tags geom;"
-        val j = JSONObject(get("https://overpass-api.de/api/interpreter", "data=" + URLEncoder.encode(q, "UTF-8")))
+        // may chu chinh hay bao 429/504 luc dong: thu lan luot cac may chu Overpass khac
+        var j: JSONObject? = null
+        var err: Exception? = null
+        for (h in listOf("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+                "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.kumi.systems/api/interpreter")) {
+            try { j = JSONObject(get(h, "data=" + URLEncoder.encode(q, "UTF-8"))); break } catch (e: Exception) { err = e }
+        }
+        if (j == null) throw err ?: Exception("Overpass")
         val els = j.optJSONArray("elements") ?: return emptyList()
         val out = ArrayList<Way>()
         for (i in 0 until els.length()) {

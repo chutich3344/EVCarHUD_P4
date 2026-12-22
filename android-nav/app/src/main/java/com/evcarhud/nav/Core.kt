@@ -258,6 +258,7 @@ object Core {
     private var wx: List<DoubleArray> = emptyList(); private var wy: List<DoubleArray> = emptyList()
     private var roadsLat = 0.0; private var roadsLon = 0.0; private var roadsAt = 0L
     private var roadsBusy = false
+    private var roadsInfo = "chưa tải đường phố"
     private var hudRx = DoubleArray(0); private var hudRy = DoubleArray(0)
     private var hudSeg = 0
     private var osmLim = 0
@@ -292,10 +293,12 @@ object Core {
         roadsBusy = true; roadsAt = now
         val la = lat; val lo = lon
         ioRoads.execute {
-            val w = try { Router.ways(la, lo, 1500) } catch (_: Exception) { null }
+            var e: String? = null
+            val w = try { Router.ways(la, lo, 1500) } catch (x: Exception) { e = x.message ?: x.javaClass.simpleName; null }
             main.post {
                 roadsBusy = false
-                if (w == null) { roadsAt = SystemClock.elapsedRealtime() - 10000; return@post }
+                if (w == null) { roadsInfo = "lỗi tải đường phố ($e)"; roadsAt = SystemClock.elapsedRealtime() - 5000; return@post }
+                roadsInfo = "${w.size} đoạn đường phố"
                 roadsLat = la; roadsLon = lo
                 ways = w
                 sendWays()
@@ -485,7 +488,7 @@ object Core {
                 .put("along", along).put("total", route!!.dist).put("nextLeg", nextLeg)
             if (wazeFresh() && wzAlert != "E1|-") o.put("alert", wzAlert)
         }
-        o.put("wstreet", wzStreet)
+        o.put("wstreet", wzStreet).put("roads", roadsInfo)
         return o
     }
 
