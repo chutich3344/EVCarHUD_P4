@@ -179,6 +179,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
       <label class="sw">Âm báo trên điện thoại<input type="checkbox" id="pSound" onchange="setP('sound',this.checked)"></label>
       <label class="sw">Bong bóng nổi khi chạy nền<input type="checkbox" id="pBub" onchange="setP('bubble',this.checked);if(this.checked&&!Android.overlayOk())$('ov').classList.add('on')"></label>
       <label class="sw">Bản đồ lên HUD cả khi không dẫn đường<input type="checkbox" id="pIdle" onchange="setP('mapIdle',this.checked)"></label>
+      <label class="sw">Bắt đầu dẫn: mở Waze dẫn cùng điểm đến (để có biển, camera khi chạy nền)<input type="checkbox" id="pWzCo" onchange="setP('wazeCo',this.checked)"></label>
       <label class="sw">HUD gắn dọc (bản đồ/làn quay dọc 320x480)<input type="checkbox" id="pPort" onchange="setP('hudPortrait',this.checked)"></label>
       <label>Tốc độ chạy thử<select id="pSim" onchange="setP('simKmh',+this.value)"><option>30</option><option>50</option><option>70</option><option>90</option></select></label>
     </div>
@@ -382,7 +383,7 @@ window.onEvt=(t,o)=>{
 /* ---------- cai dat ---------- */
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tab').forEach(t=>t.hidden=t.dataset.t!==b.dataset.t)});
 function fillSettings(){
-  $('pWaze').checked=pv('srcWaze',true);$('pSound').checked=pv('sound',true);$('pBub').checked=pv('bubble',true);$('pIdle').checked=pv('mapIdle',false);$('pPort').checked=pv('hudPortrait',false);
+  $('pWaze').checked=pv('srcWaze',true);$('pSound').checked=pv('sound',true);$('pBub').checked=pv('bubble',true);$('pIdle').checked=pv('mapIdle',false);$('pPort').checked=pv('hudPortrait',false);$('pWzCo').checked=pv('wazeCo',true);
   $('pCam').value=pv('camBrand','70mai');camOk=null;$('pLens').value=pv('camLens','front');$('pRes').value=pv('camRes','720p');$('pMount').value=pv('camMount','mid');$('pSim').value=String(pv('simKmh',50));
   $('sHudName').textContent=pv('hudName','')||'Chưa chọn';fillLive();
 }

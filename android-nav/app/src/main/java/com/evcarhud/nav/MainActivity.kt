@@ -73,6 +73,18 @@ class MainActivity : Activity() {
         startSvc()
     }
 
+    /** Waze chi tinh bien / canh bao deu khi dang dan: mo Waze dan cung diem den, 5 s sau dua app Nav len lai. */
+    private fun wazeCoNav() {
+        val d = Core.wps.lastOrNull() ?: return
+        val u = android.net.Uri.parse(String.format(java.util.Locale.US, "https://waze.com/ul?ll=%.6f,%.6f&navigate=yes", d.lat, d.lon))
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, u).setPackage("com.waze").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            web.postDelayed({
+                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NEW_TASK))
+            }, 5000)
+        } catch (_: Exception) { js("window.toast&&toast('Không mở được Waze')") }
+    }
+
     private fun startSvc() {
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) NavService.start(this)
         if (Core.prefs.hudMac.isNotEmpty() && !Core.hud.ready) Core.hud.start(Core.prefs.hudMac)
@@ -110,7 +122,10 @@ class MainActivity : Activity() {
             Core.plan(w, mode) { r, e -> cb(id, JSONObject().put("routes", r ?: JSONArray()).put("err", e ?: "")) }
         }
         @JavascriptInterface fun choose(i: Int) = runOnUiThread { Core.chosen = i }
-        @JavascriptInterface fun start(sim: Boolean) = runOnUiThread { if (!Core.start(sim)) js("window.toast&&toast('Chưa có tuyến')") }
+        @JavascriptInterface fun start(sim: Boolean) = runOnUiThread {
+            if (!Core.start(sim)) { js("window.toast&&toast('Chưa có tuyến')"); return@runOnUiThread }
+            if (!sim && Core.prefs.srcWaze && Core.prefs.wazeCo) wazeCoNav()
+        }
         @JavascriptInterface fun stop() = runOnUiThread { Core.stop() }
         @JavascriptInterface fun hudScan(id: Int) = runOnUiThread {
             Core.hud.scan { l -> cb(id, JSONArray().apply { l.forEach { put(JSONObject().put("name", it.name).put("mac", it.mac).put("rssi", it.rssi)) } }) }
