@@ -27,11 +27,11 @@ class OfflineGraph(file: File) {
     init {
         RandomAccessFile(file, "r").use { f -> b = f.channel.map(FileChannel.MapMode.READ_ONLY, 0, f.length()) }
         b.order(ByteOrder.LITTLE_ENDIAN)
-        require(b.get(0) == 'E'.code.toByte() && b.get(3) == '1'.code.toByte()) { "sai dinh dang do thi" }
+        require(b.get(0) == 'E'.code.toByte() && b.get(3) == '1'.code.toByte() && b.getInt(4) == 2) { "sai dinh dang do thi" }
         nV = b.getInt(8); nS = b.getInt(12); nShape = b.getInt(16); nNames = b.getInt(20); nRestr = b.getInt(24); nAdj = b.getInt(28)
         gLat0 = b.getInt(36); gLon0 = b.getInt(40); gStep = b.getInt(44); gRows = b.getInt(48); gCols = b.getInt(52); nGrid = b.getInt(56)
         oV = 60; oFirst = oV + 8 * nV; oAdj = oFirst + 4 * (nV + 1); oS = oAdj + 4 * nAdj; oShape = oS + SREC * nS
-        oNameOff = oShape + 8 * nShape; oNameBlob = oNameOff + 4 * (nNames + 1)
+        oNameOff = oShape + nShape; oNameBlob = oNameOff + 4 * (nNames + 1)
         oRestr = oNameBlob + b.getInt(oNameOff + 4 * nNames); oGFirst = oRestr + 16 * nRestr
         oGList = oGFirst + 4 * (gRows * gCols + 1)
     }
@@ -42,13 +42,27 @@ class OfflineGraph(file: File) {
     private fun sOff(s: Int) = b.getInt(oS + SREC * s + 8)
     private fun sCnt(s: Int) = b.getShort(oS + SREC * s + 12).toInt() and 0xFFFF
     private fun sSpeed(s: Int) = b.get(oS + SREC * s + 14).toInt() and 0xFF
-    fun sCls(s: Int) = b.get(oS + SREC * s + 15).toInt() and 0xFF
+    private fun sMax(s: Int) = b.get(oS + SREC * s + 15).toInt() and 0xFF
     private fun sLen(s: Int) = b.getInt(oS + SREC * s + 16) / 10.0
-    private fun sName(s: Int) = b.getInt(oS + SREC * s + 20)
-    private fun sFlags(s: Int) = b.get(oS + SREC * s + 24).toInt() and 0xFF
-    private fun sMax(s: Int) = b.get(oS + SREC * s + 25).toInt() and 0xFF
-    private fun shLat(k: Int) = b.getInt(oShape + 8 * k) / 1e6
-    private fun shLon(k: Int) = b.getInt(oShape + 8 * k + 4) / 1e6
+    private fun sNF(s: Int) = b.getInt(oS + SREC * s + 20)
+    private fun sName(s: Int) = sNF(s) and 0xFFFFFF
+    private fun sFlags(s: Int) = (sNF(s) ushr 24) and 0x0F
+    fun sCls(s: Int) = (sNF(s) ushr 28) and 0x03
+
+    /** Hinh dang doan s: [lat0, lon0, lat1, lon1, ...] (giai ma chenh lech int16, co bo nho dem). */
+    private val shapeCache = object : LinkedHashMap<Int, DoubleArray>(4096, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<Int, DoubleArray>?) = size > 8192
+    }
+    private fun pts(s: Int): DoubleArray {
+        shapeCache[s]?.let { return it }
+        val n = sCnt(s); var p = oShape + sOff(s)
+        var la = b.getInt(p); var lo = b.getInt(p + 4); p += 8
+        val out = DoubleArray(2 * n)
+        out[0] = la / 1e6; out[1] = lo / 1e6
+        for (k in 1 until n) { la += b.getShort(p); lo += b.getShort(p + 2); p += 4; out[2 * k] = la / 1e6; out[2 * k + 1] = lo / 1e6 }
+        shapeCache[s] = out
+        return out
+    }
     private fun vLat(v: Int) = b.getInt(oV + 8 * v) / 1e6
     private fun vLon(v: Int) = b.getInt(oV + 8 * v + 4) / 1e6
     private val nameCache = HashMap<Int, String>()
@@ -63,8 +77,8 @@ class OfflineGraph(file: File) {
     private fun segName(s: Int) = name(sName(s))
 
     /** Toa do diem thu k (0..cnt-1) cua doan s theo chieu dir (0: a->b, 1: b->a). */
-    private fun pLat(s: Int, dir: Int, k: Int) = shLat(sOff(s) + if (dir == 0) k else sCnt(s) - 1 - k)
-    private fun pLon(s: Int, dir: Int, k: Int) = shLon(sOff(s) + if (dir == 0) k else sCnt(s) - 1 - k)
+    private fun pLat(s: Int, dir: Int, k: Int) = pts(s)[2 * (if (dir == 0) k else sCnt(s) - 1 - k)]
+    private fun pLon(s: Int, dir: Int, k: Int) = pts(s)[2 * (if (dir == 0) k else sCnt(s) - 1 - k) + 1]
 
     private fun cellsAround(lat: Double, lon: Double, r: Double, f: (Int) -> Unit) {
         val dLat = r / 111320.0; val dLon = r / (111320.0 * cos(Math.toRadians(lat)))
@@ -93,11 +107,11 @@ class OfflineGraph(file: File) {
         var r = 150.0
         while (best == null && r <= maxD) {
             cellsAround(lat, lon, r) { s ->
-                val n = sCnt(s); val o = sOff(s)
+                val n = sCnt(s); val q = pts(s)
                 var acc = 0.0
-                var px = e.x(shLon(o)); var py = e.y(shLat(o))
+                var px = e.x(q[1]); var py = e.y(q[0])
                 for (k in 1 until n) {
-                    val qx = e.x(shLon(o + k)); val qy = e.y(shLat(o + k))
+                    val qx = e.x(q[2 * k + 1]); val qy = e.y(q[2 * k])
                     val (d, t) = Geo.segProj(0.0, 0.0, px, py, qx, qy)
                     val sl = hypot(qx - px, qy - py)
                     var score = d
@@ -122,8 +136,8 @@ class OfflineGraph(file: File) {
     }
 
     private fun segGeoLen(s: Int): Double {
-        var L = 0.0; val o = sOff(s)
-        for (k in 1 until sCnt(s)) L += Geo.dist(shLat(o + k - 1), shLon(o + k - 1), shLat(o + k), shLon(o + k))
+        var L = 0.0; val q = pts(s)
+        for (k in 1 until sCnt(s)) L += Geo.dist(q[2 * k - 2], q[2 * k - 1], q[2 * k], q[2 * k + 1])
         return L
     }
 
@@ -388,11 +402,11 @@ class OfflineGraph(file: File) {
     fun ways(lat: Double, lon: Double, r: Int): List<Way> {
         val out = ArrayList<Way>()
         cellsAround(lat, lon, r.toDouble()) { s ->
-            val n = sCnt(s); val o = sOff(s)
+            val n = sCnt(s); val q = pts(s)
             var near = false
-            for (k in 0 until n) if (Geo.dist(lat, lon, shLat(o + k), shLon(o + k)) < r) { near = true; break }
+            for (k in 0 until n) if (Geo.dist(lat, lon, q[2 * k], q[2 * k + 1]) < r) { near = true; break }
             if (!near) return@cellsAround
-            val la = DoubleArray(n) { shLat(o + it) }; val lo = DoubleArray(n) { shLon(o + it) }
+            val la = DoubleArray(n) { q[2 * it] }; val lo = DoubleArray(n) { q[2 * it + 1] }
             val fl = sFlags(s)
             out += Way(sCls(s), la, lo, sMax(s), segName(s), fl and 2 != 0, fl and 4 != 0)
         }
@@ -417,8 +431,8 @@ class OfflineGraph(file: File) {
         val best = HashMap<Int, Hit>()
         for (s in 0 until nS) {
             val ni = sName(s); if (ni !in ids) continue
-            val o = sOff(s) + sCnt(s) / 2
-            val la = shLat(o); val lo = shLon(o)
+            val q = pts(s); val o = sCnt(s) / 2
+            val la = q[2 * o]; val lo = q[2 * o + 1]
             val d = if (lat != null && lon != null) Geo.dist(lat, lon, la, lo) else 0.0
             val h = best[ni]; if (h == null || d < h.d) best[ni] = Hit(ids[ni]!!, la, lo, d)
         }
@@ -462,6 +476,6 @@ class OfflineGraph(file: File) {
         }
     }
 
-    companion object { const val SREC = 28 }
+    companion object { const val SREC = 24 }
 }
 
