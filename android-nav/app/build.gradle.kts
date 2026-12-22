@@ -41,7 +41,10 @@ android {
     kotlinOptions { jvmTarget = "17" }
     defaultConfig { ndk { abiFilters += listOf("arm64-v8a") } }
     // ffmpeg (bytedeco) nhu LANE: dong goi nen + giai nen khi cai (OPPO / Android 15 "Parsing failed" neu khong)
-    packaging { jniLibs { useLegacyPackaging = true; pickFirsts += listOf("**/*.so") } }
+    packaging {
+        jniLibs { useLegacyPackaging = true; pickFirsts += listOf("**/*.so") }
+        resources { excludes += listOf("META-INF/native-image/**", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*") }
+    }
 }
 
 // Bo nhan hinh camera chep tu LANE (MirrorCam / Mai70Cam): ffmpeg qua JavaCV, cung phien ban LANE 0.1.228
