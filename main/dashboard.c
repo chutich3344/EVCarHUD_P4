@@ -3381,6 +3381,13 @@ bool ui_sign_slot(lv_area_t *a, int *lim, bool hide)
 }
 
 lv_obj_t *ui_screen(void) { return scr; }
+int ui_get_limit(void) { return limit; }        /* 22/12 bien dang ap dung (Waze/GOFA > app LANE) cho man ban do */
+bool ui_get_alert(ui_alert_t *out)               /* canh bao gan nhat Waze/GOFA/VML dang hien */
+{
+    if (al_n <= 0 || !out) return false;
+    *out = al_list[0];
+    return true;
+}
 
 void ui_below_settings(lv_obj_t *o)
 {

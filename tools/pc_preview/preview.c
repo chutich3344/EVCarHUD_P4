@@ -174,7 +174,7 @@ int main(int argc, char **argv)
             if (L < step) { px = tx_; py = ty_; seg++; continue; }
             px += dx / L * step; py += dy / L * step;
             hd = atan2f(dx, dy) * 57.29578f; if (hd < 0) hd += 360;
-            nm_pos(px, py, hd, kmh, seg, 60);
+            nm_pos(px, py, hd, kmh, seg, getenv("NMHLP") ? 0 : 60);
             /* D1 tu app: khoang cach toi diem re ke tiep */
             float nx = rt[2 * (seg + 1)], ny = rt[2 * (seg + 1) + 1];
             int dist = (int)sqrtf((nx - px) * (nx - px) + (ny - py) * (ny - py));
@@ -183,8 +183,14 @@ int main(int argc, char **argv)
                      seg < 2 ? "Nguyễn Văn Linh" : "Đường số 7");
             phone_nav_t nv;
             if (phone_nav_parse(d1, strlen(d1), &nv)) navmap_d1(nv.on, nv.turn, nv.dist_m, nv.exit_n, nv.remain_m, nv.remain_min, nv.eta, nv.street);
+            if (getenv("NMHLP")) {                  /* Waze noi thang HUD (HLP), app khong gui bien/canh bao */
+                if (t == 1) ui_set_speed_limit(60);
+                if (t == 230) { ui_alert_t w[1] = {{2, 300, -1, 0}}; ui_set_alerts(w, 1); }
+                if (t == 280) ui_set_alerts(NULL, 0);
+            } else {
             if (t == 230) nm_txt("E1|2|300|W|0");
             if (t == 280) nm_txt("E1|-");
+            }
             run(100);
             if (getenv("NMVID")) { snprintf(p, sizeof p, "%s/nmv_%05d.bmp", dir, frame++); save_bmp(p); }
             int sh = t == 60 ? 0 : t == 140 ? 1 : t == 250 ? 2 : t == 330 ? 3 : -1;

@@ -369,9 +369,16 @@ static void overlay_map(void)
         lv_label_set_text(turn_d, b);
         lv_label_set_text(turn_st, d_street);
     }
-    /* canh bao */
+    /* canh bao: tu app (E1); khong co thi lay tin Waze/GOFA/VML ma HUD nhan thang (HLP / 0x3038 / V1) */
+    int lim = ui_get_limit() > 0 ? ui_get_limit() : lim_kmh;      /* Waze/GOFA noi thang HUD > app (Waze Data API / OSM) */
     bool al = al_code > 0 && lv_tick_elaps(al_tick) < ALERT_HOLD_MS;
-    bool over = lim_kmh > 0 && spd_kmh > lim_kmh + 2;
+    ui_alert_t hx_al;
+    if (!al && ui_get_alert(&hx_al) && hx_al.code > 0) {
+        al = true;
+        al_code = hx_al.code; al_dist = hx_al.dist; al_val = hx_al.value; al_src = 0;
+        al_tick = lv_tick_get() - ALERT_HOLD_MS + 1500;          /* giu 1,5 s, nhip sau doc lai */
+    }
+    bool over = lim > 0 && spd_kmh > lim + 2;
     bool show_wc = al || over;
     hide(wc, !show_wc);
     bool warn = false;
@@ -380,7 +387,7 @@ static void overlay_map(void)
         if (over && (!al || alert_col(al_code) != 0xFF4D4F)) {
             c = 0xFF4D4F;
             lv_image_set_src(wc_ico, &sign_cam_speed);
-            snprintf(b, sizeof b, "VƯỢT TỐC ĐỘ · GIỚI HẠN %d", lim_kmh);
+            snprintf(b, sizeof b, "VƯỢT TỐC ĐỘ · GIỚI HẠN %d", lim);
             lv_label_set_text(wc_t, b);
             snprintf(b, sizeof b, "Giảm tốc độ!");
             lv_label_set_text(wc_m, b);
@@ -402,7 +409,7 @@ static void overlay_map(void)
         bool bl = (c != 0xFFC21A) && (over || (al_dist >= 0 && al_dist < 150));
         lv_obj_set_style_border_opa(wc, bl && !blink_on ? LV_OPA_30 : LV_OPA_COVER, 0);
     }
-    ring_paint(spd_kmh, lim_kmh, warn);
+    ring_paint(spd_kmh, lim, warn);
     /* duoi */
     pill_set(pill_st, d_street, port ? SW - 16 : 230);
     b[0] = 0;
@@ -417,7 +424,7 @@ static void overlay_map(void)
 static void overlay_lane(void)
 {
     char b[48];
-    ring_paint(ln_kmh, ln_lim, false);
+    ring_paint(ln_kmh, ui_get_limit() > 0 ? ui_get_limit() : ln_lim, false);
     hide(col_lim, true);                                /* bien gioi han da long canh vong toc do */
     hide(col_min, ln_min <= 0);
     if (ln_min > 0) { snprintf(b, sizeof b, "%d", ln_min); lv_label_set_text(col_min_v, b); }
