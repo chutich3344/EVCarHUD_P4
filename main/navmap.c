@@ -896,11 +896,15 @@ static void dr_render(void)
     /* toc do + bien: cao vua cho trong giua the re va day */
     int bot = nav ? UI_W - 8 - DR_BAR_H - 8 : UI_W - 10;
     int sph = bot - y - (dr_row_h() ? dr_row_h() + 8 : 0);
-    if (sph > (nav ? 200 : 420)) sph = nav ? 200 : 420;   /* khong dan duong: o toc do to chiem cho the re */
+    if (sph > (nav ? 200 : 230)) sph = nav ? 200 : 230;
+    if (!nav) {                                           /* khong dan duong: o toc do + hang o canh giua man */
+        int rh = dr_row_h() ? dr_row_h() + 8 : 0;
+        int off = (bot - y - sph - rh) / 2;
+        if (off > 0) y += off;
+    }
     if (sph < 96) sph = 96;
-    int sgd = sph >= 220 ? 124 : sph >= 112 ? 104 : sph - 8;               /* duong kinh bien */
-    bool sg_in = !nav && lim > 0;                        /* khong dan duong: bien nam trong o toc do (o rong het) */
-    int spw = lim > 0 && !sg_in ? DR_W - sgd - 10 : DR_W;
+    /* 23/12 (anh Kevin): bien CAO BANG CHU SO, dinh/chan thang hang so, nam canh so trong o toc do (o rong het) */
+    int spw = DR_W;
     uint32_t c = over ? DRC(0xFF4D4F, 0xE5262B) : has_al ? DRC(0xFFC21A, 0xD99A00) : DRC(0x22C55E, 0x16A34A);
     if (over && !blink_on) c = DRC(0xFFFFFF, 0x7A1013);
     lv_obj_set_pos(dr_sp, DR_X, y);
@@ -909,42 +913,41 @@ static void dr_render(void)
     lv_obj_set_style_text_color(dr_spv, hx(c), 0);
     lv_obj_set_style_text_color(dr_spu, hx(over ? 0xFF4D4F : c), 0);
     snprintf(b, sizeof b, "%d", spd < 0 ? 0 : spd);
-    const lv_font_t *sf = sph >= 220 ? (spd >= 100 && lim > 0 ? &ui_font_d104 : &ui_font_d150)
-                        : sph >= 180 && lim <= 0 ? &ui_font_d120 : sph >= 140 ? &ui_font_d104 : &ui_font_d96;
-    if (spd >= 100 && spw < 200) sf = &ui_font_r76;
+    static const lv_font_t *const FS[] = {&ui_font_d190, &ui_font_d150, &ui_font_d120, &ui_font_d104, &ui_font_d96, &ui_font_r76};
+    const lv_font_t *sf = &ui_font_r76;
+    int inner = spw - 6, sgap = 14, dig = 0, nw = 0, sgd = 0;
+    for (size_t i = 0; i < sizeof FS / sizeof FS[0]; i++) {
+        const lv_font_t *f = FS[i];
+        lv_font_glyph_dsc_t g;
+        if (!lv_font_get_glyph_dsc(f, &g, '0', 0)) continue;
+        int w = lv_text_get_width(b, strlen(b), f, 0);
+        int h = g.box_h;
+        int need = w + (lim > 0 ? sgap + h : 0) + 24;
+        if ((int)f->line_height + 20 <= sph && need <= inner) { sf = f; dig = h; nw = w; break; }
+        sf = f; dig = h; nw = w;
+    }
     lv_obj_set_style_text_font(dr_spv, sf, 0);
     lv_label_set_text(dr_spv, b);
-    if (sg_in) {                                         /* khong dan duong: so to tren, KM/H, bien duoi (doc) */
-        sf = spd >= 100 ? &ui_font_d120 : &ui_font_d150;
-        if (sph < 260) sf = spd >= 100 ? &ui_font_r76 : &ui_font_d104;
-        lv_obj_set_style_text_font(dr_spv, sf, 0);
-        int lh = (int)sf->line_height;
-        sgd = sph - lh - 50;
-        if (sgd > 112) sgd = 112;
-        if (sgd < 60) sgd = 60;
-    }
-    lv_obj_update_layout(dr_spv);
-    int nw = lv_obj_get_width(dr_spv), inner = spw - 6;  /* so giua o, KM/H giua duoi so */
+    if (lim > 0) { sgd = dig; if (sgd < 56) sgd = 56; }
+    int grp = nw + (lim > 0 ? sgap + sgd : 0), gx = (inner - grp) / 2;
+    if (gx < 6) gx = 6;
+    int lh = (int)sf->line_height, top = (sph - 18 - lh) / 2;
+    lv_font_glyph_dsc_t g0;
+    lv_font_get_glyph_dsc(sf, &g0, '0', 0);
+    int dtop = top + lh - (int)sf->base_line - g0.ofs_y - g0.box_h;   /* dinh chu so trong o */
+    lv_obj_set_pos(dr_spv, gx, top);
     lv_obj_update_layout(dr_spu);
-    if (sg_in) {
-        int lh = (int)sf->line_height, top = (sph - lh - 24 - sgd - 14) / 2;
-        if (top < 0) top = 0;
-        lv_obj_set_pos(dr_spv, (inner - nw) / 2, top);
-        lv_obj_set_pos(dr_spu, (inner - lv_obj_get_width(dr_spu)) / 2, top + lh - (int)sf->base_line + 8);
-    } else {
-        int top = (sph - 16 - (int)sf->line_height) / 2;
-        lv_obj_set_pos(dr_spv, (inner - nw) / 2, top);
-        lv_obj_set_pos(dr_spu, (inner - lv_obj_get_width(dr_spu)) / 2, sph - 24);
-    }
+    lv_obj_set_pos(dr_spu, gx + (nw - lv_obj_get_width(dr_spu)) / 2, top + lh - (int)sf->base_line + 6);
     hide(dr_sg, lim <= 0);
     if (lim > 0) {
         lv_obj_set_size(dr_sg, sgd, sgd);
-        if (sg_in) lv_obj_set_pos(dr_sg, DR_X + (DR_W - sgd) / 2 + 3, y + sph - sgd - 14);
-        else lv_obj_set_pos(dr_sg, DR_X + DR_W - sgd, y + (sph - sgd) / 2);
+        lv_obj_set_pos(dr_sg, DR_X + gx + nw + sgap, y + dtop + (dig - sgd) / 2);
         lv_obj_move_foreground(dr_sg);
-        lv_obj_set_style_border_width(dr_sg, sgd >= 100 ? 10 : 8, 0);
+        lv_obj_set_style_border_width(dr_sg, sgd >= 100 ? 10 : sgd >= 80 ? 8 : 6, 0);
         snprintf(b, sizeof b, "%d", lim);
-        lv_obj_set_style_text_font(dr_sgv, sgd >= 120 ? (lim >= 100 ? &ui_font_r44 : &ui_font_r50) : lim >= 100 || sgd < 100 ? &ui_font_r36 : &ui_font_r44, 0);
+        const lv_font_t *lf = sgd >= 120 ? (lim >= 100 ? &ui_font_r44 : &ui_font_r50) : sgd >= 96 ? (lim >= 100 ? &ui_font_r36 : &ui_font_r44)
+                              : lim >= 100 ? &ui_font_txt20 : &ui_font_r36;
+        lv_obj_set_style_text_font(dr_sgv, lf, 0);
         lv_label_set_text(dr_sgv, b);
         lv_obj_center(dr_sgv);
     }
@@ -954,7 +957,8 @@ static void dr_render(void)
         snprintf(b, sizeof b, "%d", nv.min_kmh);
         lv_label_set_text(dr_mnv, b);
         lv_obj_center(dr_mnv);
-        lv_obj_set_pos(dr_mn, DR_X + DR_W - 40, y + (sph + sgd) / 2 - 30);
+        lv_obj_set_pos(dr_mn, DR_X + gx + nw + sgap + sgd - 30, y + dtop + dig - 26);
+        lv_obj_move_foreground(dr_mn);
     }
     y += sph + 8;
     /* canh bao / den giao thong / xe truoc: 1 canh bao -> dai ngang co ten; co den / xe truoc / 2 canh bao -> hang o */
