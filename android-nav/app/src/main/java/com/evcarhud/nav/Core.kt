@@ -14,6 +14,9 @@ import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.hypot
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -357,6 +360,7 @@ object Core {
         val o = ByteArray(9); o[0] = 'O'.code.toByte()
         le32(o, 1, (e.lat0 * 1e7).roundToInt()); le32(o, 5, (e.lon0 * 1e7).roundToInt())
         hud.bin(o)
+        lastLab = ""
         sendWays()
         if (active) sendRoute()
     }
@@ -413,6 +417,45 @@ object Core {
             }
         }
         flush()
+    }
+
+    /** 23/12: goi 'S' ten pho chinh phia truoc xe (HUD ve chu len ban do). Gui khi doi, toi da 8 ten. */
+    private var lastLab = ""
+    private fun sendLabels() {
+        val e = enu ?: return
+        val xs = wx; val ys = wy
+        if (xs.size != ways.size) return
+        val cx = e.x(lon); val cy = e.y(lat)
+        val hr = Math.toRadians(hdgOut()); val sh = sin(hr); val chh = cos(hr)
+        val best = HashMap<String, Triple<Double, Double, Double>>()      // ten -> (diem, x, y)
+        for (i in ways.indices) {
+            val w = ways[i]
+            if (w.name.isEmpty() || w.cls < 1 && xs[i].size < 6) continue
+            for (k in xs[i].indices) {
+                val dx = xs[i][k] - cx; val dy = ys[i][k] - cy
+                val fw = dx * sh + dy * chh; val lt = dx * chh - dy * sh
+                if (fw < -30 || fw > 450 || abs(lt) > 220) continue
+                val d = hypot(dx, dy)
+                if (d < 45) continue
+                val sc = d - w.cls * 60
+                val o = best[w.name]
+                if (o == null || sc < o.first) best[w.name] = Triple(sc, xs[i][k], ys[i][k])
+            }
+        }
+        val pick = best.entries.sortedBy { it.value.first }.take(8)
+        val sig = pick.joinToString(";") { "${it.key}@${(it.value.second / 25).roundToInt()},${(it.value.third / 25).roundToInt()}" }
+        if (sig == lastLab) return
+        lastLab = sig
+        val out = java.io.ByteArrayOutputStream()
+        out.write('S'.code); out.write(pick.size)
+        for ((nm, v) in pick) {
+            var bs = nm.toByteArray(Charsets.UTF_8)
+            if (bs.size > 31) { var c = 31; while (c > 0 && (bs[c].toInt() and 0xC0) == 0x80) c--; bs = bs.copyOf(c) }
+            val h = ByteArray(5); le16(h, 0, c16(v.second)); le16(h, 2, c16(v.third)); h[4] = bs.size.toByte()
+            out.write(h); out.write(bs)
+            if (out.size() > HudBle.MAX - 40) break
+        }
+        hud.bin(out.toByteArray())
     }
 
     private fun sendRoute(clear: Boolean = true) {
@@ -511,6 +554,7 @@ object Core {
             if (sim && active) simStep(0.2 * simMul)
             val fresh = hasFix && SystemClock.elapsedRealtime() - fixAt < 5000
             if (fresh && (active || prefs.mapIdle || prefs.hudPortrait || tk % 5 == 0)) sendPos()   // khong dan: 1 lan/giay de HUD hien o "NAV" + biet huong doc
+            if (tk % 15 == 0 && hasFix) sendLabels()       // 23/12: ten pho len HUD 3 s/lan (chi gui khi doi)
             if (tk % 5 == 0) {
                 osmLimit()
                 val now = SystemClock.elapsedRealtime()

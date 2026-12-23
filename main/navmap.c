@@ -1012,7 +1012,7 @@ void navmap_on_bin(const uint8_t *b, size_t n)
     switch (b[0]) {
     case 'O':                                   /* goc moi: xoa het */
         rt_n = rt_total = wp_n = way_cnt = 0;
-        rs_tot = rs_got = 0;
+        rs_tot = rs_got = lab_n = 0;
         rt_idx = -1;
         have_pos = false;
         NM_LOG("goc moi");
