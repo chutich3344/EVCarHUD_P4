@@ -1011,6 +1011,7 @@ int main(int argc, char **argv)
         gofa_connected(false);
         run(7000);
     }
+    if (getenv("NMPORT")) board_set_portrait(true);      /* 23/12: cai dat doc */
     ui_set_source(UI_SRC_WAZE);
     ui_set_mac("A0:B7:65:2C:4F:A6");
     ui_open_settings();

@@ -143,6 +143,15 @@ class MainActivity : Activity() {
             if (k == "srcWaze") { if (Core.prefs.srcWaze) Core.waze.start() else Core.waze.stop() }
         }
         @JavascriptInterface fun state(): String = Core.stateJson().toString()
+        @JavascriptInterface fun tripLog(on: Boolean) { if (on) TripLog.start() else TripLog.stop() }
+        @JavascriptInterface fun tripState(): String = TripLog.status().toString()
+        @JavascriptInterface fun tripShare() = runOnUiThread {
+            val f = TripLog.latest() ?: return@runOnUiThread
+            val u = android.net.Uri.parse("content://com.evcarhud.nav.logs/" + f.name)
+            val i = Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, u)
+                .putExtra(Intent.EXTRA_SUBJECT, "EVCarHUD Nav log " + f.name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(Intent.createChooser(i, "Gửi log chuyến đi"))
+        }
         @JavascriptInterface fun gmAllow() = runOnUiThread { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         @JavascriptInterface fun gmState(): String = JSONObject().put("perm", GmapsListener.permitted(this@MainActivity))
             .put("live", GmapsListener.fresh()?.let { "${it.dist} m · ${it.street}" } ?: "").toString()

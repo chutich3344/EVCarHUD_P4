@@ -75,6 +75,9 @@ static char d_eta[8], d_street[96];
 
 /* E1 */
 static int al_code, al_dist = -1, al_val;
+static int al2_code, al2_dist = -1, al2_val;           /* 23/12: canh bao thu 2 (hang nho duoi) */
+static lv_obj_t *wc2, *wc2_ico, *wc2_t, *wc2_m;
+#define BLK_AL2 32
 static char al_src;
 
 /* L2 */
@@ -505,7 +508,10 @@ static void overlay_map(void)
     ui_alert_t hx_al;
     if (!al && ui_get_alert(&hx_al) && hx_al.code > 0) {
         al = true;
-        al_code = hx_al.code; al_dist = hx_al.dist; al_val = hx_al.value; al_src = 0;
+        al_code = hx_al.code; al_dist = hx_al.dist; al_val = hx_al.code == 6 ? hx_al.jam_min : hx_al.value; al_src = 0;
+        ui_alert_t a2;
+        if (ui_get_alert_n(1, &a2) && a2.code > 0) { al2_code = a2.code; al2_dist = a2.dist; al2_val = a2.jam_min ? a2.jam_min : a2.value; }
+        else al2_code = 0;
         al_tick = lv_tick_get() - ALERT_HOLD_MS + 1500;          /* giu 1,5 s, nhip sau doc lai */
     }
     bool over = lim > 0 && spd_kmh > lim + 2;
@@ -523,7 +529,19 @@ static void overlay_map(void)
         lv_obj_center(hw_mnv);
     }
     lv_obj_set_y(wc, BLK_TOP + (hw ? BLK_HW : 0));
-    lv_obj_set_height(ring, BLK_TOP + (hw ? BLK_HW : 0) + (show_wc ? BLK_AL : 0));
+    bool w2 = show_wc && al && al2_code > 0;
+    hide(wc2, !w2);
+    if (w2) {
+        ui_alert_t x = {.code = al2_code, .dist = al2_dist, .value = al2_val, .jam_min = al2_code == 6 ? al2_val : 0};
+        lv_image_set_src(wc2_ico, sign_for_alert(al2_code));
+        if (al2_code == 6 && al2_val > 0) { snprintf(b, sizeof b, "Kẹt xe +%dp", al2_val % 1000); lv_label_set_text(wc2_m, b); }
+        else lv_label_set_text(wc2_m, ui_alert_label(&x));
+        fmt_m(b, sizeof b, al2_dist);
+        lv_label_set_text(wc2_t, b[0] ? b : "");
+        lv_obj_set_style_text_color(wc2_m, hx(alert_col(al2_code)), 0);
+    }
+    lv_obj_set_height(wc, BLK_AL + (w2 ? BLK_AL2 : 0));
+    lv_obj_set_height(ring, BLK_TOP + (hw ? BLK_HW : 0) + (show_wc ? BLK_AL + (w2 ? BLK_AL2 : 0) : 0));
     bool warn = false;
     if (show_wc) {
         uint32_t c;
@@ -851,6 +869,7 @@ static void tick_cb(lv_timer_t *t)
     if (!m && port_pref && ui_on_drive()) m = 3;          /* 23/12: HUD doc - man chay/dan duong Waze/GOFA noi thang ve DOC */
     bool sb_port = !m && port_pref && ui_on_standby();    /* man cho doc */
     bool want_port = m == 3 ? true : m ? (pflags & 4) != 0 || port_pref : sb_port;   /* bit2: app chon HUD doc */
+    if (!m && port_pref && ui_settings_shown()) want_port = true;   /* 23/12: man Cai dat cung doc (bo han HUD ngang) */
     if (sb_port != sb_on) {
         if (!sb_port) ui_standby_portrait(false);         /* tat truoc khi xoay ngang */
     }
@@ -987,6 +1006,23 @@ void navmap_init(void)
     lv_obj_set_pos(wc_ico, 6, 26 + 4);
     wc_t = lbl(wc, &ui_font_dist30, 0xFFFFFF);
     lv_obj_set_pos(wc_t, 56, 26 + 4 + (44 - ui_font_dist30.line_height) / 2);
+    wc2 = box(wc, 0, BLK_AL, BLK_W - 6, BLK_AL2, 0, 0x0A0B0F, LV_OPA_TRANSP);
+    lv_obj_set_style_border_side(wc2, LV_BORDER_SIDE_TOP, 0);
+    lv_obj_set_style_border_width(wc2, 1, 0);
+    lv_obj_set_style_border_color(wc2, hx(0x2A3040), 0);
+    wc2_ico = lv_image_create(wc2);
+    lv_image_set_pivot(wc2_ico, 0, 0);
+    lv_image_set_scale(wc2_ico, 128);                   /* 48 -> 24 px */
+    lv_obj_set_pos(wc2_ico, 6, 4);
+    wc2_m = lbl(wc2, &ui_font_txt14, 0xFFC21A);
+    lv_obj_set_pos(wc2_m, 34, (BLK_AL2 - ui_font_txt14.line_height) / 2);
+    lv_obj_set_width(wc2_m, BLK_W - 6 - 34 - 48);
+    lv_label_set_long_mode(wc2_m, LV_LABEL_LONG_DOT);
+    wc2_t = lbl(wc2, &ui_font_txt14, 0xFFFFFF);
+    lv_obj_set_width(wc2_t, 46);
+    lv_obj_set_style_text_align(wc2_t, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_set_pos(wc2_t, BLK_W - 6 - 4 - 46, (BLK_AL2 - ui_font_txt14.line_height) / 2);
+    hide(wc2, true);
 
     /* cot bien (man lan) */
     col_lim = box(pg, 8, UI_H - 44 - 3 * 59, 54, 54, LV_RADIUS_CIRCLE, 0xFFFFFF, LV_OPA_COVER);
@@ -1209,9 +1245,12 @@ bool navmap_on_text(const char *s, size_t n)
     memcpy(b, s, n);
     b[n] = 0;
     if (!strncmp(b, "E1|", 3)) {               /* E1|ma HLP|met|nguon W/V/C|gia tri ; E1|- het */
-        int k = split(b + 3, f, 4);
+        int k = split(b + 3, f, 7);              /* 23/12: them |ma2|met2|gia tri2 (canh bao thu 2) */
         board_ui_lock();
-        if (f[0][0] == '-' || k < 2) al_code = 0;
+        al2_code = k >= 6 ? atoi(f[4]) : 0;
+        al2_dist = k >= 6 ? atoi(f[5]) : -1;
+        al2_val = k >= 7 ? atoi(f[6]) : 0;
+        if (f[0][0] == '-' || k < 2) al_code = al2_code = 0;
         else {
             al_code = atoi(f[0]);
             al_dist = atoi(f[1]);

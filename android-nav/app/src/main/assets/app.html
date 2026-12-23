@@ -276,6 +276,12 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
 
   <div class="tab" data-t="etc" hidden>
     <div class="card">
+      <h3>Ghi log chuyến đi</h3>
+      <div class="hint">Bật trước khi chạy xe, app ghi mỗi giây: vị trí, tốc độ, biển, tuyến, thẻ rẽ Google Maps, dữ liệu gửi HUD. Chạy xong bấm Gửi log (Zalo, Gmail, Drive…) để kiểm tra lỗi.</div>
+      <div class="row" style="gap:8px;margin-top:10px"><button class="go" id="tlBtn" style="flex:1" onclick="tripTog()">● Bắt đầu ghi</button><button class="go sec" style="flex:1" onclick="Android.tripShare()">Gửi log</button></div>
+      <div class="hint" id="tlSt" style="margin-top:6px"></div>
+    </div>
+    <div class="card">
       <h3>Màn HUD</h3>
       <label class="sw"><span>Bản đồ khi không dẫn đường<small>Không đặt điểm đến, HUD vẫn hiện bản đồ quanh xe thay cho màn đồng hồ.</small></span><input type="checkbox" id="pIdle" onchange="setP('mapIdle',this.checked)"></label>
     </div>
@@ -541,11 +547,16 @@ window.onEvt=(t,o)=>{
 
 /* ---------- cai dat ---------- */
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.t==='map'){offSt();offCheck()}document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tab').forEach(t=>t.hidden=t.dataset.t!==b.dataset.t)});
-function fillSettings(){
+function fillSettings(){try{tripSt()}catch(e){}
   $('pWaze').checked=pv('srcWaze',true);$('pSound').checked=pv('sound',true);$('pBub').checked=pv('bubble',true);bubSt();$('pOff').checked=pv('offMap',true);$('pRsrc').value=pv('routeSrc','auto');$('pIdle').checked=pv('mapIdle',false);$('pGm').checked=pv('gmNav',false);gmSt();msDraw();$('pWzCo').checked=pv('wazeCo',true);$('pVoice').checked=pv('voice',true);
   $('pCam').value=pv('camBrand','70mai');camOk=null;$('pLens').value=pv('camLens','front');$('pRes').value=pv('camRes','720p');$('pMount').value=pv('camMount','mid');$('pSim').value=String(pv('simKmh',50));
   $('sHudName').textContent=pv('hudName','')||'Chưa chọn';fillLive();
 }
+function tripSt(){let t={};try{t=JSON.parse(Android.tripState())}catch(e){}
+  $('tlBtn').textContent=t.on?'■ Dừng ghi':'● Bắt đầu ghi';$('tlBtn').style.background=t.on?'#E5484D':'';
+  $('tlSt').textContent=t.file?(t.on?'Đang ghi · ':'File gần nhất · ')+t.file+' · '+t.kb+' KB'+(t.on?' · '+t.min+' phút':''):''}
+function tripTog(){let t={};try{t=JSON.parse(Android.tripState())}catch(e){}Android.tripLog(!t.on);tripSt();toast(t.on?'Đã dừng ghi log':'Đang ghi log chuyến đi')}
+setInterval(()=>{if(document.querySelector('.tab[data-t="etc"]')&&!document.querySelector('.tab[data-t="etc"]').hidden)tripSt()},3000);
 let camOk=null;
 function fillLive(){$('sHud').textContent=st.hud||'—';$('sWz').textContent=(st.waze||'—')+(st.wzDiag?' · '+st.wzDiag:'');if(st.hudName)$('sHudName').textContent=st.hudName;
   let c={};try{c=JSON.parse(Android.camState())}catch(e){}

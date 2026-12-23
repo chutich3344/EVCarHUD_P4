@@ -54,6 +54,21 @@ object Offline {
         try { db = SQLiteDatabase.openDatabase(fTiles.path, null, SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS) } catch (e: Exception) { err = "bản đồ lỗi: ${e.message}" }
     }
 
+    /** 23/12: tram dung nghi (vn-rest.json, nho): tai rieng lan dau neu goi offline da co tu truoc. */
+    @Volatile private var rest: List<DoubleArray>? = null
+    private var restTry = 0L
+    fun restNear(lat: Double, lon: Double, r: Int): List<DoubleArray> {
+        if (!::dir.isInitialized) return emptyList()
+        val f = File(dir, "vn-rest.json")
+        if (rest == null && f.exists()) rest = try { val a = org.json.JSONArray(f.readText()); List(a.length()) { val p = a.getJSONArray(it); doubleArrayOf(p.getDouble(0), p.getDouble(1)) } } catch (_: Exception) { emptyList() }
+        if (!f.exists() && ready && System.currentTimeMillis() - restTry > 600000) {
+            restTry = System.currentTimeMillis()
+            Thread { try { val d = fetch(REL + "vn-rest.json"); File(dir, "vn-rest.json.tmp").writeBytes(d); File(dir, "vn-rest.json.tmp").renameTo(f) } catch (_: Exception) {} }.start()
+        }
+        val l = rest ?: return emptyList()
+        return l.filter { Geo.dist(lat, lon, it[0], it[1]) < r }
+    }
+
     private fun close() { graph = null; try { db?.close() } catch (_: Exception) {}; db = null }
 
     fun status(): JSONObject = JSONObject().put("ready", ready).put("busy", busy).put("pct", pct).put("stage", stage)

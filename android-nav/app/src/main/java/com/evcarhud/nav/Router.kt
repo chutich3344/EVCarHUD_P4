@@ -202,8 +202,8 @@ object Router {
     @Volatile var lastRest: List<DoubleArray> = emptyList()      // tram dung nghi lan tai duong pho gan nhat (online)
     fun ways(lat: Double, lon: Double, r: Int): List<Way> {
         lastRest = emptyList()
-        Offline.graph?.takeIf { it.covers(lat, lon) }?.let { return it.ways(lat, lon, r) }
-        val q = "[out:json][timeout:20];way(around:$r,$lat,$lon)[highway~\"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$\"];out tags geom;nwr(around:$r,$lat,$lon)[highway~\"^(services|rest_area)$\"];out tags center;"
+        Offline.graph?.takeIf { it.covers(lat, lon) }?.let { lastRest = Offline.restNear(lat, lon, r + 2000); return it.ways(lat, lon, r) }
+        val q = "[out:json][timeout:20];way(around:$r,$lat,$lon)[highway~\"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$\"];out tags geom;nwr(around:${r + 1500},$lat,$lon)[highway~\"^(services|rest_area)$\"];out tags center;"
         // may chu chinh hay bao 429/504 luc dong: thu lan luot cac may chu Overpass khac
         var j: JSONObject? = null
         var err: Exception? = null

@@ -41,7 +41,8 @@ lv_obj_t *ui_screen(void);                               /* man bang dieu khien 
 void ui_set_nav_app(bool on);                   /* 22/12: o "NAV" tren thanh trang thai khi app Nav dang gui */
 bool ui_ext_nav(void);                          /* 22/12: Waze/GOFA noi thang HUD dang dan duong */
 int ui_get_limit(void);                         /* 22/12: bien toc do dang ap dung (0: khong co) */
-bool ui_get_alert(ui_alert_t *out);             /* 22/12: canh bao Waze/GOFA/VML gan nhat */
+bool ui_get_alert(ui_alert_t *out);
+bool ui_get_alert_n(int i, ui_alert_t *out);    /* 23/12: canh bao thu i (0 gan nhat) */
 bool ui_on_standby(void);
 bool ui_on_drive(void);                         /* 23/12: dang o man chay/dan duong cua bang dieu khien (khong cai dat) */
 typedef struct {                                /* 23/12: tin dan duong dang hien (Waze/GOFA noi thang / app Lan) */

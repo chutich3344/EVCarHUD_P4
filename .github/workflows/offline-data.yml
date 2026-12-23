@@ -40,6 +40,7 @@ jobs:
           pip install osmium
           python3 tools/offline/build_graph.py vn.osm.pbf vn-graph.bin
           gzip -9 -k vn-graph.bin
+          python3 tools/offline/rest_areas.py vn.osm.pbf vn-rest.json
           ls -la vn-graph.bin*
           echo "GRAPH_RAW=$(stat -c %s vn-graph.bin)" >> "$GITHUB_ENV"
       - name: Kieu + font
@@ -50,7 +51,7 @@ jobs:
         run: |
           gh release view ban-do-offline >/dev/null 2>&1 || gh release create ban-do-offline --prerelease \
             --target "${GITHUB_SHA}" -t "Bản đồ offline Việt Nam (app Nav)" -n "Gói dữ liệu offline: bản đồ vector, kiểu/font, đồ thị tìm đường ô tô. Dữ liệu © OpenStreetMap contributors (ODbL)."
-          gh release upload ban-do-offline vn-graph.bin.gz style-pack.zip --clobber
+          gh release upload ban-do-offline vn-graph.bin.gz style-pack.zip vn-rest.json --clobber
       - name: Ban do vector (planetiler)
         run: |
           curl -sSLf -o planetiler.jar https://github.com/onthegomap/planetiler/releases/latest/download/planetiler.jar

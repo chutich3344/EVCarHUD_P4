@@ -45,6 +45,7 @@ object Core {
         app = ctx.applicationContext
         prefs = Prefs(app)
         Offline.init(app)
+        TripLog.init(app)
         cam = CamWifi(app)
         hud = HudBle(app) { emitState() }
         hud.onReady = { resendMap() }
@@ -94,7 +95,10 @@ object Core {
         wps = ArrayList(points)
         prefs.routeMode = mode
         io.execute {
-            val r = try { Router.route(points, mode) to null } catch (e: Exception) { emptyList<Route>() to (e.message ?: "lỗi mạng") }
+            // 23/12: diem di la vi tri xe dang chay -> bam vao doan duong CUNG CHIEU xe (bot tuyen hinh chu N qua hem / duong 1 chieu)
+            val p0 = points.firstOrNull()
+            val bg = if (p0 != null && hasFix && kmh >= 5 && Geo.dist(p0.lat, p0.lon, lat, lon) < 60) brg else null
+            val r = try { Router.route(points, mode, bg) to null } catch (e: Exception) { emptyList<Route>() to (e.message ?: "lỗi mạng") }
             main.post {
                 routes = r.first
                 chosen = 0
@@ -324,12 +328,18 @@ object Core {
         wzNav = b.getBoolean("navigating", false); wzN++
         var a = "E1|-"
         @Suppress("DEPRECATION") val al = b.getParcelableArray("alerts")
+        val got = ArrayList<Triple<Int, Int, Int>>()                  // 23/12: 2 canh bao gan nhat (HUD hien hang thu 2)
         if (al != null) for (p in al) {
             val x = p as? Bundle ?: continue
             val t = x.getInt("type", 0); if (t <= 0) continue
             val v = if (t == 6) x.getInt("jam_delay_min", 0) else x.getInt("value", 0)
-            a = "E1|$t|${x.getInt("distance_m", -1)}|W|$v"
-            break
+            got += Triple(t, x.getInt("distance_m", -1), v)
+        }
+        got.sortBy { if (it.second < 0) Int.MAX_VALUE else it.second }
+        if (got.isNotEmpty()) {
+            val f = got[0]
+            a = "E1|${f.first}|${f.second}|W|${f.third}"
+            if (got.size > 1) { val g = got[1]; a += "|${g.first}|${g.second}|${g.third}" }
         }
         wzAlert = a
     }
@@ -600,6 +610,7 @@ object Core {
             val fresh = hasFix && SystemClock.elapsedRealtime() - fixAt < 5000
             if (fresh && (active || prefs.mapIdle || prefs.hudPortrait || tk % 5 == 0)) sendPos()   // khong dan: 1 lan/giay de HUD hien o "NAV" + biet huong doc
             if (tk % 15 == 0 && hasFix) sendLabels()       // 23/12: ten pho len HUD 3 s/lan (chi gui khi doi)
+            if (tk % 5 == 0 && TripLog.on) tripLine()
             if (tk % 5 == 0) {
                 osmLimit()
                 val now = SystemClock.elapsedRealtime()
@@ -658,6 +669,21 @@ object Core {
                 emitState()
             }
         } catch (_: Exception) { autoBusy = false }
+    }
+
+    /** 23/12: 1 dong log/giay khi bat "Ghi log chuyen di". */
+    private fun tripLine() {
+        val o = JSONObject()
+        o.put("fix", hasFix).put("lat", lat).put("lon", lon).put("kmh", kmh.roundToInt()).put("brg", brg.roundToInt())
+            .put("fixAge", if (fixAt > 0) SystemClock.elapsedRealtime() - fixAt else -1).put("sim", sim)
+            .put("lim", limitNow()).put("limEst", limitEst()).put("osmLim", osmLim).put("wzLim", if (wazeFresh()) wzLim else 0)
+            .put("hw", osmHw).put("hwTag", hwTag).put("minLim", osmMin)
+            .put("nav", active).put("along", along.roundToInt()).put("seg", seg).put("off", offRoute).put("rer", rerouting)
+            .put("d1", lastD1).put("e1", lastE1).put("gmNav", prefs.gmNav)
+            .put("gm", GmapsListener.fresh()?.let { "${it.turn}|${it.dist}|${it.street}" } ?: "")
+            .put("hud", hud.ready).put("backlog", hud.backlog).put("ways", ways.size).put("roads", roadsInfo)
+            .put("hudSeg", hudSeg).put("wz", if (prefs.srcWaze) waze.ok else false)
+        TripLog.line(o)
     }
 
     // ------------------------------------------------------------ trang thai cho giao dien

@@ -26,6 +26,7 @@ class GmapsListener : NotificationListenerService() {
         val ex = sbn.notification?.extras ?: return
         val parts = listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_SUB_TEXT, Notification.EXTRA_BIG_TEXT)
             .map { ex.getCharSequence(it)?.toString()?.trim() ?: "" }
+        if (TripLog.on) TripLog.ev("gmaps", org.json.JSONObject().put("title", parts[0]).put("text", parts[1]).put("sub", parts[2]).put("big", parts[3]))   // 23/12: log thong bao goc de doi chieu
         val g = parse(parts[0], parts[1], parts[2], parts[3]) ?: return
         last = g
     }
