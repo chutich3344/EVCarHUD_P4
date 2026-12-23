@@ -778,6 +778,7 @@ static void dr_build(lv_obj_t *p)
     hide(dr, true);
 }
 
+int navmap_card_style;                               /* 23/12 so sanh: 0 met tren / ten duoi, 1 mui ten + ten tren, met duoi */
 static bool dr_day;                                   /* 23/12: man doc theo Ngay/Dem cua Cai dat */
 #define DRC(n, d) (dr_day ? (uint32_t)(d) : (uint32_t)(n))
 static void dr_theme(void)
@@ -859,7 +860,23 @@ static void dr_render(void)
         hide(dr_go, !pre);
         if (!pre) { fmt_m(b, sizeof b, nv.dist); lv_label_set_text(dr_d, b[0] ? b : "--"); }
         lv_label_set_text(dr_st, nv.street[0] ? nv.street : pre ? "Đi đến đường được chỉ dẫn" : "");
-        lv_obj_set_y(dr_st, pre ? 52 : 50);
+        int LY = 108, CH0 = 112;
+        if (navmap_card_style == 1) {                    /* hang tren: mui ten + ten duong; hang duoi: so met to */
+            lv_image_set_scale(dr_arr, 256);
+            lv_obj_set_pos(dr_arr, 10, 10);
+            lv_obj_set_pos(dr_st, 84, 12);
+            lv_obj_set_width(dr_st, DR_W - 4 - 84 - 10);
+            lv_obj_set_pos(dr_d, 14, 80);
+            lv_obj_set_pos(dr_go, 14, 82);
+            LY = 128; CH0 = 128;
+        } else {
+            lv_image_set_scale(dr_arr, 336);
+            lv_obj_set_pos(dr_arr, 8, 12);
+            lv_obj_set_pos(dr_st, 102, pre ? 52 : 50);
+            lv_obj_set_width(dr_st, DR_W - 4 - 102 - 10);
+            lv_obj_set_pos(dr_d, 102, 12);
+            lv_obj_set_pos(dr_go, 102, 14);
+        }
         int n = nv.ln_n > 6 ? 6 : nv.ln_n;
         int gap = 6, iw = DR_W - 4 - 20, cw = n ? (iw - gap * (n - 1)) / n : 0;
         if (cw > 56) cw = 56;
@@ -868,7 +885,7 @@ static void dr_render(void)
             hide(dr_ln[i], i >= n);
             if (i >= n) continue;
             bool rec = nv.ln_sel[i] != 0;
-            lv_obj_set_pos(dr_ln[i], x0 + i * (cw + gap), 108);
+            lv_obj_set_pos(dr_ln[i], x0 + i * (cw + gap), LY);
             lv_obj_set_width(dr_ln[i], cw);
             lv_obj_set_style_bg_color(dr_ln[i], hx(rec ? DRC(0x14532D, 0xDCFCE7) : DRC(0x1C1D24, 0xEEF1F5)), 0);
             lv_obj_set_style_border_color(dr_ln[i], hx(rec ? DRC(0x22C55E, 0x16A34A) : DRC(0x2A2D38, 0xD5DAE1)), 0);
@@ -881,7 +898,7 @@ static void dr_render(void)
                 if (pick) lv_obj_move_foreground(dr_lni[i][k]);
             }
         }
-        int ch = n ? 172 : 112;
+        int ch = n ? LY + 64 : CH0;
         lv_obj_set_height(dr_card, ch);
         y += ch + 10;
         lv_label_set_text(dr_bv[0], nv.eta[0] ? nv.eta : "--");
@@ -896,11 +913,11 @@ static void dr_render(void)
     /* toc do + bien: cao vua cho trong giua the re va day */
     int bot = nav ? UI_W - 8 - DR_BAR_H - 8 : UI_W - 10;
     int sph = bot - y - (dr_row_h() ? dr_row_h() + 8 : 0);
-    if (sph > (nav ? 200 : 230)) sph = nav ? 200 : 230;
-    if (!nav) {                                           /* khong dan duong: o toc do + hang o canh giua man */
-        int rh = dr_row_h() ? dr_row_h() + 8 : 0;
-        int off = (bot - y - sph - rh) / 2;
-        if (off > 0) y += off;
+    int rh0 = dr_row_h();
+    if (nav && sph > 200) sph = 200;
+    if (!nav) {                                           /* 23/12 (anh Kevin): khong dan duong -> chia doi: tren toc do, duoi bien + canh bao */
+        y = DR_CARD_Y;
+        sph = lim > 0 || rh0 ? (UI_W - 10 - DR_CARD_Y - 8) / 2 : UI_W - 10 - DR_CARD_Y;
     }
     if (sph < 96) sph = 96;
     /* 23/12 (anh Kevin): bien CAO BANG CHU SO, dinh/chan thang hang so, nam canh so trong o toc do (o rong het) */
@@ -922,14 +939,16 @@ static void dr_render(void)
         if (!lv_font_get_glyph_dsc(f, &g, '0', 0)) continue;
         int w = lv_text_get_width(b, strlen(b), f, 0);
         int h = g.box_h;
-        int need = w + (lim > 0 ? sgap + h : 0) + 24;
+        int need = w + (lim > 0 && nav ? sgap + h : 0) + 24;
         if ((int)f->line_height + 20 <= sph && need <= inner) { sf = f; dig = h; nw = w; break; }
         sf = f; dig = h; nw = w;
     }
     lv_obj_set_style_text_font(dr_spv, sf, 0);
     lv_label_set_text(dr_spv, b);
     if (lim > 0) { sgd = dig; if (sgd < 56) sgd = 56; }
-    int grp = nw + (lim > 0 ? sgap + sgd : 0), gx = (inner - grp) / 2;
+    int half_y = y + sph + 8, avail = UI_W - 10 - half_y - (rh0 ? rh0 + 8 : 0);
+    if (!nav && lim > 0) { sgd = avail - 12; if (sgd > 150) sgd = 150; if (sgd < 64) sgd = 64; }
+    int grp = nw + (lim > 0 && nav ? sgap + sgd : 0), gx = (inner - grp) / 2;
     if (gx < 6) gx = 6;
     int lh = (int)sf->line_height, top = (sph - 18 - lh) / 2;
     lv_font_glyph_dsc_t g0;
@@ -941,11 +960,12 @@ static void dr_render(void)
     hide(dr_sg, lim <= 0);
     if (lim > 0) {
         lv_obj_set_size(dr_sg, sgd, sgd);
-        lv_obj_set_pos(dr_sg, DR_X + gx + nw + sgap, y + dtop + (dig - sgd) / 2);
+        if (nav) lv_obj_set_pos(dr_sg, DR_X + gx + nw + sgap, y + dtop + (dig - sgd) / 2);
+        else lv_obj_set_pos(dr_sg, DR_X + (DR_W - sgd) / 2, half_y + (avail - sgd) / 2);
         lv_obj_move_foreground(dr_sg);
-        lv_obj_set_style_border_width(dr_sg, sgd >= 100 ? 10 : sgd >= 80 ? 8 : 6, 0);
+        lv_obj_set_style_border_width(dr_sg, sgd >= 140 ? 14 : sgd >= 100 ? 10 : sgd >= 80 ? 8 : 6, 0);
         snprintf(b, sizeof b, "%d", lim);
-        const lv_font_t *lf = sgd >= 120 ? (lim >= 100 ? &ui_font_r44 : &ui_font_r50) : sgd >= 96 ? (lim >= 100 ? &ui_font_r36 : &ui_font_r44)
+        const lv_font_t *lf = sgd >= 140 ? (lim >= 100 ? &ui_font_r50 : &ui_font_r76) : sgd >= 120 ? (lim >= 100 ? &ui_font_r44 : &ui_font_r50) : sgd >= 96 ? (lim >= 100 ? &ui_font_r36 : &ui_font_r44)
                               : lim >= 100 ? &ui_font_txt20 : &ui_font_r36;
         lv_obj_set_style_text_font(dr_sgv, lf, 0);
         lv_label_set_text(dr_sgv, b);
@@ -961,6 +981,7 @@ static void dr_render(void)
         lv_obj_move_foreground(dr_mn);
     }
     y += sph + 8;
+    if (!nav) y = UI_W - 10 - rh0;
     /* canh bao / den giao thong / xe truoc: 1 canh bao -> dai ngang co ten; co den / xe truoc / 2 canh bao -> hang o */
     enum { T_AL0, T_AL1, T_TL, T_GAP };
     int it[4], ni = 0;

@@ -215,7 +215,8 @@ int main(int argc, char **argv)
         }
         return 0;
     }
-    if (getenv("DRV")) {                            /* 23/12: HUD doc, Waze noi thang dan duong (navmap mode 3) -> drv_*.bmp */
+    if (getenv("DRV")) {
+        { extern int navmap_card_style; if (getenv("NMCARD")) navmap_card_style = atoi(getenv("NMCARD")); }                            /* 23/12: HUD doc, Waze noi thang dan duong (navmap mode 3) -> drv_*.bmp */
         ui_set_mode(UI_MODE_NIGHT);
         ui_set_signal(true); ui_set_phone(true); ui_set_waze(true);
         ui_set_time(9, 41, 1);
