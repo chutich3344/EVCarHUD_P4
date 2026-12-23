@@ -440,6 +440,11 @@ int main(int argc, char **argv)
             }
             exit(0);
         }
+        if (getenv("NMSTOP")) {                     /* 23/12: dung yen, chua dan (khong the re) -> khoi toc do goc tren phai, "00" */
+            for (int k = 0; k < 20; k++) { nm_pos(0, -300, 0, 0, 0, 50); run(100); }
+            snprintf(p, sizeof p, "%s/nm_stop.bmp", dir); save_bmp(p);
+            exit(0);
+        }
         /* chay doc tuyen: 50 km/h, 10 hinh/giay */
         float px = 0, py = -800, hd = 0;
         int seg = 0, frame = 0;

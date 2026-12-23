@@ -464,7 +464,7 @@ static void lane_draw(lv_event_t *e)
 static void ring_paint(int kmh, int lim, bool warn)
 {
     char b[8];
-    snprintf(b, sizeof b, "%d", kmh < 0 ? 0 : kmh % 1000);
+    snprintf(b, sizeof b, "%02d", kmh < 0 ? 0 : kmh % 1000);   /* 23/12 anh Kevin: luon 2 chu so (dung yen "00") */
     lv_label_set_text(ring_v, b);
     const lv_font_t *rf = kmh >= 100 ? &ui_font_r50 : &ui_font_r76;   /* 23/12: to hon ~25% (anh Kevin) */
     lv_obj_set_style_text_font(ring_v, rf, 0);
@@ -472,7 +472,7 @@ static void ring_paint(int kmh, int lim, bool warn)
     bool over = lim > 0 && kmh > lim + 2;
     uint32_t c = over ? 0xFF4D4F : warn ? 0xFFC21A : 0x22C55E;
     lv_obj_set_style_border_color(ring, hx(over && !blink_on ? 0x5A1416 : c), 0);
-    lv_obj_set_style_text_color(ring_v, hx(over && !blink_on ? 0xFFFFFF : c), 0);
+    lv_obj_set_style_text_color(ring_v, hx(c), 0);           /* 23/12: qua toc chi vach trai chop, so do dung yen */
     lv_obj_set_style_text_color(ring_u, hx(c), 0);
     hide(mini, lim <= 0);
     bool est = (pflags & 8) && lim > 0 && ui_get_limit() <= 0;   /* bit3: so uoc tinh theo luat (OSM khong ghi) */
@@ -480,7 +480,7 @@ static void ring_paint(int kmh, int lim, bool warn)
     if (lim > 0) {
         snprintf(b, sizeof b, "%d", lim % 1000);
         lv_label_set_text(mini_v, b);
-        lv_obj_set_style_text_font(mini_v, lim >= 100 ? &ui_font_txt20 : &ui_font_dist24, 0);
+        lv_obj_set_style_text_font(mini_v, lim >= 100 ? &ui_font_txt20 : &ui_font_dist26, 0);   /* 23/12: Inter nhu so khac (truoc Mono, so 0 co cham) */
         lv_obj_center(mini_v);
     }
 }
@@ -498,6 +498,7 @@ static void overlay_map(void)
     /* the re */
     bool tc = d_on && d_turn > 0;
     hide(turn_card, !tc);
+    if (port) lv_obj_set_y(ring, tc ? 90 : 8);           /* 23/12 anh Kevin: khong co the re -> khoi toc do len sat goc tren phai */
     if (tc) {
         const lv_image_dsc_t *im = arrow_for_turn(d_turn);
         hide(turn_img, !im);
@@ -612,7 +613,17 @@ static void place(int m)
     lv_obj_set_size(lane, SW, SH);
     int ry = port ? (m == 1 ? 90 : 10) : (m == 1 ? 98 : 10);       /* doc: vong duoi the re (the re rong ca man) */
     lv_obj_set_width(turn_card, port ? SW - 16 : 196);
-    lv_obj_set_width(turn_st, (port ? SW - 16 : 196) - 4 - 72 - 6);
+    /* 23/12 anh Kevin: the re doc can lai - mui ten giua doc, khoi chu (met + ten) can giua doc, ten duong chu to hon */
+    {
+        const lv_font_t *sf = port ? &ui_font_txt20 : &ui_font_txt16;
+        int ax = port ? 12 : 2, tx = port ? 88 : 72, ih = 74 - 4;
+        int th = (int)ui_font_dist30.line_height + 2 + (int)sf->line_height, ty = (ih - th) / 2;
+        lv_obj_set_pos(turn_img, ax, (ih - 64) / 2);
+        lv_obj_set_style_text_font(turn_st, sf, 0);
+        lv_obj_set_pos(turn_d, tx, ty);
+        lv_obj_set_pos(turn_st, tx, ty + (int)ui_font_dist30.line_height + 2);
+        lv_obj_set_width(turn_st, (port ? SW - 16 : 196) - 4 - tx - 8);
+    }
     lv_obj_set_pos(ring, SW - 8 - BLK_W, port ? ry : (m == 1 ? 8 : 10));
     lv_obj_set_pos(col_lim, 8, SH - (port ? 84 : 44) - 3 * 59);
     lv_obj_set_pos(col_min, 8, SH - (port ? 84 : 44) - 2 * 59);
@@ -963,7 +974,7 @@ static void dr_render(void)
     lv_obj_set_style_border_color(dr_sp, hx(over && !blink_on ? DRC(0x5A1416, 0xF6C5C6) : c), 0);
     lv_obj_set_style_text_color(dr_spv, hx(c), 0);
     lv_obj_set_style_text_color(dr_spu, hx(over ? 0xFF4D4F : c), 0);
-    snprintf(b, sizeof b, "%d", spd < 0 ? 0 : spd);
+    snprintf(b, sizeof b, "%02d", spd < 0 ? 0 : spd);       /* 23/12 anh Kevin: luon 2 chu so ("00") */
     static const lv_font_t *const FS[] = {&ui_font_d190, &ui_font_d150, &ui_font_d120, &ui_font_d104, &ui_font_d96, &ui_font_r76};
     const lv_font_t *sf = &ui_font_r76;
     int inner = spw - 6, sgap = 14, dig = 0, nw = 0, sgd = 0;
