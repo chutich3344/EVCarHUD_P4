@@ -778,6 +778,40 @@ static void dr_build(lv_obj_t *p)
     hide(dr, true);
 }
 
+static bool dr_day;                                   /* 23/12: man doc theo Ngay/Dem cua Cai dat */
+#define DRC(n, d) (dr_day ? (uint32_t)(d) : (uint32_t)(n))
+static void dr_theme(void)
+{
+    static int last = -1;
+    bool day = !ui_is_night();
+    if ((int)day == last) return;
+    last = day;
+    dr_day = day;
+    lv_obj_set_style_bg_color(dr, hx(0xE9EDF2), 0);
+    lv_obj_set_style_bg_opa(dr, day ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+    lv_obj_set_style_text_color(dr_clk, hx(DRC(0xFFFFFF, 0x1F2937)), 0);
+    lv_obj_set_style_bg_color(dr_card, hx(DRC(0x1C2230, 0xFFFFFF)), 0);
+    lv_obj_set_style_border_color(dr_card, hx(DRC(0x2F9BFF, 0x1677E8)), 0);
+    lv_obj_set_style_text_color(dr_d, hx(DRC(0xFFFFFF, 0x0B0F17)), 0);
+    lv_obj_set_style_text_color(dr_go, hx(DRC(0xFFFFFF, 0x0B0F17)), 0);
+    lv_obj_set_style_text_color(dr_st, hx(DRC(0xDDE3EE, 0x3A4350)), 0);
+    lv_obj_set_style_bg_color(dr_sp, hx(DRC(0x0A0B0F, 0xFFFFFF)), 0);
+    lv_obj_set_style_bg_color(dr_al, hx(DRC(0x0A0B0F, 0xFFFFFF)), 0);
+    lv_obj_set_style_text_color(dr_ald, hx(DRC(0xFFFFFF, 0x0B0F17)), 0);
+    for (int i = 0; i < 3; i++) {
+        lv_obj_set_style_bg_color(dr_tl[i], hx(DRC(0x0A0B0F, 0xFFFFFF)), 0);
+        lv_obj_set_style_bg_color(dr_tbox[i], hx(DRC(0x15171D, 0x1F2430)), 0);
+        lv_obj_set_style_text_color(dr_bv[i], hx(DRC(0xFFFFFF, 0x0B0F17)), 0);
+        lv_obj_set_style_text_color(dr_bc[i], hx(DRC(0x8A93A3, 0x6B7380)), 0);
+    }
+    lv_obj_set_style_bg_color(dr_bar, hx(DRC(0x111318, 0xFFFFFF)), 0);
+    uint32_t cnt = lv_obj_get_child_count(dr_bar);
+    for (uint32_t i = 0; i < cnt; i++) {                  /* vach ngan 3 o */
+        lv_obj_t *c = lv_obj_get_child(dr_bar, (int32_t)i);
+        if (!lv_obj_check_type(c, &lv_label_class)) lv_obj_set_style_bg_color(c, hx(DRC(0x23262F, 0xE3E7EC)), 0);
+    }
+}
+
 static int dr_row_h(void)                             /* cao hang duoi o toc do: 0 / dai 50 / hang o 78 */
 {
     ui_alert_t a, a2;
@@ -793,6 +827,7 @@ static int dr_row_h(void)                             /* cao hang duoi o toc do:
 static void dr_render(void)
 {
     char b[48];
+    dr_theme();
     char sl = src_live();
     hide(dr_src, !sl);
     if (sl) {
@@ -818,7 +853,8 @@ static void dr_render(void)
         const lv_image_dsc_t *im = nv.dist >= 0 ? arrow_for_turn(nv.turn) : NULL;
         bool pre = !im;                                  /* chua co huong re: di toi tuyen */
         lv_image_set_src(dr_arr, im ? im : &arrow_straight);
-        lv_obj_set_style_image_recolor_opa(dr_arr, pre ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        lv_obj_set_style_image_recolor(dr_arr, hx(pre ? DRC(0x2F9BFF, 0x1677E8) : 0x0B0F17), 0);
+        lv_obj_set_style_image_recolor_opa(dr_arr, pre || dr_day ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         hide(dr_d, pre);
         hide(dr_go, !pre);
         if (!pre) { fmt_m(b, sizeof b, nv.dist); lv_label_set_text(dr_d, b[0] ? b : "--"); }
@@ -834,14 +870,14 @@ static void dr_render(void)
             bool rec = nv.ln_sel[i] != 0;
             lv_obj_set_pos(dr_ln[i], x0 + i * (cw + gap), 108);
             lv_obj_set_width(dr_ln[i], cw);
-            lv_obj_set_style_bg_color(dr_ln[i], hx(rec ? 0x14532D : 0x1C1D24), 0);
-            lv_obj_set_style_border_color(dr_ln[i], hx(rec ? 0x22C55E : 0x2A2D38), 0);
+            lv_obj_set_style_bg_color(dr_ln[i], hx(rec ? DRC(0x14532D, 0xDCFCE7) : DRC(0x1C1D24, 0xEEF1F5)), 0);
+            lv_obj_set_style_border_color(dr_ln[i], hx(rec ? DRC(0x22C55E, 0x16A34A) : DRC(0x2A2D38, 0xD5DAE1)), 0);
             for (int k = 0; k < 8; k++) {
                 bool on = nv.ln_dir[i] & (1u << k), pick = nv.ln_sel[i] & (1u << k);
                 hide(dr_lni[i][k], !on);
                 if (!on) continue;
                 lv_obj_set_x(dr_lni[i][k], (cw - 4 - 40) / 2);
-                lv_obj_set_style_image_recolor(dr_lni[i][k], hx(pick ? 0xFFFFFF : 0x6B7280), 0);
+                lv_obj_set_style_image_recolor(dr_lni[i][k], hx(pick ? DRC(0xFFFFFF, 0x0B0F17) : DRC(0x6B7280, 0xA3AAB5)), 0);
                 if (pick) lv_obj_move_foreground(dr_lni[i][k]);
             }
         }
@@ -860,35 +896,55 @@ static void dr_render(void)
     /* toc do + bien: cao vua cho trong giua the re va day */
     int bot = nav ? UI_W - 8 - DR_BAR_H - 8 : UI_W - 10;
     int sph = bot - y - (dr_row_h() ? dr_row_h() + 8 : 0);
-    if (sph > 200) sph = 200;
+    if (sph > (nav ? 200 : 420)) sph = nav ? 200 : 420;   /* khong dan duong: o toc do to chiem cho the re */
     if (sph < 96) sph = 96;
-    int sgd = sph >= 112 ? 104 : sph - 8;               /* duong kinh bien */
-    int spw = lim > 0 ? DR_W - sgd - 10 : DR_W;
-    uint32_t c = over ? 0xFF4D4F : has_al ? 0xFFC21A : 0x22C55E;
-    if (over && !blink_on) c = 0xFFFFFF;
+    int sgd = sph >= 220 ? 124 : sph >= 112 ? 104 : sph - 8;               /* duong kinh bien */
+    bool sg_in = !nav && lim > 0;                        /* khong dan duong: bien nam trong o toc do (o rong het) */
+    int spw = lim > 0 && !sg_in ? DR_W - sgd - 10 : DR_W;
+    uint32_t c = over ? DRC(0xFF4D4F, 0xE5262B) : has_al ? DRC(0xFFC21A, 0xD99A00) : DRC(0x22C55E, 0x16A34A);
+    if (over && !blink_on) c = DRC(0xFFFFFF, 0x7A1013);
     lv_obj_set_pos(dr_sp, DR_X, y);
     lv_obj_set_size(dr_sp, spw, sph);
-    lv_obj_set_style_border_color(dr_sp, hx(over && !blink_on ? 0x5A1416 : c), 0);
+    lv_obj_set_style_border_color(dr_sp, hx(over && !blink_on ? DRC(0x5A1416, 0xF6C5C6) : c), 0);
     lv_obj_set_style_text_color(dr_spv, hx(c), 0);
     lv_obj_set_style_text_color(dr_spu, hx(over ? 0xFF4D4F : c), 0);
     snprintf(b, sizeof b, "%d", spd < 0 ? 0 : spd);
-    const lv_font_t *sf = sph >= 180 && lim <= 0 ? &ui_font_d120 : sph >= 140 ? &ui_font_d104 : &ui_font_d96;
+    const lv_font_t *sf = sph >= 220 ? (spd >= 100 && lim > 0 ? &ui_font_d104 : &ui_font_d150)
+                        : sph >= 180 && lim <= 0 ? &ui_font_d120 : sph >= 140 ? &ui_font_d104 : &ui_font_d96;
     if (spd >= 100 && spw < 200) sf = &ui_font_r76;
     lv_obj_set_style_text_font(dr_spv, sf, 0);
     lv_label_set_text(dr_spv, b);
+    if (sg_in) {                                         /* khong dan duong: so to tren, KM/H, bien duoi (doc) */
+        sf = spd >= 100 ? &ui_font_d120 : &ui_font_d150;
+        if (sph < 260) sf = spd >= 100 ? &ui_font_r76 : &ui_font_d104;
+        lv_obj_set_style_text_font(dr_spv, sf, 0);
+        int lh = (int)sf->line_height;
+        sgd = sph - lh - 50;
+        if (sgd > 112) sgd = 112;
+        if (sgd < 60) sgd = 60;
+    }
     lv_obj_update_layout(dr_spv);
     int nw = lv_obj_get_width(dr_spv), inner = spw - 6;  /* so giua o, KM/H giua duoi so */
-    int top = (sph - 16 - (int)sf->line_height) / 2;
-    lv_obj_set_pos(dr_spv, (inner - nw) / 2, top);
     lv_obj_update_layout(dr_spu);
-    lv_obj_set_pos(dr_spu, (inner - lv_obj_get_width(dr_spu)) / 2, sph - 24);
+    if (sg_in) {
+        int lh = (int)sf->line_height, top = (sph - lh - 24 - sgd - 14) / 2;
+        if (top < 0) top = 0;
+        lv_obj_set_pos(dr_spv, (inner - nw) / 2, top);
+        lv_obj_set_pos(dr_spu, (inner - lv_obj_get_width(dr_spu)) / 2, top + lh - (int)sf->base_line + 8);
+    } else {
+        int top = (sph - 16 - (int)sf->line_height) / 2;
+        lv_obj_set_pos(dr_spv, (inner - nw) / 2, top);
+        lv_obj_set_pos(dr_spu, (inner - lv_obj_get_width(dr_spu)) / 2, sph - 24);
+    }
     hide(dr_sg, lim <= 0);
     if (lim > 0) {
         lv_obj_set_size(dr_sg, sgd, sgd);
-        lv_obj_set_pos(dr_sg, DR_X + DR_W - sgd, y + (sph - sgd) / 2);
+        if (sg_in) lv_obj_set_pos(dr_sg, DR_X + (DR_W - sgd) / 2 + 3, y + sph - sgd - 14);
+        else lv_obj_set_pos(dr_sg, DR_X + DR_W - sgd, y + (sph - sgd) / 2);
+        lv_obj_move_foreground(dr_sg);
         lv_obj_set_style_border_width(dr_sg, sgd >= 100 ? 10 : 8, 0);
         snprintf(b, sizeof b, "%d", lim);
-        lv_obj_set_style_text_font(dr_sgv, lim >= 100 || sgd < 100 ? &ui_font_r36 : &ui_font_r44, 0);
+        lv_obj_set_style_text_font(dr_sgv, sgd >= 120 ? (lim >= 100 ? &ui_font_r44 : &ui_font_r50) : lim >= 100 || sgd < 100 ? &ui_font_r36 : &ui_font_r44, 0);
         lv_label_set_text(dr_sgv, b);
         lv_obj_center(dr_sgv);
     }
@@ -928,7 +984,7 @@ static void dr_render(void)
             hide(dr_ti[i], k != T_AL0 && k != T_AL1);
             hide(dr_tcar[i], k != T_GAP);
             hide(dr_tbox[i], k != T_TL);
-            uint32_t bc = 0x2A2D38;
+            uint32_t bc = DRC(0x2A2D38, 0xD5DAE1);
             if (k == T_AL0 || k == T_AL1) {
                 const ui_alert_t *a = k == T_AL0 ? &al : &al2;
                 bc = alert_col(a->code);
@@ -942,7 +998,7 @@ static void dr_render(void)
                 int li = tc == 'R' ? 0 : tc == 'Y' ? 1 : tc == 'G' ? 2 : -1;
                 for (int q = 0; q < 3; q++) lv_obj_set_style_bg_color(dr_tlamp[i][q], hx(q == li ? on[q] : 0x2A2D36), 0);
                 lv_obj_set_pos(dr_tbox[i], (tw - 4 - 20) / 2, 5);
-                bc = li >= 0 ? on[li] : 0x2A2D38;
+                bc = li >= 0 ? on[li] : DRC(0x2A2D38, 0xD5DAE1);
                 if (ts >= 0) snprintf(b, sizeof b, "%d s", ts);
                 else snprintf(b, sizeof b, "%s", tc == 'R' ? "Đỏ" : tc == 'Y' ? "Vàng" : tarr ? "Mũi tên" : "Xanh");
                 lv_label_set_text(dr_tv[i], b);
@@ -956,7 +1012,7 @@ static void dr_render(void)
                 if (glv >= XA_LV_CLOSE && !blink_on) bc = 0x5A1416;
             }
             lv_obj_set_style_border_color(t, hx(bc), 0);
-            lv_obj_set_style_text_color(dr_tv[i], hx(k == T_GAP && glv >= XA_LV_NEAR ? bc : 0xFFFFFF), 0);
+            lv_obj_set_style_text_color(dr_tv[i], hx(k == T_GAP && glv >= XA_LV_NEAR ? bc : DRC(0xFFFFFF, 0x0B0F17)), 0);
             lv_obj_update_layout(dr_tv[i]);
             lv_obj_set_pos(dr_tv[i], (tw - 4 - lv_obj_get_width(dr_tv[i])) / 2, DR_TILE_H - 4 - 30);
         }
@@ -980,7 +1036,7 @@ static void dr_render(void)
         }
         bool bl = ac != 0xFFC21A && (over || (al.dist >= 0 && al.dist < 150));
         lv_obj_set_style_bg_color(dr_alb, hx(bl && !blink_on ? 0x3A2A1E : ac), 0);
-        lv_obj_set_style_text_color(dr_aln, hx(ac), 0);
+        lv_obj_set_style_text_color(dr_aln, hx(dr_day && ac == 0xFFC21A ? 0xA06F00 : ac), 0);
         lv_obj_set_y(dr_al, y);
     }
 }

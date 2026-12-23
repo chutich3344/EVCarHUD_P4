@@ -256,6 +256,28 @@ int main(int argc, char **argv)
             for (int i = 0; i < 6; i++) { run(100); obstacle_ui_tlight(f == 2 ? 'G' : 'R', f == 2 ? 12 : 25); obstacle_ui_xadas(&xf); }
             snprintf(p, sizeof p, "%s/drv_t%d.bmp", dir, f); save_bmp(p);
         }
+        /* khong dan duong (Waze mo nhung khong dan) + ban ngay */
+        for (int day = 0; day < 2; day++) {
+            ui_set_mode(day ? UI_MODE_DAY : UI_MODE_NIGHT);
+            for (int f = 0; f < 3; f++) {
+                bool nv = day && f == 2;
+                if (nv) {
+                    ui_set_nav(true, 3, 140, 0, "Nguyễn Thị Minh Khai", 0);
+                    ui_set_route("09:58", 5900, 15);
+                    ui_set_lanes(ld, ls, 4);
+                } else ui_set_nav(false, 0, 0, 0, "", 0);
+                ui_set_speed(f == 0 ? 52 : 36);
+                ui_alert_t al[2] = {{2, 250, -1, 0}, {6, 900, -1, 4}};
+                ui_set_alerts(al, f == 0 ? 0 : f == 1 ? 1 : 2);
+                xadas_frame_t xf = {.seq = (uint8_t)(10 + f), .state = XA_ST_MEASURE, .level = (uint8_t)(f == 1 ? XA_LV_NEAR : XA_LV_SAFE),
+                                    .speed = 36, .dist = (uint16_t)(f == 1 ? 14 : 38), .min = 18};
+                for (int i = 0; i < 40; i++) {
+                    run(100);
+                    if (f) { obstacle_ui_tlight(f == 2 ? 'G' : 'R', f == 2 ? 12 : 25); obstacle_ui_xadas(&xf); }
+                }
+                snprintf(p, sizeof p, "%s/drv_%s%d.bmp", dir, day ? "d" : "n", f); save_bmp(p);
+            }
+        }
         return 0;
     }
     if (getenv("NMFILE")) {                         /* 23/12: phat lai goi ban do tu file ([len16][goi]...) -> nmf.bmp */
