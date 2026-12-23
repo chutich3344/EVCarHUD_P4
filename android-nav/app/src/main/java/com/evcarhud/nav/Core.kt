@@ -502,9 +502,9 @@ object Core {
         val e = enu ?: return
         val r = route ?: return
         val xs = DoubleArray(r.n) { e.x(r.pts[2 * it + 1]) }; val ys = DoubleArray(r.n) { e.y(r.pts[2 * it]) }
-        var tol = 2.0
+        var tol = 3.0                                  // 23/12: 2 m -> 3 m, toi da 1500 diem (~26 goi) cho HUD nhan nhanh; vach van bam duong
         var keep = Geo.simplify(xs, ys, tol)
-        while (keep.size > 4000) { tol *= 1.6; keep = Geo.simplify(xs, ys, tol) }
+        while (keep.size > 1500) { tol *= 1.4; keep = Geo.simplify(xs, ys, tol) }
         hudRx = DoubleArray(keep.size) { xs[keep[it]] }; hudRy = DoubleArray(keep.size) { ys[keep[it]] }
         if (clear) { hudSeg = 0; hud.bin(byteArrayOf('C'.code.toByte(), 2)) }
         val tot = keep.size

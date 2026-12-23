@@ -118,6 +118,14 @@ class MainActivity : Activity() {
         } catch (_: Exception) { js("window.toast&&toast('Không mở được Waze')") }
     }
 
+    /** 23/12: mo Google Maps dan toi cung diem den; HUD lay the re tu thong bao GMaps, vach xanh van tu tuyen OSM cua app. */
+    private fun gmCoNav() {
+        val d = Core.wps.lastOrNull() ?: return
+        val u = android.net.Uri.parse(String.format(java.util.Locale.US, "google.navigation:q=%.6f,%.6f&mode=d", d.lat, d.lon))
+        try { startActivity(Intent(Intent.ACTION_VIEW, u).setPackage("com.google.android.apps.maps").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        catch (_: Exception) { js("window.toast&&toast('Không mở được Google Maps')") }
+    }
+
     private fun startSvc() {
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) NavService.start(this)
         if (Core.prefs.hudMac.isNotEmpty() && !Core.hud.ready) Core.hud.start(Core.prefs.hudMac)
@@ -169,7 +177,8 @@ class MainActivity : Activity() {
         @JavascriptInterface fun choose(i: Int) = runOnUiThread { Core.chosen = i }
         @JavascriptInterface fun start(sim: Boolean) = runOnUiThread {
             if (!Core.start(sim)) { js("window.toast&&toast('Chưa có tuyến')"); return@runOnUiThread }
-            if (!sim && Core.prefs.srcWaze && Core.prefs.wazeCo) wazeCoNav()
+            if (!sim && Core.prefs.gmNav) gmCoNav()                 // 23/12: dan theo Google Maps -> mo GMaps dan cung diem den
+            else if (!sim && Core.prefs.srcWaze && Core.prefs.wazeCo) wazeCoNav()
         }
         @JavascriptInterface fun stop() = runOnUiThread { Core.stop() }
         @JavascriptInterface fun hudScan(id: Int) = runOnUiThread {

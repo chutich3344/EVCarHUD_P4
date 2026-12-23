@@ -47,6 +47,7 @@ class HudBle(private val ctx: Context, private val onState: (String) -> Unit) {
     private val rtQ = ArrayDeque<ByteArray>()          // tuyen (C2 + R): gui truoc duong pho de HUD co vach xanh ngay
     private fun isRt(b: ByteArray) = b[0] == 'R'.code.toByte() || (b[0] == 'C'.code.toByte() && b.size > 1 && b[1].toInt() == 2)
     private var posLatest: ByteArray? = null
+    private var posSkip = 0
     private val txtLatest = LinkedHashMap<String, String>()
     private var inFlight: Pair<Boolean, ByteArray>? = null      // (la chu?, du lieu)
 
@@ -113,7 +114,8 @@ class HudBle(private val ctx: Context, private val onState: (String) -> Unit) {
         }
         val m = map ?: return
         val p = posLatest
-        if (p != null) { posLatest = null; write(g, m, p, false); return }
+        // 23/12: dang day tuyen thi vi tri xe chi chen 1/3 luot (truoc: moi luot -> tuyen cham gap doi)
+        if (p != null && (rtQ.isEmpty() || ++posSkip % 3 == 0)) { posLatest = null; write(g, m, p, false); return }
         // goc moi ('O') luon truoc; sau do tuyen; roi duong pho
         val b = (if (binQ.peekFirst()?.get(0) == 'O'.code.toByte()) binQ.poll() else rtQ.poll() ?: binQ.poll()) ?: return
         write(g, m, b, false)
@@ -175,6 +177,8 @@ class HudBle(private val ctx: Context, private val onState: (String) -> Unit) {
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
                     st("Đã nối, đang đọc dịch vụ…")
                     try { g.javaClass.getMethod("refresh").invoke(g) } catch (_: Exception) {}
+                    // 23/12: anh Kevin chon tuyen xong lau moi thay vach tren HUD -> xin khoang noi BLE ngan (HIGH ~7,5-15 ms) de goi tuyen di nhanh hon
+                    try { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) } catch (_: Exception) {}
                     main.postDelayed({ if (g == gatt && !g.requestMtu(247)) g.discoverServices() }, 300)
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                     dropAndRetry("HUD mất kết nối, đang thử lại…", 3000)

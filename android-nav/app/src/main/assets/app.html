@@ -262,6 +262,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
     <div class="card"><h3>Dẫn theo Google Maps</h3>
       <label class="sw"><span>Lấy thẻ rẽ từ Google Maps<small>Trong Google Maps bấm Chia sẻ → EVCarHUD Nav: app nhận điểm đến, tự tính tuyến OpenStreetMap để vẽ vạch xanh lên HUD. Mở dẫn đường bên Google Maps thì mũi tên, mét, tên đường trên HUD lấy theo thông báo của Google Maps. Biển, camera vẫn lấy từ Waze.</small></span><input type="checkbox" id="pGm" onchange="setP('gmNav',this.checked);gmSt()"></label>
       <div class="kv"><span>Quyền đọc thông báo</span><span id="sGm">—</span></div><button class="ghost" onclick="Android.gmAllow()">Cấp quyền đọc thông báo</button>
+      <label style="display:block;margin-top:12px">Khi bấm Bắt đầu<select id="pNb" onchange="setP('navBy',this.value)"><option value="">Luôn hỏi dẫn bằng app hay Google Maps</option><option value="app">Luôn dẫn bằng EVCarHUD Nav</option><option value="gm">Luôn dẫn theo Google Maps</option></select></label>
       <div class="hint">App chỉ đọc thông báo của Google Maps, không đọc app khác. Không dùng nền bản đồ Google.</div></div>
     <div class="card"><h3>GOFA</h3><div class="hint">GOFA không cho app khác đọc dữ liệu, nên GOFA nối thẳng HUD như cũ. HUD tự gộp: thẻ rẽ của app này, cảnh báo của GOFA.</div></div>
     <div class="card"><h3>VietMap Live</h3><div class="hint">Đọc qua widget (giai đoạn 2, dùng lại cách của app LANE).</div></div>
@@ -329,6 +330,11 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
 <div class="modal" id="ov"><div class="card" style="margin:0"><h3>Bật bong bóng tốc độ khi chạy nền</h3>
   <div class="hint" style="font-size:14px;color:#DDE6E0">Để bong bóng tốc độ nổi trên Waze / app khác, anh bật “Hiển thị trên ứng dụng khác” cho EVCarHUD Nav.<br><br>Nếu công tắc bị mờ (app cài ngoài CH Play): vào Cài đặt › Ứng dụng › EVCarHUD Nav › nút ⋮ góc trên › “Cho phép cài đặt hạn chế”, rồi bật lại.</div>
   <button class="go" onclick="$('ov').classList.remove('on');Android.overlayPerm()">Mở cài đặt</button><button class="go sec" onclick="$('ov').classList.remove('on');if(window._bgWant){window._bgWant=0;Android.background()}">Để sau</button></div></div>
+<div class="modal" id="nb"><div class="card" style="margin:0"><h3>Dẫn đường bằng gì?</h3>
+  <div class="hint" style="font-size:14px;color:#DDE6E0">Cả 2 cách đều vẽ vạch xanh lên HUD từ tuyến của app. Chọn Google Maps thì app mở Google Maps dẫn tới cùng điểm, mũi tên, số mét, tên đường trên HUD lấy theo Google Maps.</div>
+  <button class="go" onclick="navBy('app',true)">EVCarHUD Nav dẫn</button>
+  <button class="go sec" onclick="navBy('gm',true)">Dẫn theo Google Maps</button>
+  <label class="sw" style="margin-top:10px"><span>Nhớ lựa chọn, không hỏi lại<small>Đổi lại trong Cài đặt › Dẫn theo Google Maps</small></span><input type="checkbox" id="nbRem"></label></div></div>
 <div class="banner" id="ban"></div>
 <div class="toast" id="toast"></div>
 
@@ -517,7 +523,15 @@ const TAPE=t=>`<div class="tbar ind">${Array.from({length:16},(_,i)=>`<b style="
 (function(){const w=$('bGo');w.insertAdjacentHTML('afterbegin',Array.from({length:24},(_,k)=>`<i style="--a:${k*15}deg;animation-delay:-${((k*15*37)%120)/100}s"></i>`).join(''));
   document.querySelectorAll('.tb').forEach(t=>[...t.children].forEach((b,i)=>b.style.animationDelay=(i*.1)+'s'))})();
 document.querySelectorAll('#simM button').forEach(b=>b.onclick=()=>Android.simRate(+b.dataset.m));
-function warpGo(){const w=$('bGo');w.classList.add('fast');setTimeout(()=>{w.classList.remove('fast');startNav(false)},450)}
+function warpGo(){const w=$('bGo');w.classList.add('fast');setTimeout(()=>{w.classList.remove('fast');navAsk()},450)}
+/* 23/12 anh Kevin: bam Bat dau -> hoi dan bang app hay theo Google Maps (nho lua chon neu tick) */
+function navAsk(){const b=pv('navBy','');if(b==='app'||b==='gm'){navBy(b,false);return}$('nbRem').checked=false;$('nb').classList.add('on')}
+function navBy(b,fromAsk){$('nb').classList.remove('on');if(fromAsk&&$('nbRem').checked)setP('navBy',b);
+  setP('gmNav',b==='gm');if($('pGm'))$('pGm').checked=b==='gm';
+  if(b==='gm'){let s={};try{s=JSON.parse(Android.gmState())}catch(e){}
+    if(!s.perm){toast('Cấp quyền đọc thông báo cho EVCarHUD Nav để HUD lấy thẻ rẽ từ Google Maps');Android.gmAllow();window._gmPend=1;return}}
+  startNav(false)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&window._gmPend){window._gmPend=0;let s={};try{s=JSON.parse(Android.gmState())}catch(e){}if(s.perm)startNav(false);else toast('Chưa có quyền đọc thông báo · dẫn bằng app')}})
 function togMute(){setP('voice',!pv('voice',true));$('bMute').textContent=pv('voice',true)?'Tắt tiếng':'Bật tiếng'}
 const MS=[{bg:'linear-gradient(#f59e0b,#7c3aed 70%,#1e1b4b)',x:'calc(50% - 23px)',sun:'radial-gradient(circle at 35% 35%,#fff7d6,#fb923c)',gl:'#fb923c',h1:'#4c1d95',h2:'#2e1065'},
   {bg:'linear-gradient(#7dd3fc,#bae6fd)',x:'calc(83% - 23px)',sun:'radial-gradient(circle at 35% 35%,#fffbe6,#facc15)',gl:'#facc15',h1:'#4ade80',h2:'#16a34a'},
@@ -567,7 +581,7 @@ window.onEvt=(t,o)=>{
 /* ---------- cai dat ---------- */
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.t==='map'){offSt();offCheck()}document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tab').forEach(t=>t.hidden=t.dataset.t!==b.dataset.t)});
 function fillSettings(){try{tripSt()}catch(e){}
-  $('pWaze').checked=pv('srcWaze',true);$('pSound').checked=pv('sound',true);$('pBub').checked=pv('bubble',true);bubSt();$('pOff').checked=pv('offMap',true);$('pRsrc').value=pv('routeSrc','auto');$('pIdle').checked=pv('mapIdle',false);$('pGm').checked=pv('gmNav',false);gmSt();msDraw();$('pWzCo').checked=pv('wazeCo',true);$('pVoice').checked=pv('voice',true);
+  $('pWaze').checked=pv('srcWaze',true);$('pSound').checked=pv('sound',true);$('pBub').checked=pv('bubble',true);bubSt();$('pOff').checked=pv('offMap',true);$('pRsrc').value=pv('routeSrc','auto');$('pIdle').checked=pv('mapIdle',false);$('pGm').checked=pv('gmNav',false);gmSt();if($('pNb'))$('pNb').value=pv('navBy','');msDraw();$('pWzCo').checked=pv('wazeCo',true);$('pVoice').checked=pv('voice',true);
   $('pCam').value=pv('camBrand','70mai');camOk=null;$('pLens').value=pv('camLens','front');$('pRes').value=pv('camRes','720p');$('pMount').value=pv('camMount','mid');$('pSim').value=String(pv('simKmh',50));
   $('sHudName').textContent=pv('hudName','')||'Chưa chọn';fillLive();
 }

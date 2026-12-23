@@ -21,7 +21,7 @@ class Prefs(ctx: Context) {
     val offMap get() = p.getBoolean("offMap", true)              // co goi offline thi ve ban do tu goi (khong ton mang)
     val routeSrc get() = p.getString("routeSrc", "auto") ?: "auto" // auto: OSRM khi co mang, mat mang dung offline; offline: luon offline
 
-    private val keys = listOf("srcWaze", "srcVml", "srcGofa", "mapIdle", "hudPortrait", "wazeCo", "voice", "bubble", "sound", "simKmh", "gmNav", "hudTheme", "camBrand", "camSsid", "camPass", "camRes",
+    private val keys = listOf("srcWaze", "srcVml", "srcGofa", "mapIdle", "hudPortrait", "wazeCo", "voice", "bubble", "sound", "simKmh", "gmNav", "navBy", "hudTheme", "camBrand", "camSsid", "camPass", "camRes",
         "camMount", "camLens", "idleView", "routeMode", "offMap", "routeSrc", "hudMac", "hudName", "home", "work", "recent")
 
     fun all(): JSONObject {
