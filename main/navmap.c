@@ -9,6 +9,8 @@
 #include "dashboard.h"
 #include "dashboard_signs.h"
 #include "ui_fonts.h"
+#include "obstacle_ui.h"
+extern const lv_image_dsc_t obs_ico_car64;
 
 #ifdef ESP_PLATFORM
 #include "esp_heap_caps.h"
@@ -654,7 +656,9 @@ static void layout(int m)
  * thi o toc do rong het). Duoi: dai canh bao. Day: 3 o Den / Con / Quang. Khong dan duong: chi toc do + bien + canh bao. */
 static lv_obj_t *dr_src, *dr_clk, *dr_sp, *dr_spu, *dr_spv, *dr_sg, *dr_sgv, *dr_mn, *dr_mnv,
                 *dr_card, *dr_arr, *dr_d, *dr_go, *dr_st, *dr_ln[6], *dr_lni[6][8], *dr_al, *dr_alb, *dr_aln, *dr_ald, *dr_ali,
-                *dr_bar, *dr_bv[3], *dr_bc[3];
+                *dr_bar, *dr_bv[3], *dr_bc[3],
+                *dr_tl[3], *dr_ti[3], *dr_tcar[3], *dr_tbox[3], *dr_tlamp[3][3], *dr_tv[3];   /* 23/12 hang o: canh bao / den / xe truoc */
+#define DR_TILE_H 78
 #define DR_X 10
 #define DR_W (UI_H - 2 * DR_X)
 #define DR_CARD_Y 34
@@ -736,6 +740,25 @@ static void dr_build(lv_obj_t *p)
     lv_image_set_pivot(dr_ali, 0, 0);
     lv_image_set_scale(dr_ali, 213);                    /* 48 -> 40 px */
     lv_obj_set_pos(dr_ali, DR_W - 50, 5);
+    /* hang o (khi co den giao thong / xe truoc / 2 canh bao): icon tren, so duoi */
+    for (int i = 0; i < 3; i++) {
+        dr_tl[i] = box(dr, 0, 0, 96, DR_TILE_H, 12, 0x0A0B0F, LV_OPA_COVER);
+        lv_obj_set_style_border_width(dr_tl[i], 2, 0);
+        dr_ti[i] = lv_image_create(dr_tl[i]);
+        lv_image_set_pivot(dr_ti[i], 0, 0);
+        lv_image_set_scale(dr_ti[i], 213);              /* bien 48 -> 40 */
+        dr_tcar[i] = lv_image_create(dr_tl[i]);
+        lv_image_set_src(dr_tcar[i], &obs_ico_car64);
+        lv_image_set_pivot(dr_tcar[i], 0, 0);
+        lv_image_set_scale(dr_tcar[i], 160);            /* 64 -> 40 */
+        lv_obj_set_style_image_recolor_opa(dr_tcar[i], LV_OPA_COVER, 0);
+        dr_tbox[i] = box(dr_tl[i], 0, 6, 20, 44, 6, 0x15171D, LV_OPA_COVER);   /* hop den 3 bong */
+        lv_obj_set_style_border_width(dr_tbox[i], 1, 0);
+        lv_obj_set_style_border_color(dr_tbox[i], hx(0x3A3D48), 0);
+        for (int k = 0; k < 3; k++) dr_tlamp[i][k] = box(dr_tbox[i], 4, 3 + k * 13, 11, 11, LV_RADIUS_CIRCLE, 0x2A2D36, LV_OPA_COVER);
+        dr_tv[i] = lbl(dr_tl[i], &ui_font_txt20, 0xFFFFFF);
+        hide(dr_tl[i], true);
+    }
     /* day: Den / Con / Quang */
     dr_bar = box(dr, DR_X, UI_W - 8 - DR_BAR_H, DR_W, DR_BAR_H, 14, 0x111318, LV_OPA_COVER);
     static const char *const cap[3] = {"ĐẾN", "CÒN", "QUÃNG"};
@@ -753,6 +776,18 @@ static void dr_build(lv_obj_t *p)
         lv_obj_set_pos(dr_bv[i], i * cw, 22);
     }
     hide(dr, true);
+}
+
+static int dr_row_h(void)                             /* cao hang duoi o toc do: 0 / dai 50 / hang o 78 */
+{
+    ui_alert_t a, a2;
+    bool al = ui_get_alert(&a) && a.code > 0;
+    int lim = ui_get_limit(), spd = ui_get_speed();
+    bool tl = obstacle_ui_tl_get(NULL, NULL, NULL), gap = obstacle_ui_gap_get(NULL, NULL, NULL);
+    bool al2 = al && ui_get_alert_n(1, &a2) && a2.code > 0;
+    int n = tl + gap + al + (al2 && (tl || gap));
+    if (n >= 2 || tl || gap) return DR_TILE_H;
+    return al || (lim > 0 && spd > lim + 2) ? 50 : 0;
 }
 
 static void dr_render(void)
@@ -824,7 +859,7 @@ static void dr_render(void)
     } else y = 40;
     /* toc do + bien: cao vua cho trong giua the re va day */
     int bot = nav ? UI_W - 8 - DR_BAR_H - 8 : UI_W - 10;
-    int sph = bot - y - (sa ? 50 + 8 : 0);
+    int sph = bot - y - (dr_row_h() ? dr_row_h() + 8 : 0);
     if (sph > 200) sph = 200;
     if (sph < 96) sph = 96;
     int sgd = sph >= 112 ? 104 : sph - 8;               /* duong kinh bien */
@@ -866,7 +901,67 @@ static void dr_render(void)
         lv_obj_set_pos(dr_mn, DR_X + DR_W - 40, y + (sph + sgd) / 2 - 30);
     }
     y += sph + 8;
-    /* canh bao / qua toc */
+    /* canh bao / den giao thong / xe truoc: 1 canh bao -> dai ngang co ten; co den / xe truoc / 2 canh bao -> hang o */
+    enum { T_AL0, T_AL1, T_TL, T_GAP };
+    int it[4], ni = 0;
+    char tc = 0; int ts = -1, tarr = 0;
+    bool tl = obstacle_ui_tl_get(&tc, &ts, &tarr);
+    int gd = 0, gmin = -1, glv = 0;
+    bool gap = obstacle_ui_gap_get(&gd, &gmin, &glv);
+    ui_alert_t al2;
+    bool has_al2 = has_al && ui_get_alert_n(1, &al2) && al2.code > 0;
+    if (gap && glv >= XA_LV_NEAR) it[ni++] = T_GAP;
+    if (tl) it[ni++] = T_TL;
+    if (has_al) it[ni++] = T_AL0;
+    if (has_al2 && ni < 3 && (tl || gap)) it[ni++] = T_AL1;
+    if (gap && glv < XA_LV_NEAR && ni < 3) it[ni++] = T_GAP;
+    if (ni > 3) ni = 3;
+    bool tiles = ni >= 2 || (ni == 1 && it[0] != T_AL0);
+    for (int i = 0; i < 3; i++) hide(dr_tl[i], !tiles || i >= ni);
+    if (tiles) {
+        int gp = 8, tw = (DR_W - gp * (ni - 1)) / ni;
+        for (int i = 0; i < ni; i++) {
+            lv_obj_t *t = dr_tl[i];
+            lv_obj_set_pos(t, DR_X + i * (tw + gp), y);
+            lv_obj_set_width(t, tw);
+            int k = it[i];
+            hide(dr_ti[i], k != T_AL0 && k != T_AL1);
+            hide(dr_tcar[i], k != T_GAP);
+            hide(dr_tbox[i], k != T_TL);
+            uint32_t bc = 0x2A2D38;
+            if (k == T_AL0 || k == T_AL1) {
+                const ui_alert_t *a = k == T_AL0 ? &al : &al2;
+                bc = alert_col(a->code);
+                lv_image_set_src(dr_ti[i], sign_for_alert(a->code));
+                lv_obj_set_pos(dr_ti[i], (tw - 4 - 40) / 2, 6);
+                fmt_m(b, sizeof b, a->dist);
+                lv_label_set_text(dr_tv[i], b[0] ? b : "--");
+                if (a->dist >= 0 && a->dist < 150 && bc != 0xFFC21A && !blink_on) bc = 0x3A2A1E;
+            } else if (k == T_TL) {
+                static const uint32_t on[3] = {0xFF3B3B, 0xFFC21A, 0x22C55E};
+                int li = tc == 'R' ? 0 : tc == 'Y' ? 1 : tc == 'G' ? 2 : -1;
+                for (int q = 0; q < 3; q++) lv_obj_set_style_bg_color(dr_tlamp[i][q], hx(q == li ? on[q] : 0x2A2D36), 0);
+                lv_obj_set_pos(dr_tbox[i], (tw - 4 - 20) / 2, 5);
+                bc = li >= 0 ? on[li] : 0x2A2D38;
+                if (ts >= 0) snprintf(b, sizeof b, "%d s", ts);
+                else snprintf(b, sizeof b, "%s", tc == 'R' ? "Đỏ" : tc == 'Y' ? "Vàng" : tarr ? "Mũi tên" : "Xanh");
+                lv_label_set_text(dr_tv[i], b);
+                if (tc == 'G' && ts >= 0 && ts <= 3 && !blink_on) lv_label_set_text(dr_tv[i], "");
+            } else {
+                bc = glv >= XA_LV_CLOSE ? 0xFF4D4F : glv == XA_LV_NEAR ? 0xFFC21A : 0x22C55E;
+                lv_obj_set_style_image_recolor(dr_tcar[i], hx(bc), 0);
+                lv_obj_set_pos(dr_tcar[i], (tw - 4 - 40) / 2, 6);
+                snprintf(b, sizeof b, "%d m", gd);
+                lv_label_set_text(dr_tv[i], b);
+                if (glv >= XA_LV_CLOSE && !blink_on) bc = 0x5A1416;
+            }
+            lv_obj_set_style_border_color(t, hx(bc), 0);
+            lv_obj_set_style_text_color(dr_tv[i], hx(k == T_GAP && glv >= XA_LV_NEAR ? bc : 0xFFFFFF), 0);
+            lv_obj_update_layout(dr_tv[i]);
+            lv_obj_set_pos(dr_tv[i], (tw - 4 - lv_obj_get_width(dr_tv[i])) / 2, DR_TILE_H - 4 - 30);
+        }
+    }
+    sa = !tiles && (has_al || over);
     hide(dr_al, !sa);
     if (sa) {
         uint32_t ac;

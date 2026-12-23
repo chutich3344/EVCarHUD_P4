@@ -241,6 +241,21 @@ int main(int argc, char **argv)
             for (int i = 0; i < 12; i++) run(100);
             snprintf(p, sizeof p, "%s/drv_%d.bmp", dir, f); save_bmp(p);
         }
+        /* 23/12: du tru den giao thong (T1 app LANE) + khoang cach xe truoc (xADAS) tren man doc */
+        for (int f = 0; f < 3; f++) {
+            ui_set_speed(f == 0 ? 0 : f == 1 ? 36 : 44);
+            ui_set_nav(true, 3, 180 - f * 40, 0, "Nguyễn Thị Minh Khai", 0);
+            ui_set_route("09:58", 5900, 15);
+            ui_set_lanes(ld, ls, f == 2 ? 0 : 4);
+            ui_alert_t al[2] = {{2, 250, -1, 0}, {6, 900, -1, 4}};
+            ui_set_alerts(al, f == 0 ? 0 : f == 1 ? 1 : 2);
+            obstacle_ui_tlight(f == 2 ? 'G' : 'R', f == 2 ? 12 : 25);
+            xadas_frame_t xf = {.seq = (uint8_t)f, .state = XA_ST_MEASURE, .level = (uint8_t)(f == 1 ? XA_LV_NEAR : XA_LV_SAFE),
+                                .speed = 36, .dist = (uint16_t)(f == 1 ? 14 : 38), .min = 18};
+            obstacle_ui_xadas(&xf);
+            for (int i = 0; i < 6; i++) { run(100); obstacle_ui_tlight(f == 2 ? 'G' : 'R', f == 2 ? 12 : 25); obstacle_ui_xadas(&xf); }
+            snprintf(p, sizeof p, "%s/drv_t%d.bmp", dir, f); save_bmp(p);
+        }
         return 0;
     }
     if (getenv("NMFILE")) {                         /* 23/12: phat lai goi ban do tu file ([len16][goi]...) -> nmf.bmp */

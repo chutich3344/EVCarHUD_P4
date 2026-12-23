@@ -3716,8 +3716,10 @@ int ui_speed_right(void)
     return h->nr;
 }
 
+bool navmap_active(void);
 bool ui_xa_slot(lv_area_t *a)
 {
+    if (navmap_active()) return false;                           /* 23/12: man ban do / Waze doc tu ve den + xe truoc */
     if (!scr || lv_screen_active() != scr || screen == SCR_STANDBY || ui_settings_shown()) return false;
     head_t *h = screen == SCR_HIGHWAY ? &h_hd : screen == SCR_NAV ? &n_hd : &d_hd;
     if (!page[screen] || !shown(page[screen]) || h->xa.x2 < h->xa.x1) return false;
@@ -3729,7 +3731,7 @@ bool ui_sign_slot(lv_area_t *a, int *lim, bool hide)
 {
     head_t *hs[3] = {&d_hd, &h_hd, &n_hd};
     const int pg[3] = {SCR_CRUISE, SCR_HIGHWAY, SCR_NAV};
-    bool act = scr && lv_screen_active() == scr;
+    bool act = scr && lv_screen_active() == scr && !navmap_active();
     int want = screen == SCR_HIGHWAY ? 1 : screen == SCR_NAV ? 2 : 0;   /* man dang chon (khi doi man, man cu con mo dan) */
     bool got = false;
     for (int i = 0; i < 3; i++) {

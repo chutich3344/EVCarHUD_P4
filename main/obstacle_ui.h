@@ -36,3 +36,5 @@ void obstacle_ui_tlight(char col, int sec);
 void obstacle_ui_tlight2(char col, int sec, const char *arrows);
 /* Kieu hien (de chup gia lap): 1 = chi o duoi bien, 2 = xe dung (< 3 km/h) thi den + so to thay so toc do. */
 void obstacle_ui_tlight_style(int style);
+bool obstacle_ui_tl_get(char *col, int *sec, int *arrows);   /* 23/12: den dang hien (3 s); arrows bit0 trai bit1 thang bit2 phai */
+bool obstacle_ui_gap_get(int *dist, int *min, int *level);   /* 23/12: xADAS / app LANE dang do xe truoc */
