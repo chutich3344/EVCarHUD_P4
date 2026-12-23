@@ -408,7 +408,7 @@ object Core {
         flush()
     }
 
-    private fun sendRoute() {
+    private fun sendRoute(clear: Boolean = true) {
         val e = enu ?: return
         val r = route ?: return
         val xs = DoubleArray(r.n) { e.x(r.pts[2 * it + 1]) }; val ys = DoubleArray(r.n) { e.y(r.pts[2 * it]) }
@@ -416,8 +416,7 @@ object Core {
         var keep = Geo.simplify(xs, ys, tol)
         while (keep.size > 4000) { tol *= 1.6; keep = Geo.simplify(xs, ys, tol) }
         hudRx = DoubleArray(keep.size) { xs[keep[it]] }; hudRy = DoubleArray(keep.size) { ys[keep[it]] }
-        hudSeg = 0
-        hud.bin(byteArrayOf('C'.code.toByte(), 2))
+        if (clear) { hudSeg = 0; hud.bin(byteArrayOf('C'.code.toByte(), 2)) }
         val tot = keep.size
         var i0 = 0
         while (i0 < tot) {
@@ -482,7 +481,7 @@ object Core {
             for (i in a..b) { val (d, t) = Geo.segProj(x, y, hudRx[i], hudRy[i], hudRx[i + 1], hudRy[i + 1]); if (d < bd) { bd = d; bi = i; bt = t } }
             if (bd > 60) for (i in 0 until hudRx.size - 1) { val (d, t) = Geo.segProj(x, y, hudRx[i], hudRy[i], hudRx[i + 1], hudRy[i + 1]); if (d < bd) { bd = d; bi = i; bt = t } }
             hudSeg = bi; idx = bi
-            if (bd < 30) {                                   // dang tren tuyen: ve xe dung giua vach xanh
+            if (bd < 45) {                                   // dang tren tuyen (cung nguong lech tuyen cua app): ve xe dung giua vach xanh
                 x = hudRx[bi] + (hudRx[bi + 1] - hudRx[bi]) * bt
                 y = hudRy[bi] + (hudRy[bi + 1] - hudRy[bi]) * bt
             }
@@ -501,6 +500,7 @@ object Core {
         override fun run() {
             main.postDelayed(this, 200)
             tk++
+            if (active && tk % 100 == 0 && hud.backlog < 20) sendRoute(false)   // 23/12: gui lai tuyen 20 s/lan: HUD tu sua neu lo mat goi
             if (sim && active) simStep(0.2)
             val fresh = hasFix && SystemClock.elapsedRealtime() - fixAt < 5000
             if (fresh && (active || prefs.mapIdle || prefs.hudPortrait || tk % 5 == 0)) sendPos()   // khong dan: 1 lan/giay de HUD hien o "NAV" + biet huong doc

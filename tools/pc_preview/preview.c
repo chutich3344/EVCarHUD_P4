@@ -148,6 +148,21 @@ int main(int argc, char **argv)
     if (force >= 0) ui_set_mode(force);
     run(400);
     navmap_init();                                 /* 22/12 man ban do (tren board: main.c) */
+    if (getenv("NMFILE")) {                         /* 23/12: phat lai goi ban do tu file ([len16][goi]...) -> nmf.bmp */
+        FILE *f = fopen(getenv("NMFILE"), "rb");
+        static uint8_t pk[600];
+        int l0, l1;
+        while (f && (l0 = fgetc(f)) >= 0 && (l1 = fgetc(f)) >= 0) {
+            int len = l0 | l1 << 8;
+            if (len > (int)sizeof pk || fread(pk, 1, len, f) != (size_t)len) break;
+            navmap_on_bin(pk, len);
+        }
+        if (f) fclose(f);
+        ui_set_speed(0);
+        for (int i = 0; i < 40; i++) { run(100); }
+        snprintf(p, sizeof p, "%s/nmf.bmp", dir); save_bmp(p);
+        return 0;
+    }
     if (getenv("SBVID")) {                          /* 23/12: video man cho doc -> xe chay (ngang) -> dung lai (doc), 10 hinh/giay */
         int fr = 0;
         #define SBF(n) for (int _i = 0; _i < (n); _i++) { uint8_t c0[2] = {'C', 0}; navmap_on_bin(c0, 2); run(100); \

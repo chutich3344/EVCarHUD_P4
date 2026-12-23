@@ -24,10 +24,11 @@ import kotlin.math.abs
 class Bubble(private val ctx: Context) {
     private val wm = ctx.getSystemService(WindowManager::class.java)!!
     private val d = ctx.resources.displayMetrics.density
+    private val k = d * 1.4f                                // 23/12: bong bong to hon 40%
     private val h = Handler(Looper.getMainLooper())
     private val view = BubbleView(ctx)
     private val lp = WindowManager.LayoutParams(
-        (118 * d).toInt(), (132 * d).toInt(),
+        (118 * k).toInt(), (132 * k).toInt(),
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
         PixelFormat.TRANSLUCENT
@@ -61,6 +62,7 @@ class Bubble(private val ctx: Context) {
         }
 
         override fun onDraw(cv: Canvas) {
+            val d = k
             val st = Core.stateJson()
             val kmh = st.optInt("kmh"); val lim = st.optInt("lim")
             val over = lim > 0 && kmh > lim + 2

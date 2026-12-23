@@ -37,10 +37,11 @@ static const char *TAG = "navmap";
 
 typedef struct { int16_t x, y; } p16_t;
 
-static p16_t *rt, *wp;
+static p16_t *rt, *wp, *rs;                 /* rs: tuyen dang nhan (chi thay rt khi du goi) */
 static uint16_t *way_off;
 static uint8_t *way_n, *way_cls;
 static int rt_n, rt_total, wp_n, way_cnt;
+static int rs_tot, rs_got;                     /* 23/12: tuyen dang nhan: tong diem, so diem da co lien tuc tu 0 */
 
 /* vi tri xe (m, dong / bac so voi goc 'O'), huong 0 = bac, cung chieu kim dong ho */
 static float tx, ty, th_deg, cx_, cy_, ch_deg;      /* t*: muc tieu tu goi; c*: dang ve (mem) */
@@ -226,11 +227,34 @@ static void map_draw(lv_event_t *e)
     }
     /* tuyen con lai: tu vi tri xe toi dich */
     if (rt_n > 1 && (pflags & 1)) {
-        int i0 = rt_idx >= 0 && rt_idx < rt_n - 1 ? rt_idx + 1 : 1;
+        bool on = rt_idx >= 0 && rt_idx < rt_n - 1;
+        int i0 = on ? rt_idx + 1 : 1;
+        /* 23/12: tuyen bat dau tu diem chieu cua xe len doan hien tai (khong noi thang tu xe toi dinh ke: GPS lech
+         * thi ve duong cheo sai); xe lech > 12 m: net dut mo tu xe toi tuyen */
+        float sx0 = rt[0].x, sy0 = rt[0].y;
+        if (on) {
+            float ax = rt[rt_idx].x, ay = rt[rt_idx].y, bx = rt[rt_idx + 1].x, by = rt[rt_idx + 1].y;
+            float dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+            float t = l2 > 0 ? ((cx_ - ax) * dx + (cy_ - ay) * dy) / l2 : 0;
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            sx0 = ax + dx * t; sy0 = ay + dy * t;
+            float off = hypotf(cx_ - sx0, cy_ - sy0);
+            if (off > 12) {
+                float qx, qy, cxs, cys;
+                proj(&v, sx0, sy0, &qx, &qy);
+                proj(&v, cx_, cy_, &cxs, &cys);
+                float len = hypotf(qx - cxs, qy - cys);
+                int nd = (int)(len / 10);
+                for (int k = 0; k < nd; k += 2) {
+                    float a0 = (float)k / nd, a1 = (float)(k + 1) / nd;
+                    seg(L, cxs + (qx - cxs) * a0, cys + (qy - cys) * a0, cxs + (qx - cxs) * a1, cys + (qy - cys) * a1, 4, c_rt, 170);
+                }
+            }
+        }
         for (int pass = 0; pass < 2; pass++) {
             float px, py;
-            proj(&v, rt_idx >= 0 ? cx_ : rt[0].x, rt_idx >= 0 ? cy_ : rt[0].y, &px, &py);
-            for (int i = rt_idx >= 0 ? i0 : 1; i < rt_n; i++) {
+            proj(&v, sx0, sy0, &px, &py);
+            for (int i = i0; i < rt_n; i++) {
                 float sx, sy;
                 proj(&v, rt[i].x, rt[i].y, &sx, &sy);
                 if (pass == 0) seg(L, px, py, sx, sy, 26, c_rt, 90);
@@ -570,6 +594,7 @@ void navmap_init(void)
 {
     port_pref = PORT_LOAD();
     rt = NM_ALLOC(sizeof(p16_t) * MAX_RT);
+    rs = NM_ALLOC(sizeof(p16_t) * MAX_RT);
     wp = NM_ALLOC(sizeof(p16_t) * MAX_WP);
     way_off = NM_ALLOC(sizeof(uint16_t) * MAX_WAY);
     way_n = NM_ALLOC(MAX_WAY);
@@ -696,13 +721,14 @@ void navmap_on_bin(const uint8_t *b, size_t n)
     switch (b[0]) {
     case 'O':                                   /* goc moi: xoa het */
         rt_n = rt_total = wp_n = way_cnt = 0;
+        rs_tot = rs_got = 0;
         rt_idx = -1;
         have_pos = false;
         NM_LOG("goc moi");
         break;
     case 'C':                                   /* xoa: 1 duong pho, 2 tuyen */
         if (n >= 2 && (b[1] & 1)) wp_n = way_cnt = 0;
-        if (n >= 2 && (b[1] & 2)) { rt_n = rt_total = 0; rt_idx = -1; }
+        if (n >= 2 && (b[1] & 2)) { rt_n = rt_total = 0; rt_idx = -1; rs_tot = rs_got = 0; }
         break;
     case 'W': {                                 /* W seq [cls n (x y)*n]* */
         size_t i = 2;
@@ -726,10 +752,23 @@ void navmap_on_bin(const uint8_t *b, size_t n)
         if (n < 5) break;
         int idx = (uint16_t)rd16(b + 1), tot = (uint16_t)rd16(b + 3);
         if (tot > MAX_RT) tot = MAX_RT;
-        rt_total = tot;
         int cnt = (int)(n - 5) / 4;
-        for (int k = 0; k < cnt && idx + k < tot; k++) { rt[idx + k].x = rd16(b + 5 + 4 * k); rt[idx + k].y = rd16(b + 7 + 4 * k); }
-        if (idx + cnt >= tot) rt_n = tot;       /* nhan du goi cuoi moi ve */
+        /* 23/12: nhan vao bo dem rieng, chi thay tuyen dang ve khi du diem LIEN TUC tu 0 (goi thieu / lan goi cua
+         * tuyen cu khong lam vach xanh sai). Goi idx 0 = bat dau lai; app gui lai tuyen moi 20 s de tu lanh. */
+        if (idx == 0 || tot != rs_tot) { rs_tot = tot; rs_got = 0; }
+        if (idx != rs_got || tot < 2) break;            /* lech thu tu: bo, cho lan gui lai */
+        for (int k = 0; k < cnt && idx + k < tot; k++) { rs[idx + k].x = rd16(b + 5 + 4 * k); rs[idx + k].y = rd16(b + 7 + 4 * k); }
+        rs_got = idx + cnt < tot ? idx + cnt : tot;
+        if (rs_got >= tot) {                            /* du: chep sang tuyen dang ve */
+            bool same = rt_n == tot && !memcmp(rt, rs, sizeof(p16_t) * tot);
+            if (!same) {
+                memcpy(rt, rs, sizeof(p16_t) * tot);
+                if (rt_n != tot) rt_idx = -1;
+                rt_n = rt_total = tot;
+                NM_LOG("tuyen %d diem", tot);
+            }
+            rs_tot = rs_got = 0;
+        }
         break;
     }
     case 'P': {                                 /* P x_cm32 y_cm32 hdg16 spd16 idx16 lim8 flags8 */
