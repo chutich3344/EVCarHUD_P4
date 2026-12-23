@@ -118,6 +118,8 @@ object Core {
     private var simAlong = 0.0
     var simKmh = 50; private set                      // toc do chay thu (+/- 10 tren trang dan duong)
     fun simSpeed(d: Int) { simKmh = (simKmh + d).coerceIn(10, 150); emitState() }
+    var simMul = 1; private set                       // 23/12: tua nhanh chay thu 1x 2x 4x 8x (xe giai lap chay nhanh gap n lan, toc do hien van la simKmh)
+    fun simRate(m: Int) { simMul = m.coerceIn(1, 16); emitState() }
     private var startedAt = 0L
 
     fun start(simulate: Boolean): Boolean {
@@ -506,7 +508,7 @@ object Core {
             main.postDelayed(this, 200)
             tk++
             if (active && tk % 100 == 0 && hud.backlog < 20) sendRoute(false)   // 23/12: gui lai tuyen 20 s/lan: HUD tu sua neu lo mat goi
-            if (sim && active) simStep(0.2)
+            if (sim && active) simStep(0.2 * simMul)
             val fresh = hasFix && SystemClock.elapsedRealtime() - fixAt < 5000
             if (fresh && (active || prefs.mapIdle || prefs.hudPortrait || tk % 5 == 0)) sendPos()   // khong dan: 1 lan/giay de HUD hien o "NAV" + biet huong doc
             if (tk % 5 == 0) {
@@ -577,7 +579,7 @@ object Core {
         o.put("waze", if (prefs.srcWaze) waze.status else "tắt").put("wazeOk", prefs.srcWaze && waze.ok)
         val age = if (wzAt > 0) ((SystemClock.elapsedRealtime() - wzAt) / 1000).toInt() else -1
         o.put("wzDiag", if (age < 0) "chưa nhận gói nào" else "gói #$wzN · ${age}s trước · biển ${if (wzLim > 0) wzLim else "không có"} · ${if (wzAlert != "E1|-") "có cảnh báo" else "không cảnh báo"} · Waze ${if (wzNav) "đang dẫn" else "không dẫn"}")
-        o.put("gm", GmapsListener.fresh()?.let { "${it.dist} m ${it.street}" } ?: "").put("active", active).put("sim", sim).put("simKmh", simKmh).put("arrived", arrived).put("off", offRoute).put("rerouting", rerouting)
+        o.put("gm", GmapsListener.fresh()?.let { "${it.dist} m ${it.street}" } ?: "").put("active", active).put("sim", sim).put("simKmh", simKmh).put("simMul", simMul).put("arrived", arrived).put("off", offRoute).put("rerouting", rerouting)
         if (active) {
             val s = nextStep()
             o.put("turn", s?.turn ?: 1).put("dist", ((s?.at ?: route!!.dist) - along).roundToInt()).put("street", stepName(s))

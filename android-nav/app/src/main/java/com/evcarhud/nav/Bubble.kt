@@ -24,7 +24,7 @@ import kotlin.math.abs
 class Bubble(private val ctx: Context) {
     private val wm = ctx.getSystemService(WindowManager::class.java)!!
     private val d = ctx.resources.displayMetrics.density
-    private val k = d * 1.4f                                // 23/12: bong bong to hon 40%
+    private val k = d * 1.8f                                // 23/12: bong bong to hon (anh Kevin: 1,4 -> 1,8)
     private val h = Handler(Looper.getMainLooper())
     private val view = BubbleView(ctx)
     private val lp = WindowManager.LayoutParams(

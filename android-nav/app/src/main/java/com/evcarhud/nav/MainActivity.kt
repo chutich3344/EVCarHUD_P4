@@ -178,6 +178,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun deviceScan(id: Int) { Thread { cb(id, DeviceScan.run(this@MainActivity)) }.start() }
         @JavascriptInterface fun laneDemo(view: String) = runOnUiThread { Core.laneDemo(if (view == "P") 'P' else 'T') }
         @JavascriptInterface fun hudAuto() = runOnUiThread { Core.hudAuto() }
+        @JavascriptInterface fun simRate(m: Int) = Core.simRate(m)
         @JavascriptInterface fun simSpeed(d: Int) = runOnUiThread { Core.simSpeed(d) }
         @JavascriptInterface fun overlayOk(): Boolean = Settings.canDrawOverlays(this@MainActivity)
         @JavascriptInterface fun overlayPerm() = runOnUiThread {
