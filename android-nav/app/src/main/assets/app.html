@@ -127,7 +127,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
 .maplibregl-ctrl-attrib{font-size:10px}
 .modal{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;padding:16px;z-index:20}
 .modal.on{display:flex}.modal .card{width:100%}
-/* 23/12 mat khau cam kieu Runway OTP (Fragma UI): bang lat split-flap, tu dien, noi xong may bay cat canh */
+/* 23/12 mat khau cam kieu Runway OTP (Fragma UI): bang lat split-flap tu dien 12345678, sai thi xoa + nhap tay */
 .rw{position:relative;margin:12px 0 4px;padding:12px 10px 10px;border-radius:16px;background:#0B0D12;border:1px solid #23262F}
 .rwh{display:flex;justify-content:space-between;font-size:10.5px;font-weight:800;line-height:1;letter-spacing:1.6px;color:#7D8494;margin-bottom:9px}
 .rwh b{color:#F2C94C;font-weight:700}.rw.ok .rwh b{color:#22C55E}.rw.bad .rwh b{color:#FF5A5F}
@@ -140,10 +140,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
 .rw.ok .fl{color:#22C55E;background:linear-gradient(#10261A 50%,#0D2015 50%)}
 .rw.bad .flap{animation:shk .35s}.rw.bad .fl{color:#FF8A8A}
 @keyframes shk{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
-.rway{position:relative;height:26px;margin-top:10px;border-top:2px dashed #2A2D36}
-.rway i{position:absolute;left:4px;top:2px;font-style:normal;font-size:18px;transition:transform 1.2s cubic-bezier(.5,0,.8,.4),opacity 1.2s}
-.rw.ok .rway i{transform:translate(230px,-26px) rotate(-14deg);opacity:0}
-.rway small{position:absolute;right:0;top:6px;font-size:10.5px;font-weight:800;line-height:1;letter-spacing:1.4px;color:#7D8494}
+.rwm{min-height:18px;margin-top:9px;text-align:center;font-size:13px;font-weight:600;color:#9AA1AE}.rw.bad .rwm{color:#FF6B6B}.rw.ok .rwm{color:#22C55E}
 #pwI{position:absolute;inset:0;opacity:0;margin:0;min-height:0;height:100%;border:0}
 #pwB{display:none}#pw.ask #pwB{display:block}#pw:not(.ask) #pwI{pointer-events:none}
 .pl mark{background:none;color:#9EF0C0}
@@ -323,7 +320,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
   <h3 id="pwT">Mật khẩu Wi-Fi camera</h3><div class="hint" id="pwH"></div>
   <div class="rw" id="rw"><div class="rwh"><span id="rwG">CỔNG CAM</span><b id="rwS">ĐANG NỐI</b></div>
     <div class="flap" id="flap"></div>
-    <div class="rway"><i>✈</i><small id="rwL">MẬT KHẨU Wi-Fi</small></div>
+    <div class="rwm" id="rwL"></div>
     <input id="pwI" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="32"></div>
   <div id="pwB"><button class="go" onclick="pwOk()">Nối</button><button class="go sec" onclick="qrOpen()">▣ Quét mã QR Wi-Fi</button><button class="go sec" onclick="pwClose()">Huỷ</button></div></div></div>
 <div class="modal" id="qr" style="padding:0;align-items:stretch"><video id="qrV" playsinline muted style="width:100%;height:100%;object-fit:cover"></video>
@@ -607,24 +604,25 @@ function flapSet(t,cur){const n=Math.min(12,Math.max(8,t.length+(cur?1:0))),f=$(
 function flapRoll(t){const tok=++flTok;flapSet('');return new Promise(res=>{let i=0;const step=()=>{if(tok!==flTok)return res();
   if(i>=t.length)return res();let k=0;const roll=()=>{if(tok!==flTok)return res();const cur=t.slice(0,i)+(k<3?FLC[Math.random()*FLC.length|0]:t[i]);flapSet(cur);
     if(k++<3)setTimeout(roll,45);else{i++;setTimeout(step,40)}};roll()};step()})}
-function rwState(cls,s,l){$('rw').className='rw'+(cls?' '+cls:'');$('rwS').textContent=s;if(l)$('rwL').textContent=l}
+function flapWipe(t){const tok=++flTok;return new Promise(res=>{let n=t.length;const st=()=>{if(tok!==flTok||n<=0)return res();flapSet(t.slice(0,--n));setTimeout(st,60)};setTimeout(st,450)})}
+function rwState(cls,s,l){$('rw').className='rw'+(cls?' '+cls:'');$('rwS').textContent=s;$('rwL').textContent=l||''}
 function pwOpen(ssid,ask){$('pwT').textContent=ask?'Không nối được '+ssid:'Đang nối '+ssid;$('rwG').textContent=('CỔNG '+ssid).toUpperCase().slice(0,22);
   $('pw').classList.toggle('ask',!!ask);$('pw').classList.add('on')}
-$('pwI').addEventListener('input',e=>{flapSet(e.target.value,1);rwState('','NHẬP TAY','MẬT KHẨU Wi-Fi')});
+$('pwI').addEventListener('input',e=>{flapSet(e.target.value,1);rwState('','NHẬP TAY','Gõ mật khẩu rồi bấm Nối')});
 $('pwI').addEventListener('keydown',e=>{if(e.key==='Enter')pwOk()});
 function camPassFor(ssid){return pv('camSsid','')===ssid&&pv('camPass','')?pv('camPass',''):'12345678'}
 async function camGo(ssid,pass,typed){camTry=ssid;$('camNow').textContent='Đang nối '+ssid+'…';
   if(pass==='12345678')pass=camPassFor(ssid);
-  if(pass){pwOpen(ssid,false);$('pwH').textContent=typed?(typed===2?'Tự điền mật khẩu từ mã QR…':'Nối bằng mật khẩu vừa nhập…'):'Tự điền mật khẩu '+(pass!=='12345678'?'đã lưu':'mặc định')+' của camera…';rwState('','TỰ ĐIỀN','MẬT KHẨU Wi-Fi');$('pwI').value='';$('pwI').blur();
-    await flapRoll(pass);rwState('','ĐANG NỐI','CHỜ CẤT CÁNH')}
+  if(pass){pwOpen(ssid,false);$('pwH').textContent=typed?(typed===2?'Tự điền mật khẩu từ mã QR…':'Nối bằng mật khẩu vừa nhập…'):'Tự điền mật khẩu '+(pass!=='12345678'?'đã lưu':'mặc định')+' của camera…';rwState('','TỰ ĐIỀN','');$('pwI').value='';$('pwI').blur();
+    await flapRoll(pass);rwState('','ĐANG NỐI','Đang vào Wi-Fi camera…')}
   const r=await call('camConnect',ssid,pass);
   if(r==='ok'){$('camNow').textContent='✓ '+ssid;$('camList').innerHTML='';camOk=null;setP('camSsid',ssid);if(pass)setP('camPass',pass);if(/^mirror/i.test(ssid))setP('camBrand','mirror');else if(/70mai/i.test(ssid))setP('camBrand','70mai');$('pCam').value=pv('camBrand','70mai');
-    if(pass){rwState('ok','ĐÃ NỐI ✓','CẤT CÁNH');$('pwT').textContent='Đã nối '+ssid;$('pwH').textContent='Đã vào Wi-Fi camera';setTimeout(pwClose,1500)}else pwClose();toast('Đã nối '+ssid)}
+    if(pass){rwState('ok','ĐÃ NỐI ✓','Đã vào Wi-Fi camera');$('pwT').textContent='Đã nối '+ssid;$('pwH').textContent='';setTimeout(pwClose,1200)}else pwClose();toast('Đã nối '+ssid)}
   else if(r==='old'){pwClose();toast('Android 9 trở xuống: chọn mạng camera trong Wi-Fi');Android.openWifi()}
   else if(r==='timeout'){pwClose();$('camNow').textContent='Chưa lên hình';toast('Vào được Wi-Fi nhưng 35 giây chưa có hình. Bấm “Xem camera” để xem nhật ký.')}
-  else{$('camNow').textContent='Chưa nối';pwOpen(ssid,true);rwState('bad','SAI MẬT KHẨU','CHẠM BẢNG ĐỂ NHẬP');
-    $('pwH').textContent=pass?'Mật khẩu tự điền không đúng. Chạm vào bảng để nhập mật khẩu khác, hoặc quét mã QR trên camera / trong app hãng.':'Chạm vào bảng để nhập mật khẩu, hoặc quét mã QR.';
-    $('pwI').value='';setTimeout(()=>{flapSet('',1);$('pwI').focus()},400)}}
+  else{$('camNow').textContent='Chưa nối';pwOpen(ssid,true);rwState('bad','SAI MẬT KHẨU','Sai mật khẩu · chạm bảng để nhập tay');
+    $('pwH').textContent='Mật khẩu '+(pass||'')+' không đúng. Nhập tay mật khẩu khác hoặc quét mã QR trên camera.';
+    $('pwI').value='';flapWipe(pass||'').then(()=>{flapSet('',1);$('pwI').focus()})}}
 function pwOk(){const p=$('pwI').value.trim();if(p.length<8)return toast('Mật khẩu Wi-Fi tối thiểu 8 ký tự');$('pwI').blur();camGo(camTry,p,1)}
 function pwClose(){flTok++;$('pw').classList.remove('on','ask')}
 let qrStream=null,qrTimer=0;

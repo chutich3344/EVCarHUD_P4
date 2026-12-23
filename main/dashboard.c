@@ -227,7 +227,9 @@ static lv_obj_t *snd_row, *snd_sw, *vol_card, *vol_minus, *vol_plus, *lbl_vol, *
 static lv_obj_t *wk_card, *wk_minus, *wk_plus, *lbl_wk, *wk_bar, *wk_fill;   /* do nhay goi "Mi Mi" 1..5 */
 static int wk_sens = 3;
 static void (*wake_cb)(int);
-static lv_obj_t *src_card[2], *lbl_src_st[2], *lbl_mac, *lbl_ble;
+static lv_obj_t *src_card[2], *lbl_src_st[2], *lbl_mac, *lbl_ble, *wifi_row, *wifi_sub;
+static int wifi_st;                                                /* dinh nghia day du o phan man cho */
+static char wifi_ssid[33];
 static lv_obj_t *lbl_sys[4];
 static lv_obj_t *rb_scr, *rb_tile, *lbl_rb_title, *lbl_rb_mac;
 static lv_timer_t *set_tmr;
@@ -559,6 +561,18 @@ static bool on_highway(void)
 
 
 static void render_all(void);
+static void wifi_row_render(void)
+{
+    if (!wifi_sub) return;
+    char b[64];
+    if (wifi_st == UI_WIFI_CONNECTED) snprintf(b, sizeof b, "Đã kết nối %.32s", wifi_ssid);
+    else if (wifi_st == UI_WIFI_CONNECTING) snprintf(b, sizeof b, "Đang kết nối %.32s…", wifi_ssid);
+    else if (wifi_st == UI_WIFI_OFF) snprintf(b, sizeof b, "Đang tắt · chạm để bật");
+    else snprintf(b, sizeof b, "Chưa kết nối · chạm để chọn mạng");
+    lv_label_set_text(wifi_sub, b);
+    lv_obj_set_style_text_color(wifi_sub, wifi_st == UI_WIFI_CONNECTED ? S_GREEN3 : S_MUT, 0);
+}
+
 static void settings_render(void);
 static void render_standby(void);
 static void render_standby_port(void);
@@ -2284,6 +2298,7 @@ static int focus_items(lv_obj_t **out)
     case PG_LINK:
         out[n++] = src_card[0];
         out[n++] = src_card[1];
+        out[n++] = wifi_row;
         break;
     case PG_SYSTEM:
         out[n++] = upd_row;
@@ -2298,7 +2313,7 @@ static int focus_items(lv_obj_t **out)
 static void focus_render(void)
 {
     lv_obj_t *all[] = {set_tab[0], set_tab[1], set_tab[2], set_tab[3], mode_card[0], mode_card[1], mode_card[2], rot_row, cam_row,
-                       snd_row, vol_minus, vol_plus, wk_minus, wk_plus, src_card[0], src_card[1], upd_row, set_close};
+                       snd_row, vol_minus, vol_plus, wk_minus, wk_plus, src_card[0], src_card[1], wifi_row, upd_row, set_close};
     for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) lv_obj_set_style_outline_width(all[i], 0, 0);
     if (set_focus < 0) return;
     lv_obj_t *it[10];
@@ -2383,6 +2398,7 @@ static void settings_render(void)
         lv_obj_set_style_text_color(lbl_src_st[i], on ? S_GREEN3 : S_MUT, 0);
     }
     lv_label_set_text_fmt(lbl_mac, "MAC Bluetooth  %s", mac_txt[0] ? mac_txt : "--");
+    wifi_row_render();
     /* He thong */
     lv_label_set_text_fmt(lbl_sys[0], "Phiên bản  %s", ver_txt[0] ? ver_txt : "--");
     lv_label_set_text_fmt(lbl_sys[2], "Nguồn dữ liệu  %s", src == UI_SRC_GOFA ? "GOFA" : "Waze Mod");
@@ -2451,6 +2467,7 @@ static void on_set_btn(lv_event_t *e)
         }
     if (o == rot_row) { ui_rotate(); return; }
     if (o == upd_row) { ota_open(); return; }
+    if (o == wifi_row) { ui_open_wifi(); return; }          /* 23/12: trang Wi-Fi (truoc chi mo tu man cho) */
     if (o == cam_row) {
         settings_close();
         if (cam_cb) cam_cb();
@@ -2623,7 +2640,7 @@ static void build_settings(void)
     /* Ket noi: Waze Mod | GOFA */
     p = set_page_obj[PG_LINK];
     static const char *const names[2] = {"Waze Mod", "GOFA"};
-    int cw = (SET_W - 24 - 10) / 2, ch = 160;
+    int cw = (SET_W - 24 - 10) / 2, ch = P ? 160 : 140;
     for (int i = 0; i < 2; i++) {
         src_card[i] = mk_card(p, i * (cw + 10), 0, cw, ch, 16);
         clickable(src_card[i]);
@@ -2639,7 +2656,18 @@ static void build_settings(void)
     lv_obj_set_style_text_color(lbl_mac, S_MUT, 0);
     lbl_ble = mk_label_w(p, &ui_font_sm12, 0, ch + 30, SET_W - 24, LV_TEXT_ALIGN_CENTER);
     lv_obj_set_style_text_color(lbl_ble, S_MUT, 0);
-    lv_label_set_text(lbl_ble, "Tự nhận: mở Waze Mod hoặc GOFA, HUD tự chuyển");
+    lv_label_set_text(lbl_ble, P ? "Mở Waze Mod hoặc GOFA, HUD tự nhận" : "Tự nhận: mở Waze Mod hoặc GOFA, HUD tự chuyển");
+    show(lbl_ble, P);                                             /* ngang: nhuong cho cho hang Wi-Fi */
+    {                                                             /* 23/12: hang Wi-Fi -> trang Wi-Fi (do mang, nhap mat khau) */
+        const int WY = P ? ch + 56 : ch + 30, WH = P ? 64 : 50;
+        wifi_row = mk_setting_row(p, WY, WH, "Wi-Fi", "", NULL);
+        wifi_sub = lv_obj_get_child(wifi_row, 2);
+        lv_label_set_long_mode(wifi_sub, LV_LABEL_LONG_DOT);
+        lv_obj_set_width(wifi_sub, SET_W - 24 - 16 - 40);
+        l = mk_label(wifi_row, &lv_font_montserrat_14, SET_W - 24 - 2 - 12 - 14, (WH - 2 - 16) / 2, LV_SYMBOL_RIGHT);
+        lv_obj_set_style_text_color(l, S_MUT, 0);
+        clickable(wifi_row);
+    }
 
     /* He thong: thong tin + hang "Cap nhat firmware" (mo man cap nhat OTA) */
     p = set_page_obj[PG_SYSTEM];
@@ -2702,7 +2730,7 @@ static void settings_open(void)
         int w = lv_display_get_horizontal_resolution(d), h = lv_display_get_vertical_resolution(d);
         if ((w != SET_W || h != SET_H) && !ota_lock) {
             lv_obj_delete(set_scr);
-            set_scr = NULL; ota_scr = NULL; rb_scr = NULL; rb_tile = NULL;
+            set_scr = NULL; ota_scr = NULL; rb_scr = NULL; rb_tile = NULL; wifi_row = wifi_sub = NULL;
             build_settings();
         }
     }

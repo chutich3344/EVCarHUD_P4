@@ -150,6 +150,39 @@ int main(int argc, char **argv)
     if (force >= 0) ui_set_mode(force);
     run(400);
     navmap_init();                                 /* 22/12 man ban do (tren board: main.c) */
+    if (getenv("WFDOC")) {                          /* 23/12: Cai dat > Ket noi > Wi-Fi khi HUD doc -> wfd_*.bmp */
+        board_set_portrait(true);
+        ui_set_source(UI_SRC_WAZE);
+        ui_set_mac("B0:A6:04:98:40:82");
+        ui_wifi_set_state(UI_WIFI_CONNECTED, "iPhone của Kevin");
+        ui_open_settings_page(2);
+        run(400);
+        snprintf(p, sizeof p, "%s/wfd_1_ket_noi.bmp", dir); save_bmp(p);
+        ui_wifi_set_state(UI_WIFI_IDLE, "");
+        run(100);
+        snprintf(p, sizeof p, "%s/wfd_1b_chua_noi.bmp", dir); save_bmp(p);
+        ui_open_wifi();
+        run(300);
+        snprintf(p, sizeof p, "%s/wfd_2_dang_do.bmp", dir); save_bmp(p);
+        ui_wifi_ap_t aps[6] = {{"iPhone của Kevin", -48, true, true}, {"EVCar-Garage", -60, true, true},
+                               {"70mai_M310 Plus 3K_b37f", -66, true, false}, {"Cafe Highlands", -72, true, false},
+                               {"VNPT-Free", -80, false, false}, {"FPT Telecom 5G", -82, true, false}};
+        ui_wifi_scan_done(aps, 6);
+        run(300);
+        snprintf(p, sizeof p, "%s/wfd_3_danh_sach.bmp", dir); save_bmp(p);
+        ui_wifi_test_pass("Cafe Highlands", "evcar2026", false);
+        run(300);
+        snprintf(p, sizeof p, "%s/wfd_4_mat_khau.bmp", dir); save_bmp(p);
+        ui_wifi_test_join();
+        run(400);
+        snprintf(p, sizeof p, "%s/wfd_5_dang_noi.bmp", dir); save_bmp(p);
+        ui_wifi_set_state(UI_WIFI_CONNECTED, "Cafe Highlands");
+        run(400);
+        snprintf(p, sizeof p, "%s/wfd_6_da_noi.bmp", dir); save_bmp(p);
+        run(2600);
+        snprintf(p, sizeof p, "%s/wfd_7_ve_cai_dat.bmp", dir); save_bmp(p);
+        exit(0);
+    }
     if (getenv("ARRDOC")) {                         /* 23/12: man "Ban da den noi" khi HUD doc */
         board_set_portrait(true);
         ui_set_signal(true); ui_set_phone(true); ui_set_waze(true);
