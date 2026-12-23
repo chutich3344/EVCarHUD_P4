@@ -919,8 +919,11 @@ static void dr_render(void)
             lv_obj_set_width(dr_ln[i], cw);
             lv_obj_set_style_bg_color(dr_ln[i], hx(rec ? DRC(0x14532D, 0xDCFCE7) : DRC(0x1C1D24, 0xEEF1F5)), 0);
             lv_obj_set_style_border_color(dr_ln[i], hx(rec ? DRC(0x22C55E, 0x16A34A) : DRC(0x2A2D38, 0xD5DAE1)), 0);
+            /* 23/12 anh Kevin: moi o CHI 1 mui ten (khoi chong 2 vach kho nhin): lan nen di -> huong duoc chon; lan khac -> di thang neu co */
+            uint8_t sel = nv.ln_sel[i] & nv.ln_dir[i], one = sel ? sel : (nv.ln_dir[i] & 1u) ? 1u : nv.ln_dir[i];
+            one &= (uint8_t)-one;                        /* giu 1 bit */
             for (int k = 0; k < 8; k++) {
-                bool on = nv.ln_dir[i] & (1u << k), pick = nv.ln_sel[i] & (1u << k);
+                bool on = one & (1u << k), pick = sel & (1u << k);
                 hide(dr_lni[i][k], !on);
                 if (!on) continue;
                 lv_obj_set_x(dr_lni[i][k], (cw - 4 - 40) / 2);
