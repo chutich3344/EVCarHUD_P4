@@ -10,7 +10,7 @@ import java.net.URLEncoder
 data class Wp(val lat: Double, val lon: Double, val name: String)
 
 /** Buoc re: o met thu `at` tinh tu dau tuyen, ma re HLP (dung chung voi D1 / mui ten HUD). */
-data class Step(val at: Double, val turn: Int, val exit: Int, val name: String)
+data class Step(val at: Double, val turn: Int, val exit: Int, val name: String, val ramp: Boolean = false)
 
 /** Tuyen: diem [lat,lon,...], quang duong cong don, buoc re, moc het tung chang (diem dung). */
 class Route(val pts: DoubleArray, val steps: List<Step>, val dist: Double, val dur: Double, val legEnds: List<Double>, val label: String) {
@@ -156,7 +156,7 @@ object Router {
                     val name = s.optString("name").ifEmpty { s.optString("ref") }
                     if (s.optString("ref").let { it.startsWith("CT") || it.startsWith("AH") }) hw += s.optDouble("distance", 0.0)
                     if (trn > 0 && !(type == "arrive" && li < legs.length() - 1))
-                        steps += Step(acc, trn, if (type.startsWith("roundabout") || type == "rotary") m.optInt("exit", 0) else 0, name)
+                        steps += Step(acc, trn, if (type.startsWith("roundabout") || type == "rotary") m.optInt("exit", 0) else 0, name, type == "off ramp")
                     acc += s.optDouble("distance", 0.0)
                 }
                 legEnds += acc
@@ -199,9 +199,11 @@ object Router {
     }
 
     /** Duong pho trong ban kinh r met quanh (lat, lon) tu Overpass, gom ca toc do toi da. */
+    @Volatile var lastRest: List<DoubleArray> = emptyList()      // tram dung nghi lan tai duong pho gan nhat (online)
     fun ways(lat: Double, lon: Double, r: Int): List<Way> {
+        lastRest = emptyList()
         Offline.graph?.takeIf { it.covers(lat, lon) }?.let { return it.ways(lat, lon, r) }
-        val q = "[out:json][timeout:20];way(around:$r,$lat,$lon)[highway~\"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$\"];out tags geom;"
+        val q = "[out:json][timeout:20];way(around:$r,$lat,$lon)[highway~\"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$\"];out tags geom;nwr(around:$r,$lat,$lon)[highway~\"^(services|rest_area)$\"];out tags center;"
         // may chu chinh hay bao 429/504 luc dong: thu lan luot cac may chu Overpass khac
         var j: JSONObject? = null
         var err: Exception? = null
@@ -212,11 +214,18 @@ object Router {
         if (j == null) throw err ?: Exception("Overpass")
         val els = j.optJSONArray("elements") ?: return emptyList()
         val out = ArrayList<Way>()
+        val rest = ArrayList<DoubleArray>()
         for (i in 0 until els.length()) {
             val e = els.getJSONObject(i)
             val g = e.optJSONArray("geometry") ?: continue
             val t = e.optJSONObject("tags") ?: JSONObject()
             val hw = t.optString("highway")
+            if (hw == "services" || hw == "rest_area") {                  // 23/12: tram dung nghi tren cao toc
+                val c = e.optJSONObject("center")
+                val la = c?.optDouble("lat") ?: e.optDouble("lat", Double.NaN); val lo = c?.optDouble("lon") ?: e.optDouble("lon", Double.NaN)
+                if (!la.isNaN() && !lo.isNaN()) rest += doubleArrayOf(la, lo)
+                continue
+            }
             if (hw == "service" && t.optString("service").isNotEmpty()) continue    // bai xe, loi di rieng
             val cls = when {
                 hw.startsWith("motorway") || hw.startsWith("trunk") -> 2
@@ -229,6 +238,7 @@ object Router {
             out += Way(cls, la, lo, ms, t.optString("name").ifEmpty { t.optString("ref") }, t.optString("oneway") == "yes", hw.startsWith("motorway"),
                 t.optString("minspeed").takeWhile { it.isDigit() }.toIntOrNull() ?: 0)
         }
+        lastRest = rest
         return out
     }
 }

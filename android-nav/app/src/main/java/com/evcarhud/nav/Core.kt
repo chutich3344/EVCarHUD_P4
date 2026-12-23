@@ -346,7 +346,8 @@ object Core {
     private var hudRx = DoubleArray(0); private var hudRy = DoubleArray(0)
     private var hudSeg = 0
     private var osmLim = 0; private var osmEst = false
-    private var osmHw = false; private var osmMin = 0          // 23/12: dang tren cao toc (OSM motorway) + toc do toi thieu
+    private var osmHw = false; private var osmMin = 0; private var hwTag = 0   // hwTag 0 CAO TOC, 1 LOI RA, 2 TRAM DUNG
+    private var rests: List<DoubleArray> = emptyList()          // 23/12: dang tren cao toc (OSM motorway) + toc do toi thieu
 
     private fun le16(b: ByteArray, o: Int, v: Int) { b[o] = v.toByte(); b[o + 1] = (v shr 8).toByte() }
     private fun le32(b: ByteArray, o: Int, v: Int) { for (i in 0..3) b[o + i] = (v shr (8 * i)).toByte() }
@@ -380,31 +381,34 @@ object Core {
         val pw = preWays
         if (pw != null && Geo.dist(preLat, preLon, lat, lon) < 500) {
             preWays = null; roadsAt = now; roadsLat = preLat; roadsLon = preLon
-            roadsInfo = "${pw.size} đoạn đường phố"; ways = pw; sendWays(dd > 1500); return
+            roadsInfo = "${pw.size} đoạn đường phố"; ways = pw; rests = preRest; sendWays(dd > 1500); return
         }
         roadsBusy = true; roadsAt = now
         val la = lat; val lo = lon
         ioRoads.execute {
             var e: String? = null
             val w = try { Router.ways(la, lo, 1500) } catch (x: Exception) { e = x.message ?: x.javaClass.simpleName; null }
+            val rs = Router.lastRest
             main.post {
                 roadsBusy = false
                 if (w == null) { roadsInfo = "lỗi tải đường phố ($e)"; roadsAt = SystemClock.elapsedRealtime() - 5000; return@post }
                 roadsInfo = "${w.size} đoạn đường phố"
                 roadsLat = la; roadsLon = lo
-                ways = w
+                ways = w; rests = rs
                 sendWays(Geo.dist(la, lo, lastWaysLat, lastWaysLon) > 1500)
             }
         }
     }
 
+    private var preRest: List<DoubleArray> = emptyList()
     private var preWays: List<Way>? = null; private var preLat = 0.0; private var preLon = 0.0
     private fun prefetchRoads(la: Double, lo: Double) {
         if (hasFix && Geo.dist(la, lo, lat, lon) < 500) return
         if (preWays != null && Geo.dist(la, lo, preLat, preLon) < 300) return
         ioRoads.execute {
             val w = try { Router.ways(la, lo, 1500) } catch (_: Exception) { null }
-            if (w != null) main.post { preWays = w; preLat = la; preLon = lo }
+            val rs = Router.lastRest
+            if (w != null) main.post { preWays = w; preRest = rs; preLat = la; preLon = lo }
         }
     }
     private var lastWaysLat = 0.0; private var lastWaysLon = 0.0
@@ -540,6 +544,19 @@ object Core {
         osmEst = false
         osmHw = near >= 0 && ways[near].fast
         osmMin = if (osmHw) ways[near].minspeed.takeIf { it > 0 } ?: 60 else 0     // cao toc VN: toi thieu 60 neu OSM khong ghi
+        hwTag = 0
+        if (osmHw) {
+            val ns = nextStep()
+            if (active && ns != null && ns.ramp && ns.at - along < 1500) hwTag = 1
+            else {
+                val hr = Math.toRadians(brg); val sh = sin(hr); val chh = cos(hr)
+                for (r in rests) {
+                    val dx = e.x(r[1]) - px; val dy = e.y(r[0]) - py
+                    val fw = dx * sh + dy * chh
+                    if (fw in 0.0..2000.0 && abs(dx * chh - dy * sh) < 400) { hwTag = 2; break }
+                }
+            }
+        }
         if (lim == 0 && near >= 0 && !ways[near].fast) {      // OSM khong ghi: theo luat VN (khu dan cu) 50, duong doi 60
             val w = ways[near]
             lim = if (w.oneway && w.cls >= 1) 60 else 50
@@ -564,7 +581,7 @@ object Core {
             }
         }
         val p = ByteArray(19); p[0] = 'P'.code.toByte()
-        p[17] = osmMin.coerceIn(0, 255).toByte(); p[18] = (if (osmHw) 1 else 0).toByte()   // 23/12: byte17 toc do toi thieu, byte18 bit0 cao toc (fw cu chi doc 17 byte)
+        p[17] = osmMin.coerceIn(0, 255).toByte(); p[18] = ((if (osmHw) 1 else 0) or (hwTag shl 1)).toByte()   // 23/12: byte17 toc do toi thieu, byte18 bit0 cao toc (fw cu chi doc 17 byte)
         le32(p, 1, (x * 100).roundToInt()); le32(p, 5, (y * 100).roundToInt())
         le16(p, 9, ((hdgOut() % 360) * 100).roundToInt()); le16(p, 11, (kmh * 10).roundToInt().coerceIn(0, 65000))
         le16(p, 13, idx); p[15] = limitNow().coerceIn(0, 255).toByte(); p[16] = ((if (active) 1 else 0) or (if (prefs.mapIdle) 2 else 0) or (if (prefs.hudPortrait) 4 else 0) or (if (limitEst()) 8 else 0) or (if (prefs.hudTheme >= 0) (prefs.hudTheme + 1) shl 4 else 0)).toByte()   // bit4-5: 1 tu dong 2 ngay 3 dem   // bit1: ban do ca khi khong dan, bit2: HUD doc
@@ -646,7 +663,7 @@ object Core {
     // ------------------------------------------------------------ trang thai cho giao dien
     fun stateJson(): JSONObject {
         val o = JSONObject()
-        o.put("fix", hasFix).put("lat", lat).put("lon", lon).put("brg", hdgOut()).put("kmh", kmh.roundToInt()).put("lim", limitNow()).put("limEst", limitEst()).put("hw", osmHw).put("minLim", osmMin)
+        o.put("fix", hasFix).put("lat", lat).put("lon", lon).put("brg", hdgOut()).put("kmh", kmh.roundToInt()).put("lim", limitNow()).put("limEst", limitEst()).put("hw", osmHw).put("minLim", osmMin).put("hwTag", hwTag)
         o.put("hud", hud.state).put("hudName", prefs.hudName).put("hudOk", hud.ready).put("hudMap", hud.hasMap).put("backlog", hud.backlog)
         o.put("waze", if (prefs.srcWaze) waze.status else "tắt").put("wazeOk", prefs.srcWaze && waze.ok)
         val age = if (wzAt > 0) ((SystemClock.elapsedRealtime() - wzAt) / 1000).toInt() else -1

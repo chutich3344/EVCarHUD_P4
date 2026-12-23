@@ -3785,6 +3785,7 @@ static void apply_nav(void)
  * Toi noi (lenh re 17 "den noi" con <= 30 m, hoac het dan duong ngay sau lenh den noi): bang "Ban da den noi" nam yen
  * cho toi khi nguoi dung cham "Ket thuc" (hoac Waze bat dau lo trinh moi). */
 #define NAV_HOLD_MS 120000                                       /* mat tin hieu dien thoai */
+static bool nav_loss;
 #define NAV_GLITCH_MS 3000                                       /* Waze bao het dan duong khi van noi */
 #define ARRIVE_M 30
 static uint32_t wz_lost_tick, wz_hold_ms;
@@ -3851,7 +3852,6 @@ static void nav_hold_cb(lv_timer_t *t)
         route_set("", 0, 0);
         apply_nav();
     }
-    if (wz_hold && !sig_ok) wz_hold_ms = NAV_HOLD_MS;             /* mat han tin hieu: giu 2 phut */
     if (wz_hold && !arr_box && lv_tick_elaps(wz_lost_tick) > wz_hold_ms) {   /* het thoi gian giu: bo */
         wz_on = wz_hold = false;
         apply_nav();
@@ -3888,8 +3888,10 @@ void ui_set_nav(bool active, int turn, int dist_m, int exit_n, const char *stree
             wz_hold = true;                                       /* giu man dan duong, cho dien thoai gui lai */
             wz_lost_tick = lv_tick_get();
             /* van co tin hieu ma Waze bao het dan duong (huy lo trinh / chop tat): chi giu 3 s; mat tin hieu: 2 phut */
-            wz_hold_ms = sig_ok ? NAV_GLITCH_MS : NAV_HOLD_MS;
-        } else if (wz_hold && sig_ok && wz_hold_ms == NAV_HOLD_MS) {   /* dien thoai gui lai, xac nhan het dan duong */
+            /* 23/12: Waze/GOFA van gui goi ma bao het dan (anh tat dan duong): chi giu 3 s. Truoc dua vao sig_ok
+             * (GOFA khong dat) nen giu the re toi 2 phut. Mat ket noi that thi ui_set_signal(false) dat 2 phut. */
+            wz_hold_ms = nav_loss ? NAV_HOLD_MS : NAV_GLITCH_MS;
+        } else if (wz_hold && !nav_loss && wz_hold_ms == NAV_HOLD_MS) {   /* dien thoai gui lai, xac nhan het dan duong */
             wz_hold_ms = NAV_GLITCH_MS;
             wz_lost_tick = lv_tick_get();
         }
@@ -4023,7 +4025,9 @@ void ui_set_signal(bool ok)
         stop_tick = 0;
         ui_set_speed(-1);
         ui_set_speed_limit(0);
+        nav_loss = true;                                          /* mat tin hieu: giu man dan duong 2 phut */
         ui_set_nav(false, 0, -1, 0, "", 0);
+        nav_loss = false;
         ui_set_route("", 0, 0);
         ui_set_alerts(NULL, 0);
     }

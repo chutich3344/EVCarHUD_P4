@@ -91,7 +91,8 @@ static lv_obj_t *wc, *wc_ico, *wc_t, *wc_m, *wc_hd;
 #define BLK_TOP 108
 #define BLK_AL 76
 #define BLK_HW 42                       /* 23/12: hang "CAO TOC" + bien toi thieu */
-static lv_obj_t *hwr, *hw_mn, *hw_mnv;
+static lv_obj_t *hwr, *hw_mn, *hw_mnv, *hw_t;
+static int hw_tag;                      /* 0 CAO TOC, 1 LOI RA, 2 TRAM DUNG */
 static int min_kmh;
 static bool hw_on;
 static lv_obj_t *pill_st, *pill_eta, *ban, *ban_t;
@@ -513,6 +514,9 @@ static void overlay_map(void)
     bool hw = hw_on && mode == 1;                 /* 23/12: dang tren cao toc (app: OSM motorway) */
     hide(hwr, !hw);
     if (hw) {
+        static const char *const HWT[] = {"CAO TỐC", "LỐI RA", "TRẠM DỪNG"};
+        lv_label_set_text(hw_t, HWT[hw_tag < 3 ? hw_tag : 0]);
+        lv_obj_center(hw_t);
         hide(hw_mn, min_kmh <= 0);
         snprintf(b, sizeof b, "%d", min_kmh % 1000);
         lv_label_set_text(hw_mnv, b);
@@ -959,10 +963,10 @@ void navmap_init(void)
     lv_obj_set_style_border_width(hwr, 1, 0);
     lv_obj_set_style_border_color(hwr, hx(0x1E2430), 0);
     {
-        lv_obj_t *c = box(hwr, 6, 7, 96, 28, 6, 0x0B8F4D, LV_OPA_COVER);
-        lv_obj_t *t = lbl(c, &ui_font_txt16, 0xFFFFFF);
-        lv_label_set_text(t, "CAO TỐC");
-        lv_obj_center(t);
+        lv_obj_t *c = box(hwr, 6, 7, 104, 28, 6, 0x0B8F4D, LV_OPA_COVER);
+        hw_t = lbl(c, &ui_font_txt16, 0xFFFFFF);
+        lv_label_set_text(hw_t, "CAO TỐC");
+        lv_obj_center(hw_t);
     }
     hw_mn = box(hwr, BLK_W - 6 - 6 - 36, 3, 36, 36, LV_RADIUS_CIRCLE, 0x1565D8, LV_OPA_COVER);
     lv_obj_set_style_border_width(hw_mn, 2, 0);
@@ -1166,8 +1170,9 @@ void navmap_on_bin(const uint8_t *b, size_t n)
         pflags = b[16];
         min_kmh = n >= 19 ? b[17] : 0;                  /* 23/12: byte17 toc do toi thieu, byte18 bit0 cao toc */
         hw_on = n >= 19 && (b[18] & 1);
+        hw_tag = n >= 19 ? (b[18] >> 1) & 3 : 0;
 #ifndef ESP_PLATFORM
-        if (getenv("NMHW")) { hw_on = true; min_kmh = 60; lim_kmh = 120; }
+        if (getenv("NMHW")) { hw_on = true; min_kmh = 60; lim_kmh = 120; hw_tag = atoi(getenv("NMHW")) - 1; }
 #endif
         {                                       /* 23/12 bit4-5: app chon che do HUD (1 tu dong 2 ngay 3 dem), chi ap khi app doi */
             static int th_last;
