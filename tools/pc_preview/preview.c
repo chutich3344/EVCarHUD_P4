@@ -219,15 +219,22 @@ int main(int argc, char **argv)
         ui_set_mode(UI_MODE_NIGHT);
         ui_set_signal(true); ui_set_phone(true); ui_set_waze(true);
         ui_set_time(9, 41, 1);
+        /* nhu anh anh chup 23/12: Waze chua co GPS / chua co huong re, chua co bien */
+        ui_set_speed_limit(0);
+        ui_set_speed(0);
+        ui_set_nav(true, 0, -1, 0, "Đi đến đường được chỉ dẫn", 0);
+        ui_set_route("14:39", 6900, 16);
+        for (int i = 0; i < 12; i++) run(100);
+        snprintf(p, sizeof p, "%s/drv_p.bmp", dir); save_bmp(p);
         ui_set_speed_limit(60);
-        uint8_t ld[3] = {1, 1, 1 | 32}, ls[3] = {0, 0, 32};
+        uint8_t ld[4] = {128, 1, 1, 1}, ls[4] = {0, 0, 1, 1};
         for (int f = 0; f < 4; f++) {
             int v = f == 0 ? 48 : f == 1 ? 58 : f == 2 ? 67 : 52;
             ui_set_speed(v);
             if (f < 3) {
-                ui_set_nav(true, 3, 430 - f * 140, 0, "Nguyễn Văn Linh", 0);
+                ui_set_nav(true, 3, 430 - f * 140, 0, "Nguyễn Thị Minh Khai", 0);
                 ui_set_route("09:58", 6400 - f * 140, 17);
-                ui_set_lanes(ld, ls, f == 1 ? 0 : 3);
+                ui_set_lanes(ld, ls, f == 1 ? 0 : 4);
             } else ui_set_nav(false, 0, 0, 0, "", 0);
             ui_alert_t al[1] = {{f == 2 ? 2 : 59, 280 - f * 60, -1, 0}};
             ui_set_alerts(al, f == 0 ? 0 : 1);
