@@ -28,6 +28,18 @@ button{cursor:pointer}
 .dot.warn{background:#FFC21A}
 .wp{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 8px;border-radius:14px;width:100%;text-align:left;font-weight:600}
 .wp.act{background:rgba(34,197,94,.18);box-shadow:inset 0 0 0 1px rgba(34,197,94,.6)}
+.wp{position:relative}
+.wp:not(:last-child) .k::after{content:'';position:absolute;left:50%;top:27px;height:20px;border-left:2px dotted #6B7280}
+.wp .k{position:relative}
+.trail{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:12px;font-weight:700;color:#C9D6CE;margin:2px 0 4px}
+.trail i{font-style:normal;color:#6B7280}
+.trail b{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:10px;background:rgba(255,255,255,.08);max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trail b u{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;font-size:10px;color:#000;flex:none}
+.pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid #fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px #000}
+.pin span{transform:rotate(45deg);font-weight:900;font-size:13px}
+#mapCtl{position:absolute;right:12px;top:42%;display:flex;flex-direction:column;gap:8px;z-index:4}
+#mapCtl button{width:46px;height:46px;border-radius:14px;background:rgba(11,13,20,.88);border:1px solid rgba(255,255,255,.18);font-size:24px;font-weight:700;color:#fff}
+#mapCtl button.loc{color:#5CB8FF;border:2px solid #2F9BFF;border-radius:50%}
 .wp .k{flex:none;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#000}
 .wp .t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wp .t.ph{color:#9AA3AE;font-weight:500}
@@ -78,6 +90,10 @@ input.q{width:100%;min-height:46px;border-radius:14px;background:rgba(255,255,25
 .grab span{font-size:13px;font-weight:700;color:#9AA3AE}
 #srch.cl #q,#srch.cl #res,#srch.cl #bView:disabled{display:none}
 #srch:not(.cl) .grab span{display:none}
+.simgo{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;margin-top:10px;padding:8px 10px;border-radius:18px;background:linear-gradient(90deg,rgba(255,176,32,.14),rgba(255,176,32,.04));border:1.5px solid rgba(255,176,32,.55);text-align:left}
+.simgo .ic2{flex:none;width:38px;height:38px;border-radius:12px;background:#FFB020;color:#140A00;display:flex;align-items:center;justify-content:center}
+.simgo .tx{flex:1}.simgo b{display:block;font-size:15px;color:#FFD27A}.simgo small{display:block;font-size:12px;color:#C9D6CE;font-weight:500}
+.simgo .pl2{flex:none;width:34px;height:34px;border-radius:50%;border:1.5px solid #FFB020;color:#FFB020;display:flex;align-items:center;justify-content:center;font-size:13px}
 .simg{display:flex;align-items:center;background:rgba(255,255,255,.08);border-radius:20px;overflow:hidden;flex:1;min-height:40px}
 .simg button{flex:1;min-height:40px;font-weight:800;font-size:14px}.simg span{flex:1.4;text-align:center;font-weight:700;font-size:14px;white-space:nowrap}
 .simg button.on{background:var(--acc);color:#04210F}
@@ -131,6 +147,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
 </style></head>
 <body>
 <div id="map"></div><div id="scrim"></div>
+<div id="mapCtl"><button onclick="map&&map.zoomIn()" aria-label="Phóng to">+</button><button onclick="map&&map.zoomOut()" aria-label="Thu nhỏ">−</button><button class="loc" onclick="locMe()" aria-label="Về vị trí của tôi">◎</button></div>
 
 <!-- TRANG 1: LO TRINH -->
 <div class="page on" id="pg1">
@@ -142,7 +159,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
       <button class="ic" id="icGps" style="--c:#5CF08F" title="GPS">GPS</button>
       <i class="dot" id="hudDot" hidden></i><span id="hudTxt" hidden></span><i class="dot" id="wzDot" hidden></i><span id="wzTxt" hidden></span></div>
       <button class="icon" onclick="show('pgS')" aria-label="Cài đặt">⚙</button></div>
-    <div id="wps"></div>
+    <div id="wps"></div><div class="trail" id="trailW"></div>
     <div class="row" style="justify-content:space-between">
       <button class="add" onclick="addStop()">＋ Thêm điểm dừng</button>
     </div>
@@ -164,7 +181,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
     <div class="big" id="dur">…</div>
     <div class="hint" id="legs"></div>
     <button class="wd" id="bGo" onclick="warpGo()" disabled aria-label="Bắt đầu dẫn đường"><span>Bắt đầu</span></button>
-    <button class="go sec" onclick="startNav(true)">▶ Chạy thử (giả lập xe chạy)</button>
+    <button class="simgo" onclick="startNav(true)"><span class="ic2"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14M6 17l1.5-5h9L18 17M8 12l1.5-4h5L16 12"/><circle cx="8" cy="17.5" r="1.6"/><circle cx="16" cy="17.5" r="1.6"/></svg></span><span class="tx"><b>Chạy thử</b><small>Xe giả chạy theo tuyến, xem trên HUD</small></span><span class="pl2">▶</span></button>
   </div>
 </div>
 
@@ -173,7 +190,6 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
   <div class="pturn" id="turn"><div class="a" id="tA">↑</div><div style="flex:1"><div class="m" id="tM">--</div><div class="s" id="tS"></div></div></div>
   <div class="blk" id="ring"><div class="btop"><span class="u">KM/H</span><b id="spd">0</b><div class="mini" id="mini" style="display:none"></div></div>
     <div class="wcard" id="wc"><div class="t" id="wcT"></div><div class="m"><i id="wcI"></i><span id="wcM"></span></div></div></div>
-  <button class="icon recenter glass" onclick="follow=true">◎</button>
   <div class="sheet glass">
     <div class="row" style="justify-content:space-between"><div class="big" id="eta">--:--<small> đến</small></div><div style="text-align:right;font-weight:700" id="rem"></div></div>
     <div class="hint" id="navHint"></div>
@@ -360,18 +376,23 @@ function car(lng,lat,brg){
 
 /* ---------- trang ---------- */
 let stack=['pg1'];
-function show(id){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id===id));if(stack[stack.length-1]!==id)stack.push(id);if(id==='pgS')fillSettings()}
+function locMe(){follow=true;if(map&&st.fix)map.easeTo({center:[st.lon,st.lat],zoom:Math.max(map.getZoom(),15)});else if(!st.fix)toast('Chưa có GPS')}
+function show(id){$('mapCtl').style.display=id==='pgS'?'none':'flex';document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id===id));if(stack[stack.length-1]!==id)stack.push(id);if(id==='pgS')fillSettings()}
 function goBack(){if($('qr').classList.contains('on')){qrClose();return}if($('pw').classList.contains('on')){pwClose();return}if(nav.active&&cur()==='pg3'){Android.background();return}if(stack.length>1){stack.pop();const id=stack[stack.length-1];document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id===id));if(id==='pg1'){clearRoutes()}}else Android.background()}
 const cur=()=>stack[stack.length-1];
 
 /* ---------- trang 1: diem di / dung / den ---------- */
 let W=[{me:true,name:'Vị trí của tôi'},{name:''}],act=1,S={};
+/* 23/12: Bat dau (xanh) >> dung A / B / C (vang) >> Diem den (co do) */
+const WL=(i,n)=>i===0?{t:'●',c:'#2F9BFF',f:'#fff',l:'Bắt đầu'}:i===n-1?{t:'⚑',c:'#E0313B',f:'#fff',l:'Điểm đến'}:{t:String.fromCharCode(64+i),c:'#FFC21A',f:'#000',l:'Dừng '+String.fromCharCode(64+i)};
+function trail(){const n=W.length;return W.map((w,i)=>{const L=WL(i,n);return `<b><u style="background:${L.c};color:${L.f}">${L.t}</u>${esc(i===0&&w.me?'Bắt đầu':w.name||L.l)}</b>`}).join('<i>››</i>')}
 function renderW(){
   const n=W.length;$('wps').innerHTML=W.map((w,i)=>{
-    const k=i===0?'<span class="k" style="background:#2F9BFF">●</span>':i===n-1?'<span class="k" style="background:#E0313B;color:#fff">B</span>':`<span class="k" style="background:#FFC21A">${i}</span>`;
-    const lab=i===0?'Điểm đi':i===n-1?'Điểm đến':'Điểm dừng '+i;
+    const L=WL(i,n),k=`<span class="k" style="background:${L.c};color:${L.f}">${L.t}</span>`;
+    const lab=L.l;
     return `<button class="wp ${i===act?'act':''}" onclick="edit(${i})">${k}<span class="t ${w.name?'':'ph'}">${w.name||lab+'…'}</span>${i>0&&i<n-1?`<span class="x" onclick="event.stopPropagation();delStop(${i})">×</span>`:''}</button>`}).join('');
   $('bView').disabled=!W.every(w=>w.me||w.lat!==undefined);
+  $('trailW').innerHTML=n>2?trail():'';
   $('q').placeholder=act===0?'Tìm điểm đi…':act===W.length-1?'Tìm điểm đến…':'Tìm điểm dừng…';
 }
 function edit(i){act=i;sheet(true);renderW();$('q').value='';$('q').focus();quick()}
@@ -411,14 +432,17 @@ function icons(o){
   set('icGps',o.fix,false,o.fix?'Có GPS':'Chưa có GPS');
 }
 function togSrc(k){const d={srcWaze:true,srcGofa:true,srcVml:false}[k];setP(k,!pv(k,d));if(k==='srcVml'&&P.srcVml)toast('VietMap Live: giai đoạn 2')}
-function drawPlan(){if(!ready)return;const f=[];W.forEach((w,i)=>{const p=w.me?(st.fix?[st.lon,st.lat]:null):(w.lat!==undefined?[w.lon,w.lat]:null);if(p)f.push({type:'Feature',properties:{c:i===0?'#2F9BFF':i===W.length-1?'#E0313B':'#FFC21A'},geometry:{type:'Point',coordinates:p}})});map.getSource('pts').setData(fc(f))}
+let MK=[];
+function drawPlan(){if(!ready)return;MK.forEach(m=>m.remove());MK=[];const n=W.length;
+  W.forEach((w,i)=>{if(i===0&&w.me)return;if(w.lat===undefined)return;const L=WL(i,n),e=document.createElement('div');e.className='pin';e.style.background=L.c;e.innerHTML=`<span style="color:${L.f}">${L.t}</span>`;
+    MK.push(new maplibregl.Marker({element:e,anchor:'bottom-left',offset:[-4,4]}).setLngLat([w.lon,w.lat]).addTo(map))});const f=[];W.forEach((w,i)=>{const p=w.me?(st.fix?[st.lon,st.lat]:null):(w.lat!==undefined?[w.lon,w.lat]:null);if(p)f.push({type:'Feature',properties:{c:i===0?'#2F9BFF':'rgba(0,0,0,0)'},geometry:{type:'Point',coordinates:p}})});map.getSource('pts').setData(fc(f))}
 
 /* ---------- trang 2: xem tuyen ---------- */
 let R=[],ch=0,mode=pv('routeMode','fast');
 function wpsNow(){return W.map(w=>w.me?{lat:st.lat,lon:st.lon,name:'Vị trí của tôi'}:{lat:w.lat,lon:w.lon,name:w.name})}
 async function viewRoute(){
   if(W[0].me&&!st.fix)return toast('Chưa có GPS, chờ chút…');
-  show('pg2');$('p2t').textContent=(W[0].me?'Vị trí của tôi':W[0].name)+' → '+W[W.length-1].name;await plan()}
+  show('pg2');$('p2t').innerHTML=`<div class="trail" style="margin:0">${trail()}</div>`;await plan()}
 async function plan(){
   $('dur').innerHTML=TAPE('Đang tìm tuyến…');$('bGo').disabled=true;$('alts').innerHTML='';
   const r=await call('plan',JSON.stringify(wpsNow()),mode);
