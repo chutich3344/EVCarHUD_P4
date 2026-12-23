@@ -3903,7 +3903,7 @@ static void apply_nav(void)
 /* Giu dan duong khi dien thoai tam ngung gui (tat man hinh, Waze chay nen, mat Bluetooth): giu lenh re cuoi 2 phut.
  * Toi noi (lenh re 17 "den noi" con <= 30 m, hoac het dan duong ngay sau lenh den noi): bang "Ban da den noi" nam yen
  * cho toi khi nguoi dung cham "Ket thuc" (hoac Waze bat dau lo trinh moi). */
-#define NAV_HOLD_MS 120000                                       /* mat tin hieu dien thoai */
+#define NAV_HOLD_MS 15000                                        /* mat tin hieu (van noi BLE): 23/12 anh Kevin thoat Waze ma the re treo -> 2 phut xuong 15 s (Waze van gui goi khi vao ham) */
 static bool nav_loss;
 #define NAV_GLITCH_MS 3000                                       /* Waze bao het dan duong khi van noi */
 #define ARRIVE_M 30
@@ -4152,7 +4152,7 @@ void ui_set_signal(bool ok)
         stop_tick = 0;
         ui_set_speed(-1);
         ui_set_speed_limit(0);
-        nav_loss = true;                                          /* mat tin hieu: giu man dan duong 2 phut */
+        nav_loss = phone;                                         /* mat tin hieu (van noi BLE): giu man dan duong 2 phut; 23/12: Waze/GOFA thoat (mat BLE) -> bo the re sau 3 s */
         ui_set_nav(false, 0, -1, 0, "", 0);
         nav_loss = false;
         ui_set_route("", 0, 0);

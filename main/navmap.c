@@ -948,9 +948,10 @@ static void dr_render(void)
     int sph = bot - y - (dr_row_h() ? dr_row_h() + 8 : 0);
     int rh0 = dr_row_h();
     if (nav && sph > 200) sph = 200;
+    const bool sgo = true;                                /* luon co o bien (khong co bien: "--") */
     if (!nav) {                                           /* 23/12 (anh Kevin): khong dan duong -> chia doi: tren toc do, duoi bien + canh bao */
         y = DR_CARD_Y;
-        sph = lim > 0 || rh0 ? (UI_W - 10 - DR_CARD_Y - 8) / 2 : UI_W - 10 - DR_CARD_Y;
+        sph = sgo || rh0 ? (UI_W - 10 - DR_CARD_Y - 8) / 2 : UI_W - 10 - DR_CARD_Y;
     }
     if (sph < 96) sph = 96;
     /* 23/12 (anh Kevin): bien CAO BANG CHU SO, dinh/chan thang hang so, nam canh so trong o toc do (o rong het) */
@@ -972,16 +973,16 @@ static void dr_render(void)
         if (!lv_font_get_glyph_dsc(f, &g, '0', 0)) continue;
         int w = lv_text_get_width(b, strlen(b), f, 0);
         int h = g.box_h;
-        int need = w + (lim > 0 && nav ? sgap + h : 0) + 24;
+        int need = w + (sgo && nav ? sgap + h : 0) + 24;
         if ((int)f->line_height + 20 <= sph && need <= inner) { sf = f; dig = h; nw = w; break; }
         sf = f; dig = h; nw = w;
     }
     lv_obj_set_style_text_font(dr_spv, sf, 0);
     lv_label_set_text(dr_spv, b);
-    if (lim > 0) { sgd = dig; if (sgd < 56) sgd = 56; }
+    if (sgo) { sgd = dig; if (sgd < 56) sgd = 56; }
     int half_y = y + sph + 8, avail = UI_W - 10 - half_y - (rh0 ? rh0 + 8 : 0);
-    if (!nav && lim > 0) { sgd = avail - 12; if (sgd > 150) sgd = 150; if (sgd < 64) sgd = 64; }
-    int grp = nw + (lim > 0 && nav ? sgap + sgd : 0), gx = (inner - grp) / 2;
+    if (!nav && sgo) { sgd = avail - 12; if (sgd > 150) sgd = 150; if (sgd < 64) sgd = 64; }
+    int grp = nw + (sgo && nav ? sgap + sgd : 0), gx = (inner - grp) / 2;
     if (gx < 6) gx = 6;
     int lh = (int)sf->line_height, top = (sph - 18 - lh) / 2;
     lv_font_glyph_dsc_t g0;
@@ -990,14 +991,18 @@ static void dr_render(void)
     lv_obj_set_pos(dr_spv, gx, top);
     lv_obj_update_layout(dr_spu);
     lv_obj_set_pos(dr_spu, gx + (nw - lv_obj_get_width(dr_spu)) / 2, top + lh - (int)sf->base_line + 6);
-    hide(dr_sg, lim <= 0);
-    if (lim > 0) {
+    hide(dr_sg, !sgo);
+    if (sgo) {
         lv_obj_set_size(dr_sg, sgd, sgd);
         if (nav) lv_obj_set_pos(dr_sg, DR_X + gx + nw + sgap, y + dtop + (dig - sgd) / 2);
         else lv_obj_set_pos(dr_sg, DR_X + (DR_W - sgd) / 2, half_y + (avail - sgd) / 2);
         lv_obj_move_foreground(dr_sg);
         lv_obj_set_style_border_width(dr_sg, sgd >= 140 ? 14 : sgd >= 100 ? 10 : sgd >= 80 ? 8 : 6, 0);
-        snprintf(b, sizeof b, "%d", lim);
+        /* 23/12 anh Kevin: Waze khong co bien -> van giu vong tron, ben trong "--" (vien xam) */
+        lv_obj_set_style_bg_color(dr_sg, hx(lim > 0 ? 0xFFFFFF : DRC(0x1C2230, 0xEEF1F5)), 0);
+        lv_obj_set_style_border_color(dr_sg, hx(lim > 0 ? 0xE01E26 : DRC(0x4B5563, 0xA3AAB5)), 0);
+        lv_obj_set_style_text_color(dr_sgv, hx(lim > 0 ? 0x000000 : DRC(0xFFFFFF, 0x0B0F17)), 0);
+        if (lim > 0) snprintf(b, sizeof b, "%d", lim); else snprintf(b, sizeof b, "--");
         const lv_font_t *lf = sgd >= 140 ? (lim >= 100 ? &ui_font_r50 : &ui_font_r76) : sgd >= 120 ? (lim >= 100 ? &ui_font_r44 : &ui_font_r50) : sgd >= 96 ? (lim >= 100 ? &ui_font_r36 : &ui_font_r44)
                               : lim >= 100 ? &ui_font_txt20 : &ui_font_r36;
         lv_obj_set_style_text_font(dr_sgv, lf, 0);

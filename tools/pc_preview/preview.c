@@ -308,6 +308,16 @@ int main(int argc, char **argv)
                 snprintf(p, sizeof p, "%s/drv_%s%d.bmp", dir, day ? "d" : "n", f); save_bmp(p);
             }
         }
+        /* 23/12: Waze khong co bien gioi han -> vong tron "--" */
+        ui_set_speed_limit(0); ui_set_alerts(NULL, 0);
+        for (int f = 0; f < 3; f++) {
+            ui_set_mode(f == 2 ? UI_MODE_DAY : UI_MODE_NIGHT);
+            if (f == 1) { ui_set_nav(true, 3, 140, 0, "Nguyễn Thị Minh Khai", 0); ui_set_route("09:58", 5900, 15); ui_set_lanes(ld, ls, 4); }
+            else ui_set_nav(false, 0, 0, 0, "", 0);
+            ui_set_speed(42);
+            for (int i = 0; i < 40; i++) run(100);
+            snprintf(p, sizeof p, "%s/drv_x%d.bmp", dir, f); save_bmp(p);
+        }
         return 0;
     }
     if (getenv("NMFILE")) {                         /* 23/12: phat lai goi ban do tu file ([len16][goi]...) -> nmf.bmp */
