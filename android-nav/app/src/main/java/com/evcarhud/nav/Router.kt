@@ -114,7 +114,7 @@ object Router {
      */
     /**
      * Chon nguon tim duong: (1) "offline" hoac dang tinh lai (preferOffline) -> do thi offline truoc;
-     * (2) co khoa HERE -> HERE (co ket xe); (3) OSRM; loi mang -> offline. Tuyen offline co nhan "Offline".
+     * (2) OSRM (OSM, can mang); loi mang -> offline. Tuyen offline co nhan "Offline". 23/12: bo HERE theo yeu cau anh Kevin.
      */
     fun route(wps: List<Wp>, mode: String, bearing: Double? = null, preferOffline: Boolean = false): List<Route> {
         val g = Offline.graph?.takeIf { gr -> wps.all { gr.covers(it.lat, it.lon) } }
@@ -123,9 +123,6 @@ object Router {
             try { return listOf(g.route(wps, mode, bearing)) } catch (_: Exception) {}
         }
         var err: Exception? = null
-        if (p.hereKey.isNotEmpty() && p.routeSrc != "offline") {
-            try { return here(wps, mode, bearing, p.hereKey) } catch (e: Exception) { err = e }
-        }
         if (p.routeSrc != "offline") {
             try { return osrm(wps, mode, bearing) } catch (e: Exception) { if (err == null) err = e }
         }
@@ -177,100 +174,6 @@ object Router {
         return out
     }
 
-    /** HERE Routing v8 (co ket xe thoi gian thuc). Khoa dan trong Cai dat, khong luu trong ma nguon. */
-    private fun here(wps: List<Wp>, mode: String, bearing: Double?, key: String): List<Route> {
-        fun ll(w: Wp) = String.format(java.util.Locale.US, "%.6f,%.6f", w.lat, w.lon)
-        val crs = if (bearing != null) ";course=${(bearing.toInt() + 360) % 360}" else ""
-        val via = wps.drop(1).dropLast(1).joinToString("") { "&via=" + ll(it) }
-        val alt = if (wps.size == 2) "&alternatives=2" else ""
-        val avoid = if (mode == "nohw") "&avoid[features]=controlledAccessHighway" else ""
-        val u = "https://router.hereapi.com/v8/routes?transportMode=car&origin=${ll(wps.first())}$crs&destination=${ll(wps.last())}$via$alt$avoid" +
-            "&return=polyline,turnByTurnActions,summary&lang=vi-VN&routingMode=${if (mode == "short") "short" else "fast"}&apiKey=" + URLEncoder.encode(key, "UTF-8")
-        val j = JSONObject(get(u))
-        val routes = j.optJSONArray("routes")
-        if (routes == null || routes.length() == 0) throw Exception(j.optString("title", "HERE: không có tuyến"))
-        val out = ArrayList<Route>()
-        for (ri in 0 until routes.length()) {
-            val secs = routes.getJSONObject(ri).getJSONArray("sections")
-            val la = ArrayList<Double>(); val lo = ArrayList<Double>()
-            val pend = ArrayList<IntArray>(); val pname = ArrayList<String>(); val legIdx = ArrayList<Int>()
-            var dur = 0.0; var len = 0.0
-            for (si in 0 until secs.length()) {
-                val sec = secs.getJSONObject(si)
-                val base = la.size
-                val p = flexPolyline(sec.getString("polyline"))
-                for (k in p.indices step 2) { la += p[k]; lo += p[k + 1] }
-                sec.optJSONObject("summary")?.let { dur += it.optDouble("duration", 0.0); len += it.optDouble("length", 0.0) }
-                val acts = sec.optJSONArray("turnByTurnActions")
-                if (acts != null) for (i in 0 until acts.length()) {
-                    val a = acts.getJSONObject(i)
-                    val act = a.optString("action")
-                    if (act == "arrive" && si < secs.length() - 1) continue
-                    val trn = hereTurn(act, a.optString("direction"), a.optString("severity"))
-                    if (trn <= 0) continue
-                    val nm = a.optJSONObject("nextRoad")?.let { nr ->
-                        nr.optJSONArray("name")?.optJSONObject(0)?.optString("value")?.takeIf { it.isNotEmpty() }
-                            ?: nr.optJSONArray("number")?.optJSONObject(0)?.optString("value")
-                    } ?: ""
-                    pend += intArrayOf(base + a.optInt("offset", 0), trn, a.optInt("exit", 0)); pname += nm
-                }
-                legIdx += la.size - 1
-            }
-            val pts = DoubleArray(la.size * 2).also { for (i in la.indices) { it[2 * i] = la[i]; it[2 * i + 1] = lo[i] } }
-            val tmp = Route(pts, emptyList(), len, dur, emptyList(), "")
-            val steps = pend.mapIndexed { k, x -> Step(tmp.cum[x[0].coerceIn(0, tmp.n - 1)], x[1], x[2], pname[k]) }
-            val legEnds = legIdx.map { tmp.cum[it.coerceIn(0, tmp.n - 1)] }
-            out += Route(pts, steps, len.takeIf { it > 0 } ?: tmp.cum.last(), dur, legEnds, if (ri == 0) "HERE · có kẹt xe" else "HERE ${ri + 1}")
-        }
-        return out
-    }
-
-    private fun hereTurn(action: String, dir: String, sev: String): Int {
-        val l = dir == "left"; val r = dir == "right"
-        return when (action) {
-            "depart", "continue" -> 0
-            "arrive" -> 17
-            "uTurn" -> 8
-            "roundaboutEnter", "roundaboutPass" -> 11
-            "roundaboutExit" -> 0
-            "keep" -> if (l) 13 else if (r) 14 else 1
-            "exit", "ramp" -> if (l) 15 else 16
-            "turn" -> when {
-                l && sev == "light" -> 4; r && sev == "light" -> 5
-                l && sev == "heavy" -> 6; r && sev == "heavy" -> 7
-                l -> 2; r -> 3; else -> 1
-            }
-            else -> 0
-        }
-    }
-
-    /** Giai ma HERE Flexible Polyline -> [lat0, lon0, ...] (bo chieu thu 3 neu co). */
-    private fun flexPolyline(s: String): DoubleArray {
-        val tbl = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-        var i = 0
-        fun uint(): Long {
-            var res = 0L; var sh = 0
-            while (true) {
-                val v = tbl.indexOf(s[i++]).toLong()
-                res = res or ((v and 0x1f) shl sh)
-                if (v and 0x20 == 0L) return res
-                sh += 5
-            }
-        }
-        fun sint(): Long { val u = uint(); return if (u and 1L != 0L) (u shr 1).inv() else u shr 1 }
-        if (uint() != 1L) throw Exception("polyline lạ")
-        val h = uint()
-        val prec = (h and 15).toInt(); val third = ((h shr 4) and 7).toInt()
-        val f = Math.pow(10.0, prec.toDouble())
-        val out = ArrayList<Double>()
-        var lat = 0L; var lon = 0L
-        while (i < s.length) {
-            lat += sint(); lon += sint()
-            if (third != 0) sint()
-            out += lat / f; out += lon / f
-        }
-        return out.toDoubleArray()
-    }
 
     private fun osrmTurn(type: String, mod: String): Int {
         when (type) {

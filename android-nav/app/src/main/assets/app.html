@@ -170,8 +170,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
       <div class="hint">Gói gồm bản đồ cả nước, chữ/biểu tượng và đường ô tô để tìm đường không cần mạng (dữ liệu OpenStreetMap). Tải một lần, nên tải qua Wi-Fi nhà. Dừng giữa chừng thì lần sau tải tiếp, không tải lại từ đầu. Tìm địa chỉ cụ thể vẫn cần mạng; mất mạng thì app tìm được theo tên đường.</div></div>
     <div class="card"><h3>Tìm đường</h3>
       <label>Cách tìm đường<select id="pRsrc" onchange="setP('routeSrc',this.value)"><option value="auto">Tự động: có mạng tìm online, mất mạng dùng offline</option><option value="offline">Luôn offline (không tốn mạng)</option></select></label>
-      <label>Khoá HERE (không bắt buộc)<input id="pHere" type="password" autocomplete="off" placeholder="Dán khoá HERE để có kẹt xe" style="width:100%;margin-top:6px;padding:10px 12px;border-radius:12px;border:1px solid #2a2f3a;background:#12151F;color:#fff;font-size:14px" onchange="setP('hereKey',this.value.trim())"></label>
-      <div class="hint">Có khoá HERE: tuyến tính theo kẹt xe thực tế, giờ đến sát hơn. Không có khoá: dùng OSRM (OpenStreetMap, không có kẹt xe). Đi lệch tuyến thì app tìm lại bằng gói offline cho nhanh. Tuyến tìm offline ghi nhãn “Offline”.</div></div>
+      <div class="hint">Có mạng: tìm đường bằng OSRM (OpenStreetMap). Mất mạng hoặc chọn Offline: dùng gói offline trong máy. Đi lệch tuyến thì app tìm lại bằng gói offline cho nhanh. Tuyến tìm offline ghi nhãn “Offline”.</div></div>
   </div>
 
   <div class="tab" data-t="src" hidden>
@@ -446,7 +445,7 @@ window.onEvt=(t,o)=>{
 /* ---------- cai dat ---------- */
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.t==='map'){offSt();offCheck()}document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tab').forEach(t=>t.hidden=t.dataset.t!==b.dataset.t)});
 function fillSettings(){
-  $('pWaze').checked=pv('srcWaze',true);$('pSound').checked=pv('sound',true);$('pBub').checked=pv('bubble',true);bubSt();$('pOff').checked=pv('offMap',true);$('pRsrc').value=pv('routeSrc','auto');$('pHere').value=pv('hereKey','');$('pIdle').checked=pv('mapIdle',false);$('pPort').checked=pv('hudPortrait',false);$('pWzCo').checked=pv('wazeCo',true);$('pVoice').checked=pv('voice',true);
+  $('pWaze').checked=pv('srcWaze',true);$('pSound').checked=pv('sound',true);$('pBub').checked=pv('bubble',true);bubSt();$('pOff').checked=pv('offMap',true);$('pRsrc').value=pv('routeSrc','auto');$('pIdle').checked=pv('mapIdle',false);$('pPort').checked=pv('hudPortrait',false);$('pWzCo').checked=pv('wazeCo',true);$('pVoice').checked=pv('voice',true);
   $('pCam').value=pv('camBrand','70mai');camOk=null;$('pLens').value=pv('camLens','front');$('pRes').value=pv('camRes','720p');$('pMount').value=pv('camMount','mid');$('pSim').value=String(pv('simKmh',50));
   $('sHudName').textContent=pv('hudName','')||'Chưa chọn';fillLive();
 }
