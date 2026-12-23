@@ -799,6 +799,12 @@ static void tick_cb(lv_timer_t *t)
 void navmap_init(void)
 {
     port_pref = PORT_LOAD();
+    {                                       /* 23/12: main.c da xoay doc tu luc khoi dong -> dong bo trang thai (truoc: port=false ma panel dang doc) */
+        lv_display_t *d = lv_display_get_default();
+        port = lv_display_get_horizontal_resolution(d) < lv_display_get_vertical_resolution(d);
+        SW = port ? UI_H : UI_W;
+        SH = port ? UI_W : UI_H;
+    }
     rt = NM_ALLOC(sizeof(p16_t) * MAX_RT);
     rs = NM_ALLOC(sizeof(p16_t) * MAX_RT);
     wp = NM_ALLOC(sizeof(p16_t) * MAX_WP);
