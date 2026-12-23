@@ -142,6 +142,7 @@ void ui_set_station(const char *name, int dist_m, char side, int angle, int kw, 
  * Tu dong: theo cam bien anh sang neu board co (ui_set_ambient), khong thi theo gio (6:00-18:00 la ngay).
  * Cham man hinh hoac bam BOOT: Tu dong -> Ngay -> Dem. */
 void ui_set_mode(int mode);
+void ui_set_mode_save(int mode);                 /* nhu ui_set_mode + luu NVS (app Nav doi che do) */
 int ui_get_mode(void);
 void ui_cycle_mode(void);
 void ui_set_ambient(int dark);                         /* 1 toi, 0 sang, -1 khong co cam bien */

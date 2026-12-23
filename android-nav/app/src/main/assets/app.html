@@ -55,8 +55,8 @@ button{cursor:pointer}
 .hint{font-size:12px;color:#9AA3AE;margin-top:4px}
 input.q{width:100%;min-height:46px;border-radius:14px;background:rgba(255,255,255,.08);padding:0 14px;font-size:16px;outline:none;border:1px solid rgba(255,255,255,.15)}
 /* trang dan duong */
-.pturn{position:absolute;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));padding:10px 14px;display:flex;align-items:center;gap:12px;background:rgba(22,163,74,.9);border-radius:22px}
-.pturn .a{font-size:40px;line-height:1;width:48px;text-align:center}
+.pturn{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));height:76px;padding:0 14px;display:flex;align-items:center;gap:12px;background:#1C2230;border:2px solid #2F9BFF;border-radius:16px;box-shadow:0 6px 16px #000}
+.pturn .a{font-size:52px;font-weight:900;line-height:1;width:56px;text-align:center}
 .pturn .m{font-size:30px;font-weight:800;line-height:1}
 .pturn .s{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 23/12 PA B: khoi chu nhat lien - toc do to + bien goc, vien trai doi mau; duoi: dai mau ten canh bao + icon + met */
@@ -95,6 +95,22 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
 .modal.on{display:flex}.modal .card{width:100%}
 .pl mark{background:none;color:#9EF0C0}
 .pl .km{flex:none;font-size:12px;color:#9AA3AE;margin-left:auto}
+/* 23/12 Fragma: Tape Blocks (dai vang xien khi dang tinh/tai), Warp Drive (nut Bat dau trong truong sao), Marble Switch (Tu dong/Ngay/Dem HUD) */
+.tb{display:inline-flex;gap:5px;vertical-align:middle}.tb b{width:11px;height:20px;background:#3a2a10;transform:skewX(-22deg);border-radius:2px;animation:tb 1.2s infinite}
+@keyframes tb{0%,100%{background:#3a2a10;box-shadow:none}20%{background:#FFB020;box-shadow:0 0 10px #FFB020}40%{background:#3a2a10}}
+.tbw{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;color:#FFB020}
+.wd{position:relative;display:block;width:100%;height:96px;border-radius:24px;overflow:hidden;background:#05060c;margin-top:10px}
+.wd i{position:absolute;left:50%;top:50%;height:2px;border-radius:2px;background:linear-gradient(90deg,rgba(150,210,255,0),#cfe9ff);transform-origin:0 50%;animation:warp 1.2s linear infinite}
+.wd.fast i{animation-duration:.28s}
+@keyframes warp{from{opacity:0;width:6px;transform:rotate(var(--a)) translateX(16px)}to{opacity:1;width:70px;transform:rotate(var(--a)) translateX(190px)}}
+.wd span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:13px 34px;border-radius:28px;background:linear-gradient(90deg,#0B5FC4,#15803D);box-shadow:0 0 26px rgba(47,155,255,.6);color:#fff;font-weight:800;font-size:18px;white-space:nowrap}
+.wd:disabled{opacity:.4}.wd:disabled i{animation:none;opacity:0}
+.ms{position:relative;width:100%;height:132px;border-radius:22px;overflow:hidden;display:block;transition:background .6s}
+.ms .sun{position:absolute;top:34px;width:46px;height:46px;border-radius:50%;transition:left .6s cubic-bezier(.5,1.6,.5,1),background .6s,box-shadow .6s;border:1px solid rgba(255,255,255,.6)}
+.ms .lb{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:space-around;font-weight:800;font-size:14px;color:#fff}
+.ms .lb span{padding:4px 12px;border-radius:12px}.ms .lb span.on{background:rgba(0,0,0,.4)}
+.ms svg{position:absolute;left:0;bottom:0;width:100%;height:56px}
+@media (prefers-reduced-motion: reduce){.tb b,.wd i{animation:none}.ms .sun{transition:none}}
 </style></head>
 <body>
 <div id="map"></div><div id="scrim"></div>
@@ -129,7 +145,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
     <div id="alts" class="row" style="margin:4px 0"></div>
     <div class="big" id="dur">…</div>
     <div class="hint" id="legs"></div>
-    <button class="go" id="bGo" onclick="startNav(false)" disabled>Bắt đầu dẫn đường</button>
+    <button class="wd" id="bGo" onclick="warpGo()" disabled aria-label="Bắt đầu dẫn đường"><span>Bắt đầu</span></button>
     <button class="go sec" onclick="startNav(true)">▶ Chạy thử (giả lập xe chạy)</button>
   </div>
 </div>
@@ -144,7 +160,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
     <div class="row" style="justify-content:space-between"><div class="big" id="eta">--:--<small> đến</small></div><div style="text-align:right;font-weight:700" id="rem"></div></div>
     <div class="hint" id="navHint"></div>
     <div class="row" id="simBar" style="display:none;margin-top:8px;align-items:center;gap:8px"><span style="flex:1;font-weight:700">Tốc độ chạy thử <b id="simV">50</b> km/h</span><button class="ghost" style="min-width:56px" onclick="Android.simSpeed(-10)">−10</button><button class="ghost" style="min-width:56px" onclick="Android.simSpeed(10)">+10</button></div>
-    <div class="row" style="margin-top:8px"><button class="ghost" style="flex:1" onclick="bgGo()">⇱ Chạy nền</button><button class="ghost" style="flex:1;background:#E0313B" onclick="endNav()">Kết thúc</button></div>
+    <div class="row" style="margin-top:8px"><button class="ghost" style="flex:1" onclick="bgGo()">⇱ Chạy nền</button><button class="ghost" style="flex:1" id="bMute" onclick="togMute()">Tắt tiếng</button><button class="ghost" style="flex:1;background:#E0313B" onclick="endNav()">Kết thúc</button></div>
   </div>
 </div>
 
@@ -157,6 +173,10 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
     <div class="card"><h3>HUD đang chọn</h3><div class="kv"><span>Tên</span><span id="sHudName">—</span></div><div class="kv"><span>Trạng thái</span><span id="sHud">—</span></div>
       <button class="go" onclick="scanHud()">Tìm HUD quanh xe</button><div id="hudList"></div>
       <div class="hint">App ghi vào dịch vụ EVCarHUD trên cùng kết nối Bluetooth với Waze/GOFA, không chiếm HUD. HUD cần firmware có màn bản đồ (4556d007).</div></div>
+    <div class="card"><h3>Chế độ màn HUD</h3>
+      <button class="ms" id="ms" onclick="msNext()" aria-label="Chế độ HUD"><svg aria-hidden="true" viewBox="0 0 354 56" preserveAspectRatio="none"><path id="msH1" d="M0 28 Q70 0 150 24 T354 16 V56 H0Z"/><path id="msH2" d="M0 42 Q100 22 200 38 T354 32 V56 H0Z"/></svg><span class="sun" id="msSun"></span>
+        <span class="lb"><span data-v="0">Tự động</span><span data-v="1">Ngày</span><span data-v="2">Đêm</span></span></button>
+      <div class="hint">Chạm bầu trời để chuyển. Tự động: HUD theo giờ (6:00–18:00 ngày). Màn bản đồ và dẫn đường luôn nền tối cho dễ nhìn.</div></div>
   </div>
 
   <div class="tab" data-t="map" hidden>
@@ -164,7 +184,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
       <div class="kv"><span>Trên máy</span><span id="offSt">—</span></div>
       <div class="kv"><span>Bản mới nhất</span><span id="offRm">—</span></div>
       <div class="kv"><span>Ô bản đồ đã đọc</span><span id="offTl" style="font-weight:500;font-size:12px">—</span></div>
-      <div id="offBarW" style="display:none;height:8px;border-radius:4px;background:#1e222c;margin:8px 0;overflow:hidden"><div id="offBar" style="height:100%;width:0;background:var(--acc)"></div></div>
+      <div id="offBarW" class="tbw" style="display:none;margin:10px 0"><span class="tb"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></span><span id="offBar"></span></div>
       <button class="go" id="offGo" onclick="offGo()">Tải bản đồ offline</button>
       <div class="row" style="margin-top:8px"><button class="ghost" style="flex:1" id="offStop" onclick="Android.offCancel()" style="display:none">Dừng tải</button><button class="ghost" style="flex:1" id="offDel" onclick="offDel()" style="display:none">Xoá gói</button></div>
       <label class="sw"><span>Dùng bản đồ offline<small>Có gói thì bản đồ trên điện thoại và đường phố gửi lên HUD lấy từ máy, không tốn mạng, chạy cả khi mất sóng.</small></span><input type="checkbox" id="pOff" onchange="setP('offMap',this.checked)"></label>
@@ -178,6 +198,10 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
     <div class="card"><h3>Waze Mod</h3><label class="sw">Lấy biển tốc độ + cảnh báo (camera, CSGT, kẹt xe) <input type="checkbox" id="pWaze" onchange="setP('srcWaze',this.checked)"></label>
       <label class="sw"><span>Waze dẫn cùng điểm đến<small>Bấm Bắt đầu thì app tự mở Waze dẫn tới cùng điểm rồi quay lại. Waze chỉ gửi biển, camera, CSGT đều đặn khi đang dẫn. Kết thúc thì tắt dẫn đường bên Waze.</small></span><input type="checkbox" id="pWzCo" onchange="setP('wazeCo',this.checked)"></label>
       <div class="kv"><span>Trạng thái</span><span id="sWz">—</span></div><button class="ghost" onclick="Android.wazeAllow()">Xin quyền đọc dữ liệu Waze Mod</button></div>
+    <div class="card"><h3>Dẫn theo Google Maps</h3>
+      <label class="sw"><span>Lấy thẻ rẽ từ Google Maps<small>Trong Google Maps bấm Chia sẻ → EVCarHUD Nav: app nhận điểm đến, tự tính tuyến OpenStreetMap để vẽ vạch xanh lên HUD. Mở dẫn đường bên Google Maps thì mũi tên, mét, tên đường trên HUD lấy theo thông báo của Google Maps. Biển, camera vẫn lấy từ Waze.</small></span><input type="checkbox" id="pGm" onchange="setP('gmNav',this.checked);gmSt()"></label>
+      <div class="kv"><span>Quyền đọc thông báo</span><span id="sGm">—</span></div><button class="ghost" onclick="Android.gmAllow()">Cấp quyền đọc thông báo</button>
+      <div class="hint">App chỉ đọc thông báo của Google Maps, không đọc app khác. Không dùng nền bản đồ Google.</div></div>
     <div class="card"><h3>GOFA</h3><div class="hint">GOFA không cho app khác đọc dữ liệu, nên GOFA nối thẳng HUD như cũ. HUD tự gộp: thẻ rẽ của app này, cảnh báo của GOFA.</div></div>
     <div class="card"><h3>VietMap Live</h3><div class="hint">Đọc qua widget (giai đoạn 2, dùng lại cách của app LANE).</div></div>
   </div>
@@ -372,7 +396,7 @@ async function viewRoute(){
   if(W[0].me&&!st.fix)return toast('Chưa có GPS, chờ chút…');
   show('pg2');$('p2t').textContent=(W[0].me?'Vị trí của tôi':W[0].name)+' → '+W[W.length-1].name;await plan()}
 async function plan(){
-  $('dur').textContent='Đang tìm tuyến…';$('bGo').disabled=true;$('alts').innerHTML='';
+  $('dur').innerHTML=TAPE('Đang tìm tuyến…');$('bGo').disabled=true;$('alts').innerHTML='';
   const r=await call('plan',JSON.stringify(wpsNow()),mode);
   if(r.err){$('dur').textContent='Lỗi: '+r.err;return}
   R=r.routes;ch=0;choose(0);fit();
@@ -397,7 +421,7 @@ let nav={active:false};
 function offSt(){const o=JSON.parse(Android.offStatus());
   const stg={'vn-tiles.mbtiles':'bản đồ','vn-graph.bin.gz':'đường tìm đường','style-pack.zip':'chữ & biểu tượng'};
   $('offSt').textContent=o.busy?('Đang tải '+o.pct+'%'+(o.stage?' · '+(stg[o.stage]||o.stage):'')):o.ready?('Có · bản '+o.ver+' · '+o.mb+' MB'):(o.err?('Lỗi: '+o.err):'Chưa tải');
-  $('offTl').textContent=o.tiles||'—';$('offBarW').style.display=o.busy?'block':'none';$('offBar').style.width=o.pct+'%';
+  $('offTl').textContent=o.tiles||'—';$('offBarW').style.display=o.busy?'block':'none';$('offBar').textContent=o.pct+'%';
   const sh=(id,v)=>$(id).style.display=v?'':'none';sh('offGo',!o.busy);sh('offStop',o.busy);sh('offDel',!o.busy&&o.ready);
   $('offGo').textContent=o.ready?'Cập nhật bản mới':'Tải bản đồ offline';
   clearTimeout(window._offT);if(o.busy)window._offT=setTimeout(offSt,1000);return o}
@@ -408,6 +432,21 @@ window.offDone=e=>{offSt();toast(e?('Tải gói chưa xong: '+e):'Đã có bản
 function bubSt(){const e=$('bubSt');if(e)e.textContent=pv('bubble',true)&&!Android.overlayOk()?'⚠ Chưa cấp quyền “Hiển thị trên ứng dụng khác” nên bong bóng chưa hiện. Chạm đây để cấp.':''}
 function bgGo(){if(pv('bubble',true)&&!Android.overlayOk()){window._bgWant=1;$('ov').classList.add('on');return}Android.background()}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)bubSt()});
+const TAPE=t=>`<span class="tbw"><span class="tb">${Array.from({length:10},(_,i)=>`<b style="animation-delay:${i/10}s"></b>`).join('')}</span>${t}</span>`;
+(function(){const w=$('bGo');w.insertAdjacentHTML('afterbegin',Array.from({length:24},(_,k)=>`<i style="--a:${k*15}deg;animation-delay:-${((k*15*37)%120)/100}s"></i>`).join(''));
+  document.querySelectorAll('.tb').forEach(t=>[...t.children].forEach((b,i)=>b.style.animationDelay=(i*.1)+'s'))})();
+function warpGo(){const w=$('bGo');w.classList.add('fast');setTimeout(()=>{w.classList.remove('fast');startNav(false)},450)}
+function togMute(){setP('voice',!pv('voice',true));$('bMute').textContent=pv('voice',true)?'Tắt tiếng':'Bật tiếng'}
+const MS=[{bg:'linear-gradient(#f59e0b,#7c3aed 70%,#1e1b4b)',x:'calc(50% - 23px)',sun:'radial-gradient(circle at 35% 35%,#fff7d6,#fb923c)',gl:'#fb923c',h1:'#4c1d95',h2:'#2e1065'},
+  {bg:'linear-gradient(#7dd3fc,#bae6fd)',x:'calc(83% - 23px)',sun:'radial-gradient(circle at 35% 35%,#fffbe6,#facc15)',gl:'#facc15',h1:'#4ade80',h2:'#16a34a'},
+  {bg:'linear-gradient(#0f172a,#1e1b4b)',x:'calc(17% - 23px)',sun:'radial-gradient(circle at 35% 35%,#f8fafc,#94a3b8)',gl:'#cbd5e1',h1:'#312e81',h2:'#1e1b4b'}];
+function msDraw(){const v=pv('hudTheme',0),m=MS[v]||MS[0];$('ms').style.background=m.bg;const s=$('msSun');s.style.left=m.x;s.style.background=m.sun;s.style.boxShadow='0 0 30px '+m.gl;
+  $('msH1').setAttribute('fill',m.h1);$('msH2').setAttribute('fill',m.h2);document.querySelectorAll('#ms .lb span').forEach(e=>e.classList.toggle('on',+e.dataset.v===v));
+  $('ms').setAttribute('aria-label','Chế độ HUD: '+['Tự động','Ngày','Đêm'][v]+'. Chạm để đổi')}
+function msNext(){setP('hudTheme',(pv('hudTheme',0)+1)%3);msDraw();toast('HUD: '+['Tự động','Ngày','Đêm'][pv('hudTheme',0)])}
+function gmSt(){let o={};try{o=JSON.parse(Android.gmState())}catch(e){}$('sGm').textContent=o.perm?(o.live?'Đang nhận: '+o.live:'Đã cấp'):'Chưa cấp';$('sGm').style.color=o.perm?'#22C55E':'#F59E0B'}
+/* 23/12: chia se tu Google Maps -> dien diem den, sang trang xem tuyen */
+function extDest(x){W=[{me:true,name:'Vị trí của tôi'},{name:x.name,addr:x.addr||'Từ Google Maps',lat:x.lat,lon:x.lon}];act=1;renderW();drawPlan();toast('Điểm đến từ Google Maps: '+x.name);viewRoute()}
 function startNav(sim){if(pv('bubble',true)&&!Android.overlayOk()&&!window._askedOv){window._askedOv=1;$('ov').classList.add('on')}Android.start(!!sim);if(ready)map.getSource('alt').setData(fc([]));show('pg3');follow=true}
 function endNav(){Android.stop();stack=['pg1'];show('pg1');clearRoutes();if(ready)map.easeTo({pitch:0,bearing:0,zoom:14})}
 const ARW={1:'↑',2:'↰',3:'↱',4:'↖',5:'↗',6:'↰',7:'↱',8:'↶',11:'⟳',13:'↖',14:'↗',15:'↖',16:'↗',17:'⚑'};
@@ -445,7 +484,7 @@ window.onEvt=(t,o)=>{
 /* ---------- cai dat ---------- */
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.t==='map'){offSt();offCheck()}document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tab').forEach(t=>t.hidden=t.dataset.t!==b.dataset.t)});
 function fillSettings(){
-  $('pWaze').checked=pv('srcWaze',true);$('pSound').checked=pv('sound',true);$('pBub').checked=pv('bubble',true);bubSt();$('pOff').checked=pv('offMap',true);$('pRsrc').value=pv('routeSrc','auto');$('pIdle').checked=pv('mapIdle',false);$('pWzCo').checked=pv('wazeCo',true);$('pVoice').checked=pv('voice',true);
+  $('pWaze').checked=pv('srcWaze',true);$('pSound').checked=pv('sound',true);$('pBub').checked=pv('bubble',true);bubSt();$('pOff').checked=pv('offMap',true);$('pRsrc').value=pv('routeSrc','auto');$('pIdle').checked=pv('mapIdle',false);$('pGm').checked=pv('gmNav',false);gmSt();msDraw();$('pWzCo').checked=pv('wazeCo',true);$('pVoice').checked=pv('voice',true);
   $('pCam').value=pv('camBrand','70mai');camOk=null;$('pLens').value=pv('camLens','front');$('pRes').value=pv('camRes','720p');$('pMount').value=pv('camMount','mid');$('pSim').value=String(pv('simKmh',50));
   $('sHudName').textContent=pv('hudName','')||'Chưa chọn';fillLive();
 }

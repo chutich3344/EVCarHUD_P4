@@ -995,6 +995,12 @@ void navmap_on_bin(const uint8_t *b, size_t n)
         rt_idx = ix == 0xFFFF ? -1 : ix;
         lim_kmh = b[15];
         pflags = b[16];
+        {                                       /* 23/12 bit4-5: app chon che do HUD (1 tu dong 2 ngay 3 dem), chi ap khi app doi */
+            static int th_last;
+            int th = (pflags >> 4) & 3;
+            if (th && th != th_last) ui_set_mode_save(th - 1);
+            th_last = th;
+        }
         if (!have_pos) { cx_ = tx; cy_ = ty; ch_deg = th_deg; have_pos = true; }
         pos_tick = lv_tick_get();
         break;

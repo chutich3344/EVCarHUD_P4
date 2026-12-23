@@ -48,12 +48,40 @@ class MainActivity : Activity() {
         web.webViewClient = object : android.webkit.WebViewClient() {
             override fun shouldInterceptRequest(v: WebView, r: android.webkit.WebResourceRequest) =
                 Offline.intercept(r.url.toString(), Core.prefs.offMap) ?: super.shouldInterceptRequest(v, r)
+            override fun onPageFinished(v: WebView, url: String) { pageReady = true; pendingJs?.let { js(it) }; pendingJs = null }
         }
         web.addJavascriptInterface(Bridge(), "Android")
         web.loadUrl("file:///android_asset/app.html")
         setContentView(web)
         Core.ui = { t, o -> runOnUiThread { js("window.onEvt&&onEvt('$t',${o})") } }
         askPerms()
+        handleShare(intent)
+    }
+
+    // ------------------------------------------------ 23/12: Chia se tu Google Maps -> diem den (tu tinh tuyen OSM)
+    private var pageReady = false
+    private var pendingJs: String? = null
+    private fun deliver(s: String) = runOnUiThread { if (pageReady) js(s) else pendingJs = s }
+
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); handleShare(i) }
+
+    private fun handleShare(i: Intent?) {
+        if (i?.action != Intent.ACTION_SEND) return
+        val t = i.getStringExtra(Intent.EXTRA_TEXT) ?: return
+        i.action = null                                          // xoay man khong nhan lai
+        deliver("toast('Đang đọc điểm đến từ Google Maps…')")
+        Thread {
+            val (nm, la, lo) = try { GmapsListener.fromShare(t) } catch (_: Exception) { Triple("", Double.NaN, Double.NaN) }
+            if (!la.isNaN()) {
+                val name = nm.ifEmpty { Router.reverse(la, lo) }.ifEmpty { "Điểm từ Google Maps" }
+                deliver("extDest(" + JSONObject().put("name", name).put("lat", la).put("lon", lo) + ")")
+            } else if (nm.isNotEmpty()) runOnUiThread {
+                Core.search(nm) { a, _ ->
+                    val x = a?.optJSONObject(0)
+                    deliver(if (x != null) "extDest($x)" else "toast(" + JSONObject.quote("Không tìm được: $nm") + ")")
+                }
+            } else deliver("toast('Link Google Maps không có toạ độ')")
+        }.start()
     }
 
     private fun js(s: String) { web.evaluateJavascript(s, null) }
@@ -115,6 +143,9 @@ class MainActivity : Activity() {
             if (k == "srcWaze") { if (Core.prefs.srcWaze) Core.waze.start() else Core.waze.stop() }
         }
         @JavascriptInterface fun state(): String = Core.stateJson().toString()
+        @JavascriptInterface fun gmAllow() = runOnUiThread { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        @JavascriptInterface fun gmState(): String = JSONObject().put("perm", GmapsListener.permitted(this@MainActivity))
+            .put("live", GmapsListener.fresh()?.let { "${it.dist} m · ${it.street}" } ?: "").toString()
         @JavascriptInterface fun search(q: String, id: Int) = runOnUiThread {
             Core.search(q) { a, e -> cb(id, JSONObject().put("items", a ?: JSONArray()).put("err", e ?: "")) }
         }

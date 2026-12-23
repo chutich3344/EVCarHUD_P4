@@ -255,7 +255,9 @@ object Core {
     private fun eta(): String = SimpleDateFormat("HH:mm", Locale.US).format(Date(System.currentTimeMillis() + (remainS() * 1000).toLong()))
 
     private fun d1(): String {
-        if (!active) return "D1|0"
+        val g = if (prefs.gmNav) GmapsListener.fresh() else null     // 23/12: dan theo Google Maps -> the re lay tu thong bao GMaps
+        if (!active) return if (g != null) "D1|${g.turn}|${g.dist}|0|${g.remM.coerceAtLeast(0)}|${g.remMin}|${g.eta}|${clean(g.street, 32)}" else "D1|0"
+        if (g != null && !arrived) return "D1|${g.turn}|${g.dist}|0|${remainM().roundToInt()}|${((remainS() + 59) / 60).toInt()}|${g.eta.ifEmpty { eta() }}|${clean(g.street, 32)}"
         if (arrived) return "D1|17|0|0|0|0|${eta()}|${clean(wps.lastOrNull()?.name ?: "", 32)}"
         val s = nextStep()
         val trn = s?.turn ?: 1
@@ -492,7 +494,7 @@ object Core {
         val p = ByteArray(17); p[0] = 'P'.code.toByte()
         le32(p, 1, (x * 100).roundToInt()); le32(p, 5, (y * 100).roundToInt())
         le16(p, 9, ((hdgOut() % 360) * 100).roundToInt()); le16(p, 11, (kmh * 10).roundToInt().coerceIn(0, 65000))
-        le16(p, 13, idx); p[15] = limitNow().coerceIn(0, 255).toByte(); p[16] = ((if (active) 1 else 0) or (if (prefs.mapIdle) 2 else 0) or (if (prefs.hudPortrait) 4 else 0) or (if (limitEst()) 8 else 0)).toByte()   // bit1: ban do ca khi khong dan, bit2: HUD doc
+        le16(p, 13, idx); p[15] = limitNow().coerceIn(0, 255).toByte(); p[16] = ((if (active) 1 else 0) or (if (prefs.mapIdle) 2 else 0) or (if (prefs.hudPortrait) 4 else 0) or (if (limitEst()) 8 else 0) or (if (prefs.hudTheme >= 0) (prefs.hudTheme + 1) shl 4 else 0)).toByte()   // bit4-5: 1 tu dong 2 ngay 3 dem   // bit1: ban do ca khi khong dan, bit2: HUD doc
         hud.pos(p)
     }
 
@@ -511,7 +513,7 @@ object Core {
                 osmLimit()
                 val now = SystemClock.elapsedRealtime()
                 val d = d1()
-                if (active || lastD1 != "D1|0") if (d != lastD1 || now - d1At > 3000) { hud.text(d); lastD1 = d; d1At = now }
+                if (d != lastD1 || (d != "D1|0" && now - d1At > 3000)) { hud.text(d); lastD1 = d; d1At = now }
                 if (active && !arrived && prefs.voice) speakTurn()
                 val e1 = if (wazeFresh()) wzAlert else "E1|-"
                 if (e1 != lastE1 && e1 != "E1|-" && prefs.voice) speakAlert(e1)
@@ -575,7 +577,7 @@ object Core {
         o.put("waze", if (prefs.srcWaze) waze.status else "tắt").put("wazeOk", prefs.srcWaze && waze.ok)
         val age = if (wzAt > 0) ((SystemClock.elapsedRealtime() - wzAt) / 1000).toInt() else -1
         o.put("wzDiag", if (age < 0) "chưa nhận gói nào" else "gói #$wzN · ${age}s trước · biển ${if (wzLim > 0) wzLim else "không có"} · ${if (wzAlert != "E1|-") "có cảnh báo" else "không cảnh báo"} · Waze ${if (wzNav) "đang dẫn" else "không dẫn"}")
-        o.put("active", active).put("sim", sim).put("simKmh", simKmh).put("arrived", arrived).put("off", offRoute).put("rerouting", rerouting)
+        o.put("gm", GmapsListener.fresh()?.let { "${it.dist} m ${it.street}" } ?: "").put("active", active).put("sim", sim).put("simKmh", simKmh).put("arrived", arrived).put("off", offRoute).put("rerouting", rerouting)
         if (active) {
             val s = nextStep()
             o.put("turn", s?.turn ?: 1).put("dist", ((s?.at ?: route!!.dist) - along).roundToInt()).put("street", stepName(s))

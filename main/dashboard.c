@@ -4053,6 +4053,13 @@ void ui_set_mode(int m)
 
 int ui_get_mode(void) { return mode; }
 
+void ui_set_mode_save(int m)                    /* 23/12: app Nav chon Tu dong/Ngay/Dem (Marble Switch) -> doi + luu NVS */
+{
+    if (m == mode) return;
+    ui_set_mode(m);
+    if (mode_cb) mode_cb(mode);
+}
+
 void ui_cycle_mode(void)
 {
     ui_set_mode((mode + 1) % 3);
