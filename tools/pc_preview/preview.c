@@ -228,7 +228,7 @@ int main(int argc, char **argv)
         for (int i = 0; i < 12; i++) run(100);
         snprintf(p, sizeof p, "%s/drv_p.bmp", dir); save_bmp(p);
         ui_set_speed_limit(60);
-        uint8_t ld[4] = {128, 1, 1, 1}, ls[4] = {0, 0, 1, 1};
+        uint8_t ld[4] = {128, 1, 1, 1 | 32}, ls[4] = {0, 0, 0, 32};
         for (int f = 0; f < 4; f++) {
             int v = f == 0 ? 48 : f == 1 ? 58 : f == 2 ? 67 : 52;
             ui_set_speed(v);

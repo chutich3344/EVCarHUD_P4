@@ -854,6 +854,7 @@ static void dr_render(void)
         const lv_image_dsc_t *im = nv.dist >= 0 ? arrow_for_turn(nv.turn) : NULL;
         bool pre = !im;                                  /* chua co huong re: di toi tuyen */
         lv_image_set_src(dr_arr, im ? im : &arrow_straight);
+        hide(dr_arr, false);
         lv_obj_set_style_image_recolor(dr_arr, hx(pre ? DRC(0x2F9BFF, 0x1677E8) : 0x0B0F17), 0);
         lv_obj_set_style_image_recolor_opa(dr_arr, pre || dr_day ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         hide(dr_d, pre);
@@ -867,15 +868,29 @@ static void dr_render(void)
             int T = nl ? 66 : 4;                         /* hang 2: mui ten + so met; hang 3: ten duong 1 dong ca the */
             lv_image_set_scale(dr_arr, 224);             /* 64 -> 56 px */
             lv_obj_set_pos(dr_arr, 10, T + 4);
-            lv_obj_set_pos(dr_d, 78, T + 14);
-            lv_obj_set_pos(dr_go, 78, T + 16);
-            int sw = DR_W - 4 - 24;
+            bool na = nl && !pre;                        /* co hang lan: lan da co mui ten re -> bo mui ten to */
+            hide(dr_arr, na);
             const char *tx = lv_label_get_text(dr_st);
-            const lv_font_t *ff = lv_text_get_width(tx, strlen(tx), &ui_font_txt20, 0) <= sw ? &ui_font_txt20 : &ui_font_txt16;
-            lv_obj_set_style_text_font(dr_st, ff, 0);
-            lv_obj_set_size(dr_st, sw, ff->line_height);
-            lv_obj_set_pos(dr_st, 12, T + 64);
-            LY = 8; CH0 = T + 64 + (int)ui_font_txt20.line_height + 10;
+            if (na) {                                    /* 1 hang: "140 m" ben trai, ten duong ben phai */
+                lv_obj_set_pos(dr_d, 14, T + 2);
+                lv_obj_update_layout(dr_d);
+                int sx = 14 + lv_obj_get_width(dr_d) + 12, sw = DR_W - 4 - sx - 10;
+                const lv_font_t *ff = lv_text_get_width(tx, strlen(tx), &ui_font_txt20, 0) <= sw ? &ui_font_txt20
+                                    : lv_text_get_width(tx, strlen(tx), &ui_font_txt16, 0) <= sw ? &ui_font_txt16 : &ui_font_txt14;
+                lv_obj_set_style_text_font(dr_st, ff, 0);
+                lv_obj_set_size(dr_st, sw, ff->line_height);
+                lv_obj_set_pos(dr_st, sx, T + 2 + (int)ui_font_dist30.line_height - (int)ui_font_dist30.base_line - (int)ff->line_height + (int)ff->base_line);
+                LY = 8; CH0 = T + (int)ui_font_dist30.line_height + 16;
+            } else {
+                lv_obj_set_pos(dr_d, 78, T + 14);
+                lv_obj_set_pos(dr_go, 78, T + 16);
+                int sw = DR_W - 4 - 24;
+                const lv_font_t *ff = lv_text_get_width(tx, strlen(tx), &ui_font_txt20, 0) <= sw ? &ui_font_txt20 : &ui_font_txt16;
+                lv_obj_set_style_text_font(dr_st, ff, 0);
+                lv_obj_set_size(dr_st, sw, ff->line_height);
+                lv_obj_set_pos(dr_st, 12, T + 64);
+                LY = 8; CH0 = T + 64 + (int)ui_font_txt20.line_height + 10;
+            }
         } else if (navmap_card_style == 1) {                    /* hang tren: mui ten + ten duong; hang duoi: so met to */
             lv_image_set_scale(dr_arr, 256);
             lv_obj_set_pos(dr_arr, 10, 10);
