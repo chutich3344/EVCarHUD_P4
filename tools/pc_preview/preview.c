@@ -121,6 +121,7 @@ int main(int argc, char **argv)
     if (force >= 0) ui_set_boot_night(force == UI_MODE_NIGHT);   /* tren board: main.c doc che do da luu */
     if (getenv("NMPORT")) board_set_portrait(true);  /* 23/12: tren board main.c xoay doc truoc man chao */
     lv_screen_load(ui_splash_create("v1.1", UI_SRC_WAZE));          /* man chao logo */
+    if (getenv("DRVVID")) for (int f = 0; f < 25; f++) { run(100); snprintf(p, sizeof p, "%s/v_%05d.bmp", dir, f); save_bmp(p); }
     run(800);
     snprintf(p, sizeof p, "%s/00_man_chao.bmp", dir); save_bmp(p);
     run(1400);
@@ -149,6 +150,30 @@ int main(int argc, char **argv)
     if (force >= 0) ui_set_mode(force);
     run(400);
     navmap_init();                                 /* 22/12 man ban do (tren board: main.c) */
+    if (getenv("DRVVID")) {                         /* 23/12: video HUD doc Waze noi thang: chay -> re -> qua toc -> camera, 10 hinh/giay */
+        ui_set_mode(UI_MODE_NIGHT);
+        ui_set_signal(true); ui_set_phone(true); ui_set_waze(true);
+        ui_set_time(9, 41, 1);
+        ui_set_speed_limit(60);
+        uint8_t ld[3] = {1, 1, 1 | 32}, ls[3] = {0, 0, 32};
+        for (int f = 0; f < 150; f++) {
+            double t = f / 10.0;
+            int v = t < 6 ? (int)(45 + t * 4) : t < 10 ? (int)(69 - (t - 6) * 5) : 49;
+            ui_set_speed(v);
+            int dist = 600 - (int)(t * 40);
+            ui_set_nav(true, 3, dist < 0 ? 0 : dist, 0, "Nguyễn Văn Linh", 0);
+            ui_set_route("09:58", 6400 - (int)(t * 40), 17);
+            ui_set_lanes(ld, ls, 3);
+            if (f % 5 == 0) {
+                int cam = 520 - (int)(t * 40);
+                ui_alert_t al[1] = {{cam > 0 ? 2 : 59, cam > 0 ? cam : 200, -1, 0}};
+                ui_set_alerts(al, t > 2 ? 1 : 0);
+            }
+            run(100);
+            snprintf(p, sizeof p, "%s/v_%05d.bmp", dir, 25 + f); save_bmp(p);
+        }
+        return 0;
+    }
     if (getenv("DRV")) {                            /* 23/12: HUD doc, Waze noi thang dan duong (navmap mode 3) -> drv_*.bmp */
         ui_set_mode(UI_MODE_NIGHT);
         ui_set_signal(true); ui_set_phone(true); ui_set_waze(true);

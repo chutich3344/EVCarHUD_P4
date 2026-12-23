@@ -2053,6 +2053,8 @@ static void update_screen(void)
 static void blink_cb(lv_timer_t *t)
 {
     (void)t;
+    lv_display_t *d = lv_display_get_default();                    /* 23/12: HUD doc 320x480 -> vien do phu het man doc */
+    lv_obj_set_size(frame, lv_display_get_horizontal_resolution(d), lv_display_get_vertical_resolution(d));
     show(frame, !shown(frame));
 }
 
@@ -2066,6 +2068,8 @@ static void update_level(void)
     if (lv != level) {
         level = lv;
         if (lv == UI_LEVEL_OVER && screen != SCR_STANDBY) {     /* vien do nhap nhay */
+            lv_display_t *d = lv_display_get_default();
+            lv_obj_set_size(frame, lv_display_get_horizontal_resolution(d), lv_display_get_vertical_resolution(d));
             show(frame, true);
             lv_timer_resume(blink_tmr);
         } else {
