@@ -197,6 +197,7 @@ static bool rot_on;
 /* loa */
 static bool snd_on = true;
 static int snd_vol = 70;
+bool navmap_active(void);
 static bool turn_beeped;
 static void (*beep_cb)(int);
 static void (*sound_cb)(bool, int);
@@ -2073,6 +2074,7 @@ static void blink_cb(lv_timer_t *t)
     (void)t;
     lv_display_t *d = lv_display_get_default();                    /* 23/12: HUD doc 320x480 -> vien do phu het man doc */
     lv_obj_set_size(frame, lv_display_get_horizontal_resolution(d), lv_display_get_vertical_resolution(d));
+    if (navmap_active()) { show(frame, false); return; }   /* 23/12: man ban do/doc: chi vach trai o toc do chop */
     show(frame, !shown(frame));
 }
 
@@ -2088,7 +2090,7 @@ static void update_level(void)
         if (lv == UI_LEVEL_OVER && screen != SCR_STANDBY) {     /* vien do nhap nhay */
             lv_display_t *d = lv_display_get_default();
             lv_obj_set_size(frame, lv_display_get_horizontal_resolution(d), lv_display_get_vertical_resolution(d));
-            show(frame, true);
+            show(frame, !navmap_active());
             lv_timer_resume(blink_tmr);
         } else {
             lv_timer_pause(blink_tmr);
@@ -3716,7 +3718,6 @@ int ui_speed_right(void)
     return h->nr;
 }
 
-bool navmap_active(void);
 bool ui_xa_slot(lv_area_t *a)
 {
     if (navmap_active()) return false;                           /* 23/12: man ban do / Waze doc tu ve den + xe truoc */

@@ -953,7 +953,7 @@ static void dr_render(void)
     /* 23/12 (anh Kevin): bien CAO BANG CHU SO, dinh/chan thang hang so, nam canh so trong o toc do (o rong het) */
     int spw = DR_W;
     uint32_t c = over ? DRC(0xFF4D4F, 0xE5262B) : has_al ? DRC(0xFFC21A, 0xD99A00) : DRC(0x22C55E, 0x16A34A);
-    if (over && !blink_on) c = DRC(0xFFFFFF, 0x7A1013);
+    /* 23/12 anh Kevin: qua toc chi VACH TRAI o toc do chop (+ tit tit), so giu do dung yen cho do roi mat */
     lv_obj_set_pos(dr_sp, DR_X, y);
     lv_obj_set_size(dr_sp, spw, sph);
     lv_obj_set_style_border_color(dr_sp, hx(over && !blink_on ? DRC(0x5A1416, 0xF6C5C6) : c), 0);
@@ -1089,7 +1089,7 @@ static void dr_render(void)
             lv_label_set_text(dr_ald, b[0] ? b : "--");
             lv_image_set_src(dr_ali, sign_for_alert(al.code));
         }
-        bool bl = ac != 0xFFC21A && (over || (al.dist >= 0 && al.dist < 150));
+        bool bl = ac != 0xFFC21A && !(over && !strcmp(lv_label_get_text(dr_aln), "VƯỢT TỐC ĐỘ")) && al.dist >= 0 && al.dist < 150;
         lv_obj_set_style_bg_color(dr_alb, hx(bl && !blink_on ? 0x3A2A1E : ac), 0);
         lv_obj_set_style_text_color(dr_aln, hx(dr_day && ac == 0xFFC21A ? 0xA06F00 : ac), 0);
         lv_obj_set_y(dr_al, y);
