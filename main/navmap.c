@@ -70,9 +70,9 @@ static lv_obj_t *pg, *map, *lane;
 static lv_obj_t *turn_card, *turn_img, *turn_d, *turn_st;
 static lv_obj_t *ring, *ring_v, *ring_u, *mini, *mini_v;
 static lv_obj_t *wc, *wc_ico, *wc_t, *wc_m, *wc_hd;
-#define BLK_W 132                       /* 23/12 PA B: khoi toc do + canh bao */
-#define BLK_TOP 86
-#define BLK_AL 64
+#define BLK_W 164                       /* 23/12 PA B: khoi toc do + canh bao */
+#define BLK_TOP 108
+#define BLK_AL 76
 static lv_obj_t *pill_st, *pill_eta, *ban, *ban_t;
 static lv_obj_t *dr;                                   /* 23/12 man 3 (dinh nghia duoi) */
 static lv_obj_t *col_lim, *col_lim_v, *col_min, *col_min_v, *col_noov, *chip;
@@ -198,11 +198,12 @@ static void map_draw(lv_event_t *e)
     int W = lv_area_get_width(&a), H = lv_area_get_height(&a);
     bool night = ui_is_night();
     float hr = ch_deg * (float)M_PI / 180.f;
-    view_t v = {.ox = W / 2.f, .oy = H * 0.78f, .k = zoom, .hx = sinf(hr), .hy = cosf(hr), .cx = cx_, .cy = cy_,
+    view_t v = {.ox = W < H ? W * 0.30f : W / 2.f, .oy = H * 0.78f,   /* 23/12 doc: xe lech trai, tuyen phia truoc khong bi khoi toc do (164 px ben phai) che */
+                .k = zoom, .hx = sinf(hr), .hy = cosf(hr), .cx = cx_, .cy = cy_,
                 .x0 = a.x1, .y0 = a.y1};
     /* 22/12: ban do luon nen toi (HUD phan chieu kinh); duong nho mo, tuyen xanh sang noi bat ca ngay lan dem */
     (void)night;
-    lv_color_t c_min = hx(0x454B5A), c_maj = hx(0xB86A22), c_rt = hx(0x2F9BFF);
+    lv_color_t c_min = hx(0x343947), c_maj = hx(0xB86A22), c_rt = hx(0x2F9BFF);
     {
         lv_draw_rect_dsc_t bg;
         lv_draw_rect_dsc_init(&bg);
@@ -216,7 +217,7 @@ static void map_draw(lv_event_t *e)
             bool big = way_cls[w] >= 1;
             if (big != (pass == 1)) continue;
             int o = way_off[w], n = way_n[w];
-            int lw = way_cls[w] >= 2 ? 11 : big ? 8 : 4;
+            int lw = way_cls[w] >= 2 ? 9 : big ? 6 : 3;
             float px = 0, py = 0;
             bool pin = false;
             for (int i = 0; i < n; i++) {
@@ -261,8 +262,8 @@ static void map_draw(lv_event_t *e)
             for (int i = i0; i < rt_n; i++) {
                 float sx, sy;
                 proj(&v, rt[i].x, rt[i].y, &sx, &sy);
-                if (pass == 0) seg(L, px, py, sx, sy, 26, c_rt, 90);
-                else seg(L, px, py, sx, sy, 12, c_rt, LV_OPA_COVER);
+                if (pass == 0) seg(L, px, py, sx, sy, 16, hx(0x0B3D73), LV_OPA_COVER);   /* 23/12: vien dac (truoc 26 px mo -> chong mau o khop, nhin tho) */
+                else seg(L, px, py, sx, sy, 9, c_rt, LV_OPA_COVER);
                 px = sx; py = sy;
             }
         }
@@ -377,7 +378,7 @@ static void ring_paint(int kmh, int lim, bool warn)
     char b[8];
     snprintf(b, sizeof b, "%d", kmh < 0 ? 0 : kmh % 1000);
     lv_label_set_text(ring_v, b);
-    lv_obj_set_style_text_font(ring_v, kmh >= 100 ? &ui_font_r44 : &ui_font_r50, 0);
+    lv_obj_set_style_text_font(ring_v, kmh >= 100 ? &ui_font_r50 : &ui_font_r76, 0);   /* 23/12: to hon ~25% (anh Kevin) */
     bool over = lim > 0 && kmh > lim + 2;
     uint32_t c = over ? 0xFF4D4F : warn ? 0xFFC21A : 0x22C55E;
     lv_obj_set_style_border_color(ring, hx(over && !blink_on ? 0x5A1416 : c), 0);
@@ -389,7 +390,7 @@ static void ring_paint(int kmh, int lim, bool warn)
     if (lim > 0) {
         snprintf(b, sizeof b, "%d", lim % 1000);
         lv_label_set_text(mini_v, b);
-        lv_obj_set_style_text_font(mini_v, lim >= 100 ? &ui_font_txt16 : &ui_font_txt20, 0);
+        lv_obj_set_style_text_font(mini_v, lim >= 100 ? &ui_font_txt20 : &ui_font_dist24, 0);
         lv_obj_center(mini_v);
     }
 }
@@ -842,26 +843,26 @@ void navmap_init(void)
     ring_u = lbl(ring, &ui_font_cap12, 0x22C55E);
     lv_label_set_text(ring_u, "KM/H");
     lv_obj_set_pos(ring_u, 6, 6);
-    ring_v = lbl(ring, &ui_font_r50, 0x22C55E);
-    lv_obj_set_pos(ring_v, 4, 26);
-    mini = box(ring, BLK_W - 6 - 6 - 42, 6, 42, 42, LV_RADIUS_CIRCLE, 0xFFFFFF, LV_OPA_COVER);
-    lv_obj_set_style_border_width(mini, 4, 0);
+    ring_v = lbl(ring, &ui_font_r76, 0x22C55E);
+    lv_obj_set_pos(ring_v, 4, 20);
+    mini = box(ring, BLK_W - 6 - 6 - 52, 6, 52, 52, LV_RADIUS_CIRCLE, 0xFFFFFF, LV_OPA_COVER);
+    lv_obj_set_style_border_width(mini, 5, 0);
     lv_obj_set_style_border_color(mini, hx(0xE01E26), 0);
     mini_v = lbl(mini, &ui_font_txt20, 0x000000);
     lv_obj_center(mini_v);
     wc = box(ring, 0, BLK_TOP, BLK_W - 6, BLK_AL, 0, 0x0A0B0F, LV_OPA_TRANSP);
-    lv_obj_t *hd = box(wc, 0, 0, BLK_W - 6, 22, 0, 0xFF8A3D, LV_OPA_COVER);
-    wc_m = lbl(hd, &ui_font_txt14, 0x140A00);
-    lv_obj_set_pos(wc_m, 6, (22 - ui_font_txt14.line_height) / 2);
+    lv_obj_t *hd = box(wc, 0, 0, BLK_W - 6, 26, 0, 0xFF8A3D, LV_OPA_COVER);
+    wc_m = lbl(hd, &ui_font_txt16, 0x140A00);
+    lv_obj_set_pos(wc_m, 6, (26 - ui_font_txt16.line_height) / 2);
     lv_obj_set_width(wc_m, BLK_W - 6 - 10);
     lv_label_set_long_mode(wc_m, LV_LABEL_LONG_CLIP);
     wc_hd = hd;
     wc_ico = lv_image_create(wc);
     lv_image_set_pivot(wc_ico, 0, 0);
-    lv_image_set_scale(wc_ico, 192);                    /* 48 -> 36 px */
-    lv_obj_set_pos(wc_ico, 6, 22 + 6);
-    wc_t = lbl(wc, &ui_font_unit22, 0xFFFFFF);
-    lv_obj_set_pos(wc_t, 48, 22 + 6 + (36 - ui_font_unit22.line_height) / 2);
+    lv_image_set_scale(wc_ico, 234);                    /* 48 -> 44 px */
+    lv_obj_set_pos(wc_ico, 6, 26 + 4);
+    wc_t = lbl(wc, &ui_font_dist30, 0xFFFFFF);
+    lv_obj_set_pos(wc_t, 56, 26 + 4 + (44 - ui_font_dist30.line_height) / 2);
 
     /* cot bien (man lan) */
     col_lim = box(pg, 8, UI_H - 44 - 3 * 59, 54, 54, LV_RADIUS_CIRCLE, 0xFFFFFF, LV_OPA_COVER);

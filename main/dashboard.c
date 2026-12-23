@@ -558,8 +558,8 @@ static void render_all(void);
 static void settings_render(void);
 static void render_standby(void);
 static void render_standby_port(void);
-#define SP_FW 62
-#define SP_FH 92
+#define SP_FW 66
+#define SP_FH 88
 static void flip_h_cb(void *o, int32_t v)
 {
     lv_obj_t *f = (lv_obj_t *)o;
@@ -3112,7 +3112,7 @@ static void render_standby(void)
 #define SP_CW 288
 #define SP_CH 196
 static lv_obj_t *sp_chip, *sp_chip_l, *sp_lane, *sp_lane_l, *sp_bt, *sp_wifi, *sp_cal, *sp_hdr, *sp_mon, *sp_al,
-                *sp_day, *sp_wd, *sp_ly, *sp_fd[4], *sp_fl[4], *sp_ff[4], *sp_tile[3], *sp_tv[3], *sp_tl[3], *sp_hol, *sp_hol2;
+                *sp_day, *sp_wd, *sp_ly, *sp_fd[4], *sp_fl[4], *sp_ff[4], *sp_wx, *sp_wxd[2], *sp_tile[3], *sp_tv[3], *sp_tl[3], *sp_hol, *sp_hol2;
 
 static void build_standby_port(void)
 {
@@ -3141,7 +3141,7 @@ static void build_standby_port(void)
 
     /* 23/12 Flip Clock: 4 o so kieu bang lat (62x92), vach ngang giua, chi o doi so moi lat */
     const lv_font_t *cf = &ui_font_r76;
-    int ty = 248;
+    int ty = 244;                                                   /* 23/12: cach lich 12, cach khung thoi tiet 16 (anh Kevin: dang sat) */
     for (int i = 0; i < 4; i++) {
         int x = (SP_W - 4 * SP_FW - 3 * 6 - 14) / 2 + i * (SP_FW + 6) + (i >= 2 ? 14 + 6 : 0);
         sp_fd[i] = mk_fill(sp, x, ty, SP_FW, SP_FH, 10);
@@ -3155,15 +3155,18 @@ static void build_standby_port(void)
     }
     for (int i = 0; i < 2; i++) sp_dot[i] = mk_circle(sp, (SP_W - 10) / 2, ty + (i ? SP_FH - 34 : 24), 10);
 
-    int tw = (SP_CW - 2 * 9) / 3;
+    /* 23/12: 3 o thoi tiet gop 1 khung nhu to lich, vach mo ngan cach */
+    sp_wx = mk_card(sp, cx, 348, SP_CW, 68, 14);
+    card_style(sp_wx, true);
+    int tw = SP_CW / 3;
     for (int i = 0; i < 3; i++) {
-        sp_tile[i] = mk_card(sp, cx + i * (tw + 9), 344, tw, 74, 14);
-        card_style(sp_tile[i], true);
-        sp_tv[i] = mk_label_w(sp_tile[i], &ui_font_txt26, 0, 8, tw - 2, LV_TEXT_ALIGN_CENTER);
-        sp_tl[i] = mk_label_w(sp_tile[i], &ui_font_sm12, 4, 46, tw - 10, LV_TEXT_ALIGN_CENTER);
+        sp_tile[i] = mk_box(sp_wx, i * tw, 0, tw, 68);
+        sp_tv[i] = mk_label_w(sp_tile[i], &ui_font_txt26, 0, 6, tw - 2, LV_TEXT_ALIGN_CENTER);
+        sp_tl[i] = mk_label_w(sp_tile[i], &ui_font_sm12, 4, 42, tw - 10, LV_TEXT_ALIGN_CENTER);
     }
-    sp_hol = mk_label_w(sp, &ui_font_txt14, 10, 432, SP_W - 20, LV_TEXT_ALIGN_CENTER);
-    sp_hol2 = mk_label_w(sp, &ui_font_txt14, 10, 452, SP_W - 20, LV_TEXT_ALIGN_CENTER);
+    for (int i = 0; i < 2; i++) sp_wxd[i] = mk_fill(sp_wx, (i + 1) * tw - 1, 14, 1, 40, 0);
+    sp_hol = mk_label_w(sp, &ui_font_txt14, 10, 428, SP_W - 20, LV_TEXT_ALIGN_CENTER);
+    sp_hol2 = mk_label_w(sp, &ui_font_txt14, 10, 448, SP_W - 20, LV_TEXT_ALIGN_CENTER);
 }
 
 static void render_standby_port(void)
@@ -3242,8 +3245,9 @@ static void render_standby_port(void)
     /* 3 o: nhiet do / mua / am */
     bool wx = wx_kind != UI_WX_NONE && wxd_temp != UI_WX_NA;
     uint32_t vc[3] = {0, night ? 0x7DD3FC : 0x0369A1, night ? 0x5EEAD4 : 0x0F766E};
+    card_style(sp_wx, true);
+    for (int i = 0; i < 2; i++) lv_obj_set_style_bg_color(sp_wxd[i], lv_color_hex(night ? 0x3A3B46 : 0xD6D8DE), 0);
     for (int i = 0; i < 3; i++) {
-        card_style(sp_tile[i], true);
         int v = i == 0 ? (wx ? wxd_temp : UI_WX_NA) : i == 1 ? wxd_rain : wxd_hum;
         if (v == UI_WX_NA) snprintf(b, sizeof b, "--");
         else snprintf(b, sizeof b, i ? "%d%%" : "%d°", v);

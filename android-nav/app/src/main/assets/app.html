@@ -60,17 +60,24 @@ input.q{width:100%;min-height:46px;border-radius:14px;background:rgba(255,255,25
 .pturn .m{font-size:30px;font-weight:800;line-height:1}
 .pturn .s{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 23/12 PA B: khoi chu nhat lien - toc do to + bien goc, vien trai doi mau; duoi: dai mau ten canh bao + icon + met */
-.blk{position:absolute;right:12px;top:calc(120px + env(safe-area-inset-top));width:132px;background:#0A0B0F;border-radius:4px;overflow:hidden;border-left:6px solid var(--rc,#22C55E);box-shadow:0 0 18px rgba(0,0,0,.6)}
-.blk .btop{position:relative;height:86px}
-.blk .u{position:absolute;left:8px;top:6px;font-size:11px;font-weight:800;color:var(--rc,#22C55E)}
-.blk b{position:absolute;left:6px;top:24px;font-size:50px;font-weight:900;line-height:1;color:var(--rc,#22C55E)}
+.blk{position:absolute;right:12px;top:calc(100px + env(safe-area-inset-top));width:164px;background:#0A0B0F;border-radius:4px;overflow:hidden;border-left:6px solid var(--rc,#22C55E);box-shadow:0 0 18px rgba(0,0,0,.6)}
+.blk .btop{position:relative;height:108px}
+.blk .u{position:absolute;left:8px;top:7px;font-size:13px;font-weight:800;color:var(--rc,#22C55E)}
+.blk b{position:absolute;left:6px;top:26px;font-size:68px;font-weight:900;line-height:1;color:var(--rc,#22C55E)}
 .blk.over{animation:bl .8s steps(1) infinite}
 @keyframes bl{50%{border-left-color:#5A1416}}
-.mini{position:absolute;right:6px;top:6px;width:42px;height:42px;border-radius:50%;background:#fff;border:4px solid #E01E26;box-sizing:border-box;color:#000;font-weight:800;font-size:17px;display:flex;align-items:center;justify-content:center}
+.mini{position:absolute;right:6px;top:6px;width:52px;height:52px;border-radius:50%;background:#fff;border:5px solid #E01E26;box-sizing:border-box;color:#000;font-weight:800;font-size:21px;display:flex;align-items:center;justify-content:center}
 .wcard{display:none}.wcard.on{display:block}
-.wcard .t{background:var(--wc,#FFC21A);color:#140A00;font-size:12px;font-weight:900;padding:3px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.wcard .m{display:flex;align-items:center;gap:8px;padding:8px 8px 10px;font-size:22px;font-weight:900;white-space:nowrap}
-.wcard .m i{font-style:normal;font-size:24px}
+.wcard .t{background:var(--wc,#FFC21A);color:#140A00;font-size:14px;font-weight:900;padding:3px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wcard .m{display:flex;align-items:center;gap:8px;padding:8px 8px 10px;font-size:27px;font-weight:900;white-space:nowrap}
+.wcard .m i{font-style:normal;font-size:28px}
+[hidden]{display:none!important}
+/* 23/12: khung tim diem den keo len/xuong, mac dinh thu gon (chi mep keo + nut Xem lo tuyen) */
+.grab{display:flex;flex-direction:column;align-items:center;gap:6px;padding:2px 0 8px;touch-action:none;cursor:grab}
+.grab i{width:44px;height:5px;border-radius:3px;background:#6B7280}
+.grab span{font-size:13px;font-weight:700;color:#9AA3AE}
+#srch.cl #q,#srch.cl #res,#srch.cl #bView:disabled{display:none}
+#srch:not(.cl) .grab span{display:none}
 .recenter{position:absolute;right:12px;bottom:calc(230px + env(safe-area-inset-bottom));width:52px;height:52px;font-size:24px;color:#5CB8FF;background:rgba(11,13,20,.88);border:2px solid #2F9BFF}
 .mini.est{border-color:#8A93A3;color:#333}
 #scrim{position:fixed;left:0;right:0;top:0;height:calc(56px + env(safe-area-inset-top));background:linear-gradient(rgba(11,13,20,.9),rgba(11,13,20,0));pointer-events:none;z-index:5}
@@ -99,6 +106,13 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
 .tb{display:inline-flex;gap:5px;vertical-align:middle}.tb b{width:11px;height:20px;background:#3a2a10;transform:skewX(-22deg);border-radius:2px;animation:tb 1.2s infinite}
 @keyframes tb{0%,100%{background:#3a2a10;box-shadow:none}20%{background:#FFB020;box-shadow:0 0 10px #FFB020}40%{background:#3a2a10}}
 .tbw{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;color:#FFB020}
+/* 23/12 Tape Blocks full ngang (giong mau Fragma): cao 44, khoi xien lap day theo %, so % giua thanh */
+.tbar{position:relative;display:flex;gap:5px;height:44px;padding:0 8px;margin:12px 0;border-radius:12px;background:#0A0B0F;overflow:hidden;align-items:center}
+.tbar b{flex:1;height:30px;border-radius:3px;transform:skewX(-22deg);background:#2a2010}
+.tbar b.on{background:#FFB020;box-shadow:0 0 10px rgba(255,176,32,.7);animation:tbs 1.6s ease-in-out infinite}
+.tbar.ind b{animation:tb 1.2s infinite}
+@keyframes tbs{50%{background:#FFCB5C}}
+.tbar em{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-style:normal;font-weight:900;font-size:16px;color:#fff;background:rgba(10,11,15,.82);padding:3px 12px;border-radius:10px;white-space:nowrap}
 .wd{position:relative;display:block;width:100%;height:96px;border-radius:24px;overflow:hidden;background:#05060c;margin-top:10px}
 .wd i{position:absolute;left:50%;top:50%;height:2px;border-radius:2px;background:linear-gradient(90deg,rgba(150,210,255,0),#cfe9ff);transform-origin:0 50%;animation:warp 1.2s linear infinite}
 .wd.fast i{animation-duration:.28s}
@@ -130,7 +144,8 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
       <button class="add" onclick="addStop()">＋ Thêm điểm dừng</button>
     </div>
   </div>
-  <div class="sheet glass" id="srch">
+  <div class="sheet glass cl" id="srch">
+    <div class="grab" id="grab" aria-label="Kéo lên để tìm điểm đến"><i></i><span>⌃ Kéo lên để tìm điểm đến</span></div>
     <input class="q" id="q" placeholder="Tìm điểm đến…" oninput="typed()" autocomplete="off">
     <div id="res" style="margin-top:6px"></div>
     <button class="go" id="bView" onclick="viewRoute()" disabled>Xem lộ tuyến</button>
@@ -184,7 +199,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
       <div class="kv"><span>Trên máy</span><span id="offSt">—</span></div>
       <div class="kv"><span>Bản mới nhất</span><span id="offRm">—</span></div>
       <div class="kv"><span>Ô bản đồ đã đọc</span><span id="offTl" style="font-weight:500;font-size:12px">—</span></div>
-      <div id="offBarW" class="tbw" style="display:none;margin:10px 0"><span class="tb"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></span><span id="offBar"></span></div>
+      <div id="offBarW" class="tbar" style="display:none"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><em id="offBar">0%</em></div>
       <button class="go" id="offGo" onclick="offGo()">Tải bản đồ offline</button>
       <div class="row" style="margin-top:8px"><button class="ghost" style="flex:1" id="offStop" onclick="Android.offCancel()" style="display:none">Dừng tải</button><button class="ghost" style="flex:1" id="offDel" onclick="offDel()" style="display:none">Xoá gói</button></div>
       <label class="sw"><span>Dùng bản đồ offline<small>Có gói thì bản đồ trên điện thoại và đường phố gửi lên HUD lấy từ máy, không tốn mạng, chạy cả khi mất sóng.</small></span><input type="checkbox" id="pOff" onchange="setP('offMap',this.checked)"></label>
@@ -354,8 +369,8 @@ function renderW(){
   $('bView').disabled=!W.every(w=>w.me||w.lat!==undefined);
   $('q').placeholder=act===0?'Tìm điểm đi…':act===W.length-1?'Tìm điểm đến…':'Tìm điểm dừng…';
 }
-function edit(i){act=i;renderW();$('q').value='';$('q').focus();quick()}
-function addStop(){if(W.length>=6)return toast('Tối đa 4 điểm dừng');W.splice(W.length-1,0,{name:''});act=W.length-2;renderW();$('q').focus()}
+function edit(i){act=i;sheet(true);renderW();$('q').value='';$('q').focus();quick()}
+function addStop(){if(W.length>=6)return toast('Tối đa 4 điểm dừng');W.splice(W.length-1,0,{name:''});act=W.length-2;sheet(true);renderW();$('q').focus()}
 function delStop(i){W.splice(i,1);act=W.length-1;renderW()}
 function quick(){
   const rec=(()=>{try{return JSON.parse(pv('recent','[]'))}catch(e){return[]}})();
@@ -369,9 +384,13 @@ let tq,qSeq=0;function typed(){clearTimeout(tq);const q=$('q').value.trim();if(q
   const r=await call('search',q);if(my!==qSeq)return;if(r.err){$('res').innerHTML='<div class="hint">Lỗi: '+esc(r.err)+'</div>';return}
   const re=new RegExp('('+q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').split(/\s+/).join('|')+')','ig');
   $('res').innerHTML=r.items.length?r.items.map(x=>`<button class="pl" onclick='pick(${JSON.stringify(x).replace(/'/g,"&#39;")})'><i>📍</i><span><b>${esc(x.name).replace(re,'<mark>$1</mark>')}</b><small>${esc(x.addr)}</small></span>${x.km>=0?`<span class="km">${x.km<1?Math.round(x.km*1000)+' m':x.km.toFixed(1).replace('.',',')+' km'}</span>`:''}</button>`).join(''):'<div class="hint">Không thấy. Thử gõ thêm quận/huyện.</div>'},250)}
+function sheet(open){$('srch').classList.toggle('cl',!open);if(!open)$('q').blur()}
+(function(){const g=$('grab');let y0=null;g.addEventListener('touchstart',e=>{y0=e.touches[0].clientY},{passive:true});
+  g.addEventListener('touchend',e=>{if(y0===null)return;const dy=e.changedTouches[0].clientY-y0;y0=null;if(dy<-25)sheet(true);else if(dy>25)sheet(false)});
+  g.addEventListener('click',()=>sheet($('srch').classList.contains('cl')))})();
 function pick(x){W[act]={name:x.name,addr:x.addr,lat:x.lat,lon:x.lon};
   let rec=[];try{rec=JSON.parse(pv('recent','[]'))}catch(e){}rec=[x,...rec.filter(r=>r.name!==x.name)].slice(0,8);setP('recent',JSON.stringify(rec));
-  const nx=W.findIndex((w,i)=>!w.me&&w.lat===undefined);act=nx<0?W.length-1:nx;renderW();$('q').value='';quick();drawPlan();
+  const nx=W.findIndex((w,i)=>!w.me&&w.lat===undefined);act=nx<0?W.length-1:nx;renderW();$('q').value='';quick();drawPlan();if(nx<0)sheet(false);
   if(map)map.flyTo({center:[x.lon,x.lat],zoom:14});}
 function useMe(){W[0]={me:true,name:'Vị trí của tôi'};act=W.length-1;renderW()}
 async function pickOnMap(ll){if(cur()!=='pg1')return;const name=await call('reverse',ll.lat,ll.lng);pick({name,addr:'Chọn trên bản đồ',lat:ll.lat,lon:ll.lng})}
@@ -421,7 +440,7 @@ let nav={active:false};
 function offSt(){const o=JSON.parse(Android.offStatus());
   const stg={'vn-tiles.mbtiles':'bản đồ','vn-graph.bin.gz':'đường tìm đường','style-pack.zip':'chữ & biểu tượng'};
   $('offSt').textContent=o.busy?('Đang tải '+o.pct+'%'+(o.stage?' · '+(stg[o.stage]||o.stage):'')):o.ready?('Có · bản '+o.ver+' · '+o.mb+' MB'):(o.err?('Lỗi: '+o.err):'Chưa tải');
-  $('offTl').textContent=o.tiles||'—';$('offBarW').style.display=o.busy?'block':'none';$('offBar').textContent=o.pct+'%';
+  $('offTl').textContent=o.tiles||'—';$('offBarW').style.display=o.busy?'flex':'none';$('offBar').textContent=o.pct+'%';$('offBarW').querySelectorAll('b').forEach((b,i)=>{b.classList.toggle('on',i<Math.round(o.pct*16/100));b.style.animationDelay=(i*.08)+'s'});
   const sh=(id,v)=>$(id).style.display=v?'':'none';sh('offGo',!o.busy);sh('offStop',o.busy);sh('offDel',!o.busy&&o.ready);
   $('offGo').textContent=o.ready?'Cập nhật bản mới':'Tải bản đồ offline';
   clearTimeout(window._offT);if(o.busy)window._offT=setTimeout(offSt,1000);return o}
@@ -432,7 +451,7 @@ window.offDone=e=>{offSt();toast(e?('Tải gói chưa xong: '+e):'Đã có bản
 function bubSt(){const e=$('bubSt');if(e)e.textContent=pv('bubble',true)&&!Android.overlayOk()?'⚠ Chưa cấp quyền “Hiển thị trên ứng dụng khác” nên bong bóng chưa hiện. Chạm đây để cấp.':''}
 function bgGo(){if(pv('bubble',true)&&!Android.overlayOk()){window._bgWant=1;$('ov').classList.add('on');return}Android.background()}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)bubSt()});
-const TAPE=t=>`<span class="tbw"><span class="tb">${Array.from({length:10},(_,i)=>`<b style="animation-delay:${i/10}s"></b>`).join('')}</span>${t}</span>`;
+const TAPE=t=>`<div class="tbar ind">${Array.from({length:16},(_,i)=>`<b style="animation-delay:${i*.08}s"></b>`).join('')}<em>${t}</em></div>`;
 (function(){const w=$('bGo');w.insertAdjacentHTML('afterbegin',Array.from({length:24},(_,k)=>`<i style="--a:${k*15}deg;animation-delay:-${((k*15*37)%120)/100}s"></i>`).join(''));
   document.querySelectorAll('.tb').forEach(t=>[...t.children].forEach((b,i)=>b.style.animationDelay=(i*.1)+'s'))})();
 function warpGo(){const w=$('bGo');w.classList.add('fast');setTimeout(()=>{w.classList.remove('fast');startNav(false)},450)}
