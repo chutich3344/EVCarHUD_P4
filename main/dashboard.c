@@ -206,6 +206,10 @@ static uint32_t press_tick;
 static bool hold_used;
 /* cai dat */
 enum { PG_DISPLAY = 0, PG_ALERT, PG_LINK, PG_SYSTEM, PG_N };
+static lv_obj_t *set_dock, *set_dpill;
+static int set_dpill_x = -1;
+#define DOCK_LIME lv_color_hex(0xC8F55A)
+static const char *const DOCK_TABS[] = {"Hiển thị", "Cảnh báo", "Kết nối", "Hệ thống"};
 static lv_obj_t *set_scr, *set_tab[PG_N], *set_page_obj[PG_N], *set_close, *set_pill_phone, *set_pill_src;
 static lv_obj_t *mode_card[3], *mode_sub[3], *rot_row, *rot_sw, *cam_row, *cam_sub;
 static void (*cam_cb)(void);
@@ -2307,15 +2311,51 @@ static void focus_render(void)
     lv_obj_set_style_outline_opa(o, LV_OPA_COVER, 0);
 }
 
-static void settings_render(void)
+static void dock_anim_x(void *o, int32_t v) { lv_obj_set_x(o, v); }
+static void dock_anim_w(void *o, int32_t v) { lv_obj_set_width(o, v); }
+
+static void dock_render(void)                                     /* 23/12 Orbit Dock: xep muc + truot vien lime */
 {
+    int inner = lv_obj_get_style_width(set_dock, 0) - 8;
+    int aw = 16 + 6 + text_w(DOCK_TABS[set_page], &ui_font_txt14) + 28;   /* icon + chu + dem 2 ben */
+    int ow = (inner - aw) / (PG_N - 1);
+    int x = 4, px = 4;
     for (int i = 0; i < PG_N; i++) {
         bool cur = set_page == i;
-        lv_obj_set_style_bg_color(set_tab[i], cur ? S_ON_BG : S_CARD, 0);
-        lv_obj_set_style_border_color(set_tab[i], cur ? S_GREEN : S_BORDER, 0);
-        lv_obj_set_style_text_color(lv_obj_get_child(set_tab[i], 0), cur ? S_GREEN3 : lv_color_hex(0xA3A8BD), 0);
-        show(set_page_obj[i], cur);
+        int w = cur ? aw : ow;
+        lv_obj_set_pos(set_tab[i], x, 4);
+        lv_obj_set_width(set_tab[i], w);
+        lv_obj_t *ic = lv_obj_get_child(set_tab[i], 0), *t = lv_obj_get_child(set_tab[i], 1);
+        lv_obj_set_style_text_color(ic, cur ? lv_color_hex(0x0E1208) : lv_color_hex(0x9AA0B4), 0);
+        lv_obj_set_style_text_color(t, lv_color_hex(0x0E1208), 0);
+        show(t, cur);
+        lv_obj_set_x(ic, cur ? 14 : (w - 16) / 2);
+        lv_obj_set_x(t, 14 + 16 + 6);
+        if (cur) px = x;
+        x += w;
     }
+    lv_obj_move_background(set_dpill);
+    if (set_dpill_x < 0) { lv_obj_set_pos(set_dpill, px, 4); lv_obj_set_width(set_dpill, aw); }
+    else if (px != set_dpill_x) {
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, set_dpill);
+        lv_anim_set_duration(&a, 180);
+        lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+        lv_anim_set_values(&a, lv_obj_get_style_x(set_dpill, 0), px);
+        lv_anim_set_exec_cb(&a, dock_anim_x);
+        lv_anim_start(&a);
+        lv_anim_set_values(&a, lv_obj_get_style_width(set_dpill, 0), aw);
+        lv_anim_set_exec_cb(&a, dock_anim_w);
+        lv_anim_start(&a);
+    }
+    set_dpill_x = px;
+}
+
+static void settings_render(void)
+{
+    for (int i = 0; i < PG_N; i++) show(set_page_obj[i], set_page == i);
+    dock_render();
     lv_label_set_text(lv_obj_get_child(set_pill_phone, 1), phone ? "Điện thoại" : "Chưa nối");
     lv_obj_set_style_bg_color(lv_obj_get_child(set_pill_phone, 0), phone ? S_GREEN2 : S_MUT, 0);
     lv_label_set_text(lv_obj_get_child(set_pill_src, 1), src == UI_SRC_GOFA ? "GOFA" : "Waze");
@@ -2527,13 +2567,23 @@ static void build_settings(void)
         lv_obj_set_pos(set_pill_src, 12 + w2 + 8, 46);
     }
 
-    /* tab */
-    static const char *const tabs[PG_N] = {"Hiển thị", "Cảnh báo", "Kết nối", "Hệ thống"};
-    int tw = (SET_W - 24 - 3 * 6) / 4;
+    /* tab: 23/12 kieu Orbit Dock (Fragma UI) - thanh dock bo tron, vien thuoc lime truot toi muc dang chon,
+     * chi muc dang chon hien chu, cac muc khac chi icon */
+    set_dock = mk_fill(set_scr, 12, TY - 5, SET_W - 24, 44, 22);
+    lv_obj_set_style_bg_color(set_dock, lv_color_hex(0x15171D), 0);
+    lv_obj_set_style_border_width(set_dock, 1, 0);
+    lv_obj_set_style_border_color(set_dock, lv_color_hex(0x2A2E38), 0);
+    set_dpill = mk_fill(set_dock, 4, 4, 100, 34, 17);
+    lv_obj_set_style_bg_color(set_dpill, DOCK_LIME, 0);
+    set_dpill_x = -1;
+    static const char *const ico[PG_N] = {LV_SYMBOL_EYE_OPEN, LV_SYMBOL_BELL, LV_SYMBOL_BLUETOOTH, LV_SYMBOL_SETTINGS};
     for (int i = 0; i < PG_N; i++) {
-        set_tab[i] = mk_card(set_scr, 12 + i * (tw + 6), TY, tw, 34, 17);
-        lv_obj_t *t = mk_label(set_tab[i], &ui_font_txt14, 0, 0, tabs[i]);
-        lv_obj_center(t);
+        set_tab[i] = mk_box(set_dock, 4, 4, 60, 34);
+        lv_obj_set_style_radius(set_tab[i], 17, 0);
+        lv_obj_t *ic = mk_label(set_tab[i], &lv_font_montserrat_14, 0, 0, ico[i]);
+        lv_obj_set_y(ic, (34 - 16) / 2);
+        lv_obj_t *t = mk_label(set_tab[i], &ui_font_txt14, 0, (34 - ui_font_txt14.line_height) / 2, DOCK_TABS[i]);
+        (void)t;
         clickable(set_tab[i]);
         set_page_obj[i] = mk_box(set_scr, 12, PY, SET_W - 24, SET_H - PY - 10);
     }
@@ -3848,7 +3898,7 @@ static void arrive_end_cb(lv_event_t *e)
 }
 
 static uint32_t arr_tick;
-#define ARRIVE_SHOW_MS 12000
+#define ARRIVE_SHOW_MS 3000
 static void arrive_show(const char *title, const char *sub)
 {
     if (arr_box) { lv_label_set_text(arr_sub, sub); return; }
@@ -3896,7 +3946,7 @@ static void nav_hold_cb(lv_timer_t *t)
         route_set("", 0, 0);
         apply_nav();
     }
-    if (arr_box && lv_tick_elaps(arr_tick) > ARRIVE_SHOW_MS) arrive_end_cb(NULL);   /* 23/12: tu dong ket thuc sau 12 s (truoc: dung cho toi khi bam nut) */
+    if (arr_box && lv_tick_elaps(arr_tick) > ARRIVE_SHOW_MS) arrive_end_cb(NULL);   /* 23/12: tu dong ket thuc sau 3 s (truoc: dung cho toi khi bam nut) */
     if (wz_hold && !arr_box && lv_tick_elaps(wz_lost_tick) > wz_hold_ms) {   /* het thoi gian giu: bo */
         wz_on = wz_hold = false;
         apply_nav();
