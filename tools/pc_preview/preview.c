@@ -215,6 +215,35 @@ int main(int argc, char **argv)
         }
         return 0;
     }
+    if (getenv("OVVID")) {                          /* 23/12: clip qua toc do man doc Waze: dem khong o / dem co o / ngay, 10 hinh/giay */
+        ui_set_signal(true); ui_set_phone(true); ui_set_waze(true);
+        ui_set_time(9, 41, 1);
+        ui_set_speed_limit(60);
+        uint8_t ld[4] = {128, 1, 1, 1 | 32}, ls[4] = {0, 0, 0, 32};
+        int fr = 0;
+        for (int sc = 0; sc < 3; sc++) {
+            ui_set_mode(sc == 2 ? UI_MODE_DAY : UI_MODE_NIGHT);
+            for (int f = 0; f < 70; f++) {
+                double t = f / 10.0;
+                int v = t < 1 ? 56 : t < 2.5 ? (int)(56 + (t - 1) * 11) : t < 5.5 ? 72 : t < 6.5 ? (int)(72 - (t - 5.5) * 16) : 56;
+                ui_set_speed(v);
+                ui_set_nav(true, 3, 380 - f * 3, 0, "Nguyễn Thị Minh Khai", 0);
+                ui_set_route("09:58", 5900 - f * 3, 15);
+                ui_set_lanes(ld, ls, 4);
+                if (f % 5 == 0) {
+                    ui_alert_t al[2] = {{2, 250 - f * 2, -1, 0}, {6, 900 - f * 2, -1, 4}};
+                    ui_set_alerts(al, sc == 0 ? 0 : 2);
+                }
+                if (sc == 1) {                      /* canh 2: co xe truoc (xADAS) -> hang o */
+                    xadas_frame_t xf = {.seq = (uint8_t)f, .state = XA_ST_MEASURE, .level = XA_LV_SAFE, .speed = (uint8_t)v, .dist = 38, .min = 25};
+                    obstacle_ui_xadas(&xf);
+                }
+                run(100);
+                snprintf(p, sizeof p, "%s/ov_%05d.bmp", dir, fr++); save_bmp(p);
+            }
+        }
+        return 0;
+    }
     if (getenv("DRV")) {
         { extern int navmap_card_style; if (getenv("NMCARD")) navmap_card_style = atoi(getenv("NMCARD")); }                            /* 23/12: HUD doc, Waze noi thang dan duong (navmap mode 3) -> drv_*.bmp */
         ui_set_mode(UI_MODE_NIGHT);
