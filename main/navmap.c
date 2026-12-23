@@ -491,9 +491,9 @@ static void place(int m)
     lv_obj_set_size(pg, SW, SH);
     lv_obj_set_size(map, SW, SH);
     lv_obj_set_size(lane, SW, SH);
-    int ry = port ? (m == 1 ? 116 : 10) : (m == 1 ? 98 : 10);       /* doc: vong duoi the re (the re rong ca man) */
+    int ry = port ? (m == 1 ? 90 : 10) : (m == 1 ? 98 : 10);       /* doc: vong duoi the re (the re rong ca man) */
     lv_obj_set_width(turn_card, port ? SW - 16 : 196);
-    lv_obj_set_width(turn_st, port ? SW - 16 - 24 : 172);
+    lv_obj_set_width(turn_st, (port ? SW - 16 : 196) - 4 - 72 - 6);
     lv_obj_set_pos(ring, SW - 8 - BLK_W, port ? ry : (m == 1 ? 8 : 10));
     lv_obj_set_pos(col_lim, 8, SH - (port ? 84 : 44) - 3 * 59);
     lv_obj_set_pos(col_min, 8, SH - (port ? 84 : 44) - 2 * 59);
@@ -606,16 +606,20 @@ void navmap_init(void)
     lv_obj_add_event_cb(lane, lane_draw, LV_EVENT_DRAW_MAIN, NULL);
 
     /* the re */
-    turn_card = box(pg, 8, 8, 196, 100, 16, 0x12151F, 235);
-    lv_obj_set_style_border_width(turn_card, 1, 0);
-    lv_obj_set_style_border_color(turn_card, hx(0x2A2D38), 0);
+    /* 23/12: the re gon - trai mui ten cao bang 2 dong chu, phai: met (dong 1) + ten duong (dong 2);
+     * nen sang hon ban do + vien xanh de khong chim vao nen toi */
+    turn_card = box(pg, 8, 8, 196, 74, 14, 0x1C2230, LV_OPA_COVER);
+    lv_obj_set_style_border_width(turn_card, 2, 0);
+    lv_obj_set_style_border_color(turn_card, hx(0x2F9BFF), 0);
+    lv_obj_set_style_shadow_width(turn_card, 12, 0);
+    lv_obj_set_style_shadow_color(turn_card, hx(0x000000), 0);
     turn_img = lv_image_create(turn_card);
-    lv_obj_set_pos(turn_img, 6, 4);                     /* mui ten 64 px */
+    lv_obj_set_pos(turn_img, 2, 3);                     /* mui ten 64 px = cao 2 dong chu */
     turn_d = lbl(turn_card, &ui_font_dist30, 0xFFFFFF);
-    lv_obj_set_pos(turn_d, 76, 18);
-    turn_st = lbl(turn_card, &ui_font_txt16, 0xC9CED8);
-    lv_obj_set_pos(turn_st, 12, 72);
-    lv_obj_set_width(turn_st, 172);
+    lv_obj_set_pos(turn_d, 72, 3);
+    turn_st = lbl(turn_card, &ui_font_txt16, 0xFFFFFF);
+    lv_obj_set_pos(turn_st, 72, 42);
+    lv_obj_set_width(turn_st, 196 - 4 - 72 - 6);
     lv_label_set_long_mode(turn_st, LV_LABEL_LONG_DOT);
 
     /* 23/12 PA B: khoi chu nhat lien ben phai - tren: KM/H + so toc do to (khong vong) + bien nho goc phai,
