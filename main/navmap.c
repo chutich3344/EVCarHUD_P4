@@ -844,6 +844,9 @@ static void tick_cb(lv_timer_t *t)
     ui_set_nav_app(bin_tick && lv_tick_elaps(bin_tick) < 8000);   /* o "NAV" tren HUD: app Nav dang gui */
     if (!m) return;
     if (m == 3) { if (k % 3 == 0) dr_render(); return; }
+#ifndef ESP_PLATFORM
+    if (getenv("NMNORING")) hide(ring, true);
+#endif
     float dt = TICK_MS / 1000.f;
     if (m == 1) {
         float a = 0.25f;
