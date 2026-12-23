@@ -150,6 +150,14 @@ int main(int argc, char **argv)
     if (force >= 0) ui_set_mode(force);
     run(400);
     navmap_init();                                 /* 22/12 man ban do (tren board: main.c) */
+    if (getenv("ARRDOC")) {                         /* 23/12: man "Ban da den noi" khi HUD doc */
+        board_set_portrait(true);
+        ui_set_signal(true); ui_set_phone(true); ui_set_waze(true);
+        ui_phone_nav(true, 17, 0, 0, 0, 0, "13:35", "Mai Chí Thọ");
+        run(500);
+        snprintf(p, sizeof p, "%s/arr_doc.bmp", dir); save_bmp(p);
+        exit(0);
+    }
     if (getenv("DRVVID")) {                         /* 23/12: video HUD doc Waze noi thang: chay -> re -> qua toc -> camera, 10 hinh/giay */
         ui_set_mode(UI_MODE_NIGHT);
         ui_set_signal(true); ui_set_phone(true); ui_set_waze(true);
@@ -338,7 +346,7 @@ int main(int argc, char **argv)
                 if (t == 230) { ui_alert_t w[1] = {{2, 300, -1, 0}}; ui_set_alerts(w, 1); }
                 if (t == 280) ui_set_alerts(NULL, 0);
             } else {
-            if (t == 230) nm_txt("E1|2|300|W|0");
+            if (t == 230) nm_txt("E1|2|300|W|0|6|1500|5");
             if (t == 280) nm_txt("E1|-");
             }
             run(100);

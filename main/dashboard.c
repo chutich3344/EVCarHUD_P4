@@ -3847,25 +3847,31 @@ static void arrive_end_cb(lv_event_t *e)
     apply_nav();
 }
 
+static uint32_t arr_tick;
+#define ARRIVE_SHOW_MS 12000
 static void arrive_show(const char *title, const char *sub)
 {
     if (arr_box) { lv_label_set_text(arr_sub, sub); return; }
     beep(1);
-    arr_box = mk_fill(lv_layer_top(), 0, 0, UI_W, UI_H, 0);
+    /* 23/12: theo kich thuoc man that (HUD doc 320x480): truoc dung 480x320 nen lech phai, nut bi cat */
+    lv_display_t *dp = lv_display_get_default();
+    const int AW = lv_display_get_horizontal_resolution(dp), AH = lv_display_get_vertical_resolution(dp), OY = (AH - UI_H) / 2 > 0 ? (AH - UI_H) / 2 : 0;
+    arr_tick = lv_tick_get();
+    arr_box = mk_fill(lv_layer_top(), 0, 0, AW, AH, 0);
     lv_obj_set_style_bg_color(arr_box, lv_color_hex(0x020617), 0);
     lv_obj_set_style_bg_opa(arr_box, LV_OPA_90, 0);
     lv_obj_add_flag(arr_box, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_t *im = mk_image(arr_box, (UI_W - 72) / 2, 44, 72, 64);
+    lv_obj_t *im = mk_image(arr_box, (AW - 72) / 2, OY + 44, 72, 64);
     lv_image_set_src(im, &arrow_arrive);
     lv_obj_set_style_image_recolor(im, lv_color_hex(0x22C55E), 0);
     lv_obj_set_style_image_recolor_opa(im, LV_OPA_COVER, 0);
-    lv_obj_t *t = mk_label_w(arr_box, &ui_font_txt20, 0, 132, UI_W, LV_TEXT_ALIGN_CENTER);
+    lv_obj_t *t = mk_label_w(arr_box, &ui_font_txt20, 0, OY + 132, AW, LV_TEXT_ALIGN_CENTER);
     lv_label_set_text(t, title);
     lv_obj_set_style_text_color(t, lv_color_white(), 0);
-    arr_sub = mk_label_w(arr_box, &ui_font_txt16, 16, 164, UI_W - 32, LV_TEXT_ALIGN_CENTER);
+    arr_sub = mk_label_w(arr_box, &ui_font_txt16, 16, OY + 164, AW - 32, LV_TEXT_ALIGN_CENTER);
     lv_label_set_text(arr_sub, sub);
     lv_obj_set_style_text_color(arr_sub, lv_color_hex(0x86EFAC), 0);
-    lv_obj_t *b = mk_fill(arr_box, (UI_W - 240) / 2, 220, 240, 52, 26);
+    lv_obj_t *b = mk_fill(arr_box, (AW - 240) / 2, OY + 220, 240, 52, 26);
     lv_obj_set_style_bg_color(b, lv_color_hex(0x16A34A), 0);
     lv_obj_set_style_bg_color(b, lv_color_hex(0x22C55E), LV_STATE_PRESSED);
     lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
@@ -3890,6 +3896,7 @@ static void nav_hold_cb(lv_timer_t *t)
         route_set("", 0, 0);
         apply_nav();
     }
+    if (arr_box && lv_tick_elaps(arr_tick) > ARRIVE_SHOW_MS) arrive_end_cb(NULL);   /* 23/12: tu dong ket thuc sau 12 s (truoc: dung cho toi khi bam nut) */
     if (wz_hold && !arr_box && lv_tick_elaps(wz_lost_tick) > wz_hold_ms) {   /* het thoi gian giu: bo */
         wz_on = wz_hold = false;
         apply_nav();
@@ -3943,6 +3950,7 @@ void ui_phone_nav(bool on, int turn, int dist_m, int exit_n, int remaining_m, in
 {
     if (!nav_tmr) nav_tmr = lv_timer_create(nav_hold_cb, 1000, NULL);
     if (!on) {
+        if (arr_box) arrive_close();                              /* 23/12: app Nav ket thuc dan: dong man "Da den noi" */
         if (!pn_on) return;
         pn_on = false;
         route_set("", 0, 0);

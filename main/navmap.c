@@ -464,7 +464,9 @@ static void ring_paint(int kmh, int lim, bool warn)
     char b[8];
     snprintf(b, sizeof b, "%d", kmh < 0 ? 0 : kmh % 1000);
     lv_label_set_text(ring_v, b);
-    lv_obj_set_style_text_font(ring_v, kmh >= 100 ? &ui_font_r50 : &ui_font_r76, 0);   /* 23/12: to hon ~25% (anh Kevin) */
+    const lv_font_t *rf = kmh >= 100 ? &ui_font_r50 : &ui_font_r76;   /* 23/12: to hon ~25% (anh Kevin) */
+    lv_obj_set_style_text_font(ring_v, rf, 0);
+    lv_obj_set_y(ring_v, (BLK_TOP - rf->line_height) / 2);
     bool over = lim > 0 && kmh > lim + 2;
     uint32_t c = over ? 0xFF4D4F : warn ? 0xFFC21A : 0x22C55E;
     lv_obj_set_style_border_color(ring, hx(over && !blink_on ? 0x5A1416 : c), 0);
@@ -967,12 +969,15 @@ void navmap_init(void)
     lv_obj_set_style_shadow_width(ring, 18, 0);
     lv_obj_set_style_shadow_color(ring, hx(0x000000), 0);
     lv_obj_set_style_shadow_opa(ring, 150, 0);
+    /* 23/12 (anh Kevin: so dinh bien, KM/H de so): so chiem ben trai rong 100 px, bien 48 goc phai tren, KM/H duoi bien */
+    ring_v = lbl(ring, &ui_font_r76, 0x22C55E);
+    lv_obj_set_pos(ring_v, 4, (BLK_TOP - ui_font_r76.line_height) / 2);
     ring_u = lbl(ring, &ui_font_cap12, 0x22C55E);
     lv_label_set_text(ring_u, "KM/H");
-    lv_obj_set_pos(ring_u, 6, 6);
-    ring_v = lbl(ring, &ui_font_r76, 0x22C55E);
-    lv_obj_set_pos(ring_v, 4, 20);
-    mini = box(ring, BLK_W - 6 - 6 - 52, 6, 52, 52, LV_RADIUS_CIRCLE, 0xFFFFFF, LV_OPA_COVER);
+    lv_obj_set_width(ring_u, 48);
+    lv_obj_set_style_text_align(ring_u, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_pos(ring_u, BLK_W - 6 - 2 - 48, 6 + 48 + 8);
+    mini = box(ring, BLK_W - 6 - 2 - 48, 6, 48, 48, LV_RADIUS_CIRCLE, 0xFFFFFF, LV_OPA_COVER);
     lv_obj_set_style_border_width(mini, 5, 0);
     lv_obj_set_style_border_color(mini, hx(0xE01E26), 0);
     mini_v = lbl(mini, &ui_font_txt20, 0x000000);

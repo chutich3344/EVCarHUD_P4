@@ -148,6 +148,7 @@ object Core {
 
     fun stop() {
         if (!active) return
+        if (sim) hasFix = false                       // 23/12: het chay thu: bo vi tri gia (HUD khong treo ban do o diem gia)
         active = false; sim = false; route = null
         hud.text("D1|0")
         hud.text("E1|-")
