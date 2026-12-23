@@ -318,6 +318,9 @@ int main(int argc, char **argv)
             for (int i = 0; i < 40; i++) run(100);
             snprintf(p, sizeof p, "%s/drv_x%d.bmp", dir, f); save_bmp(p);
         }
+        ui_toast("Đã cập nhật lên bản 1.0.73");          /* 23/12: thong bao OTA xong tren man doc */
+        run(200);
+        snprintf(p, sizeof p, "%s/drv_toast.bmp", dir); save_bmp(p);
         return 0;
     }
     if (getenv("NMFILE")) {                         /* 23/12: phat lai goi ban do tu file ([len16][goi]...) -> nmf.bmp */

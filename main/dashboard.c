@@ -2158,11 +2158,13 @@ static void toast_hide_cb(lv_timer_t *t)
 void ui_toast(const char *text)
 {
     lv_label_set_text(lbl_toast, text);
+    lv_display_t *dp = lv_display_get_default();                  /* 23/12: HUD doc 320x480 -> can giua theo man that (truoc lech ra ngoai) */
+    int DW = lv_display_get_horizontal_resolution(dp), DH = lv_display_get_vertical_resolution(dp);
     int w = text_w(text, &ui_font_txt16) + 48;
     if (w < 200) w = 200;
-    if (w > UI_W - 40) w = UI_W - 40;
+    if (w > DW - 24) w = DW - 24;
     lv_obj_set_size(toast, w, 44);
-    lv_obj_set_pos(toast, (UI_W - w) / 2, (UI_H - 44) / 2);
+    lv_obj_set_pos(toast, (DW - w) / 2, (DH - 44) / 2);
     lv_obj_set_width(lbl_toast, w);
     lv_obj_set_pos(lbl_toast, 0, (44 - ui_font_txt16.line_height) / 2);
     show(toast, true);

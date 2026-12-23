@@ -998,10 +998,10 @@ static void dr_render(void)
         else lv_obj_set_pos(dr_sg, DR_X + (DR_W - sgd) / 2, half_y + (avail - sgd) / 2);
         lv_obj_move_foreground(dr_sg);
         lv_obj_set_style_border_width(dr_sg, sgd >= 140 ? 14 : sgd >= 100 ? 10 : sgd >= 80 ? 8 : 6, 0);
-        /* 23/12 anh Kevin: Waze khong co bien -> van giu vong tron, ben trong "--" (vien xam) */
-        lv_obj_set_style_bg_color(dr_sg, hx(lim > 0 ? 0xFFFFFF : DRC(0x1C2230, 0xEEF1F5)), 0);
-        lv_obj_set_style_border_color(dr_sg, hx(lim > 0 ? 0xE01E26 : DRC(0x4B5563, 0xA3AAB5)), 0);
-        lv_obj_set_style_text_color(dr_sgv, hx(lim > 0 ? 0x000000 : DRC(0xFFFFFF, 0x0B0F17)), 0);
+        /* 23/12 anh Kevin: Waze khong co bien -> van giu vong tron vien do, ben trong "--" */
+        lv_obj_set_style_bg_color(dr_sg, hx(0xFFFFFF), 0);   /* anh Kevin: vong "--" cung vien do nhu bien */
+        lv_obj_set_style_border_color(dr_sg, hx(0xE01E26), 0);
+        lv_obj_set_style_text_color(dr_sgv, hx(0x000000), 0);
         if (lim > 0) snprintf(b, sizeof b, "%d", lim); else snprintf(b, sizeof b, "--");
         const lv_font_t *lf = sgd >= 140 ? (lim >= 100 ? &ui_font_r50 : &ui_font_r76) : sgd >= 120 ? (lim >= 100 ? &ui_font_r44 : &ui_font_r50) : sgd >= 96 ? (lim >= 100 ? &ui_font_r36 : &ui_font_r44)
                               : lim >= 100 ? &ui_font_txt20 : &ui_font_r36;
