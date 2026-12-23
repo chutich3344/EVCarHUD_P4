@@ -42,7 +42,18 @@ void ui_set_nav_app(bool on);                   /* 22/12: o "NAV" tren thanh tra
 bool ui_ext_nav(void);                          /* 22/12: Waze/GOFA noi thang HUD dang dan duong */
 int ui_get_limit(void);                         /* 22/12: bien toc do dang ap dung (0: khong co) */
 bool ui_get_alert(ui_alert_t *out);             /* 22/12: canh bao Waze/GOFA/VML gan nhat */
-bool ui_on_standby(void);                       /* 23/12: dang o man cho (khong mo cai dat) */
+bool ui_on_standby(void);
+bool ui_on_drive(void);                         /* 23/12: dang o man chay/dan duong cua bang dieu khien (khong cai dat) */
+typedef struct {                                /* 23/12: tin dan duong dang hien (Waze/GOFA noi thang / app Lan) */
+    int turn, dist, exit_n;
+    char street[64];
+    char eta[8];
+    int rem_m, rem_min;
+    int ln_n;
+    uint8_t ln_dir[10], ln_sel[10];
+    int min_kmh;
+} ui_nav_info_t;
+bool ui_get_nav(ui_nav_info_t *out);            /* false: khong dan duong */                       /* 23/12: dang o man cho (khong mo cai dat) */
 void ui_standby_portrait(bool on);              /* 23/12: man cho doc 320x480 (navmap da xoay panel) */
 void ui_below_settings(lv_obj_t *o);                     /* dat o duoi trang cai dat (nhung tren bang dieu khien) */
 enum { UI_SRC_WAZE = 0, UI_SRC_GOFA = 1 };              /* nguon du lieu dan duong (chon trong cai dat > Ket noi) */

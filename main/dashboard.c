@@ -558,6 +558,28 @@ static void render_all(void);
 static void settings_render(void);
 static void render_standby(void);
 static void render_standby_port(void);
+#define SP_FW 62
+#define SP_FH 92
+static void flip_h_cb(void *o, int32_t v)
+{
+    lv_obj_t *f = (lv_obj_t *)o;
+    lv_obj_set_y(f, SP_FH / 2 - v);                               /* mep duoi la co dinh o vach giua */
+    lv_obj_set_height(f, v);
+    if (v <= 0) show(f, false);
+}
+static void flip_start(lv_obj_t *f)                               /* la nua tren sap xuong vach giua (~0,35 s) */
+{
+    show(f, true);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, f);
+    lv_anim_set_exec_cb(&a, flip_h_cb);
+    lv_anim_set_values(&a, SP_FH / 2, 0);
+    lv_anim_set_duration(&a, 350);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_in);
+    lv_anim_start(&a);
+}
+
 static void build_standby_port(void);
 static lv_obj_t *sp, *sp_dot[2];
 static bool sp_on;
@@ -3086,7 +3108,7 @@ static void render_standby(void)
 #define SP_CW 288
 #define SP_CH 196
 static lv_obj_t *sp_chip, *sp_chip_l, *sp_lane, *sp_lane_l, *sp_bt, *sp_wifi, *sp_cal, *sp_hdr, *sp_mon, *sp_al,
-                *sp_day, *sp_wd, *sp_ly, *sp_hh, *sp_mm, *sp_tile[3], *sp_tv[3], *sp_tl[3], *sp_hol, *sp_hol2;
+                *sp_day, *sp_wd, *sp_ly, *sp_fd[4], *sp_fl[4], *sp_ff[4], *sp_tile[3], *sp_tv[3], *sp_tl[3], *sp_hol, *sp_hol2;
 
 static void build_standby_port(void)
 {
@@ -3113,11 +3135,21 @@ static void build_standby_port(void)
     sp_wd = mk_label_w(sp_cal, &ui_font_txt20, 0, 138, SP_CW - 2, LV_TEXT_ALIGN_CENTER);
     sp_ly = mk_label_w(sp_cal, &ui_font_txt14, 0, 166, SP_CW - 2, LV_TEXT_ALIGN_CENTER);
 
-    const lv_font_t *cf = &ui_font_d96;
-    int ty = 252, by = ty + CAP_H(96);
-    sp_hh = mk_label(sp, cf, 0, by - baseline(cf), "--");
-    sp_mm = mk_label(sp, cf, 0, by - baseline(cf), "--");
-    for (int i = 0; i < 2; i++) sp_dot[i] = mk_circle(sp, 0, ty + (i ? CAP_H(96) - 24 : 14), 10);
+    /* 23/12 Flip Clock: 4 o so kieu bang lat (62x92), vach ngang giua, chi o doi so moi lat */
+    const lv_font_t *cf = &ui_font_r76;
+    int ty = 248;
+    for (int i = 0; i < 4; i++) {
+        int x = (SP_W - 4 * SP_FW - 3 * 6 - 14) / 2 + i * (SP_FW + 6) + (i >= 2 ? 14 + 6 : 0);
+        sp_fd[i] = mk_fill(sp, x, ty, SP_FW, SP_FH, 10);
+        lv_obj_set_style_clip_corner(sp_fd[i], true, 0);
+        sp_fl[i] = mk_label_w(sp_fd[i], cf, 0, (SP_FH - CAP_H(76)) / 2 - (cf->line_height - cf->base_line - CAP_H(76)), SP_FW, LV_TEXT_ALIGN_CENTER);
+        lv_label_set_text(sp_fl[i], "-");
+        sp_ff[i] = mk_fill(sp_fd[i], 0, 0, SP_FW, SP_FH / 2, 0);   /* la lat: nua tren co dan ve vach giua */
+        lv_obj_t *ln = mk_fill(sp_fd[i], 0, SP_FH / 2 - 1, SP_FW, 2, 0);
+        lv_obj_set_style_bg_color(ln, lv_color_black(), 0);
+        show(sp_ff[i], false);
+    }
+    for (int i = 0; i < 2; i++) sp_dot[i] = mk_circle(sp, (SP_W - 10) / 2, ty + (i ? SP_FH - 34 : 24), 10);
 
     int tw = (SP_CW - 2 * 9) / 3;
     for (int i = 0; i < 3; i++) {
@@ -3187,19 +3219,21 @@ static void render_standby_port(void)
 
     /* dong ho canh giua */
     const char *hh = lv_label_get_text(sb_hh), *mm = lv_label_get_text(sb_mm);
-    lv_label_set_text(sp_hh, hh);
-    lv_label_set_text(sp_mm, mm);
-    const lv_font_t *cf = &ui_font_d96;
-    int hw = text_w(hh, cf), mw = text_w(mm, cf), gap = 26, x0 = (SP_W - hw - gap - mw) / 2;
-    lv_obj_set_x(sp_hh, x0);
-    lv_obj_set_x(sp_mm, x0 + hw + gap);
+    char dg[4] = {hh[0] ? hh[0] : '-', hh[0] && hh[1] ? hh[1] : '-', mm[0] ? mm[0] : '-', mm[0] && mm[1] ? mm[1] : '-'};
     uint32_t cfg = night ? 0xFFFFFF : 0x111114;
-    lv_obj_set_style_text_color(sp_hh, lv_color_hex(cfg), 0);
-    lv_obj_set_style_text_color(sp_mm, lv_color_hex(cfg), 0);
-    for (int i = 0; i < 2; i++) {
-        lv_obj_set_x(sp_dot[i], x0 + hw + (gap - 10) / 2);
-        lv_obj_set_style_bg_color(sp_dot[i], lv_color_hex(night ? 0xFFA23A : 0xE07B10), 0);
+    for (int i = 0; i < 4; i++) {
+        lv_obj_set_style_bg_color(sp_fd[i], lv_color_hex(night ? 0x1C1D24 : 0xFFFFFF), 0);
+        lv_obj_set_style_bg_color(sp_ff[i], lv_color_hex(night ? 0x2A2C36 : 0xDCDDE3), 0);
+        lv_obj_set_style_text_color(sp_fl[i], lv_color_hex(cfg), 0);
+        const char *cur = lv_label_get_text(sp_fl[i]);
+        if (cur[0] != dg[i]) {
+            char t[2] = {dg[i], 0};
+            bool anim = cur[0] != '-' && dg[i] != '-';
+            lv_label_set_text(sp_fl[i], t);
+            if (anim) flip_start(sp_ff[i]);
+        }
     }
+    for (int i = 0; i < 2; i++) lv_obj_set_style_bg_color(sp_dot[i], lv_color_hex(night ? 0xFFA23A : 0xE07B10), 0);
 
     /* 3 o: nhiet do / mua / am */
     bool wx = wx_kind != UI_WX_NONE && wxd_temp != UI_WX_NA;
@@ -3231,6 +3265,19 @@ static void render_standby_port(void)
 }
 
 bool ui_on_standby(void) { return screen == SCR_STANDBY && !ui_settings_shown(); }
+bool ui_on_drive(void) { return screen > SCR_STANDBY && !ui_settings_shown(); }
+bool ui_get_nav(ui_nav_info_t *o)
+{
+    if (!o || !nav_on) return false;
+    o->turn = turn_now; o->dist = dist_now; o->exit_n = exit_now;
+    snprintf(o->street, sizeof o->street, "%s", street_nav[0] ? street_nav : street_now);
+    snprintf(o->eta, sizeof o->eta, "%s", eta_txt);
+    o->rem_m = has_route ? eta_rm : -1; o->rem_min = eta_rmin;
+    o->ln_n = ln_n > 10 ? 10 : ln_n;
+    memcpy(o->ln_dir, ln_dir, o->ln_n); memcpy(o->ln_sel, ln_sel, o->ln_n);
+    o->min_kmh = min_kmh;
+    return true;
+}
 
 static void conn_close(void);
 
@@ -3296,6 +3343,7 @@ extern const lv_image_dsc_t ui_logo_icon;
 #define SP_WORD_Y (SP_LOGO_Y + SP_ICON + 10)
 #define SP_ROW_Y  (SP_WORD_Y + 52)
 
+static int SPW = UI_W, SPH = UI_H, SPDY;                        /* 23/12: man khoi dong theo huong man (doc 320x480) */
 static bool sp_night(void) { return scr ? night : boot_night; }            /* chua co bang dieu khien: ban dem */
 static lv_color_t sp_fg(void) { return sp_night() ? lv_color_white() : lv_color_hex(0x14112B); }
 static const uint32_t *sp_acc(void) { static const uint32_t n[2] = {0xFFA23A, 0xFF4560}, d[2] = {0xFF3D3D, 0xFFA23A}; return sp_night() ? n : d; }
@@ -3310,16 +3358,16 @@ static lv_obj_t *mk_splash_base(lv_obj_t *s)
     lv_obj_set_style_bg_grad_dir(s, LV_GRAD_DIR_NONE, 0);
     lv_obj_t *img = lv_image_create(s);
     lv_image_set_src(img, &ui_logo_icon);
-    lv_obj_set_pos(img, (UI_W - SP_ICON) / 2, SP_LOGO_Y);
+    lv_obj_set_pos(img, (SPW - SP_ICON) / 2, SP_LOGO_Y + SPDY);
     /* chu EVCar (mau chu) + HUD (mau chuyen) */
     const lv_font_t *f = &ui_font_logo34;
     int ls = -1, w1 = lv_text_get_width("EVCar", 5, f, ls), w2 = lv_text_get_width("HUD", 3, f, ls) + 2;
-    int x0 = (UI_W - w1 - w2) / 2;
-    lv_obj_t *l = mk_label(s, f, x0, SP_WORD_Y, "EVCar");
+    int x0 = (SPW - w1 - w2) / 2;
+    lv_obj_t *l = mk_label(s, f, x0, SP_WORD_Y + SPDY, "EVCar");
     lv_obj_set_style_text_letter_space(l, ls, 0);
     lv_obj_set_style_text_color(l, sp_fg(), 0);
     gtext_t g;
-    gtext_init(&g, s, x0 + w1 + ls, SP_WORD_Y, w2, f->line_height);
+    gtext_init(&g, s, x0 + w1 + ls, SP_WORD_Y + SPDY, w2, f->line_height);
     lv_obj_add_event_cb(g.cv, sp_buf_free_cb, LV_EVENT_DELETE, g.db);
     const uint32_t *c = sp_acc();
     int ct = baseline(f) - CAP_H(34);                              /* dinh chu hoa */
@@ -3330,14 +3378,14 @@ static lv_obj_t *mk_splash_base(lv_obj_t *s)
 /* "KET NOI VOI" + o nguon 44 px + "Waze Mod" / "GOFA" (mot khoi de an/hien cung luc) */
 static lv_obj_t *mk_connect_row(lv_obj_t *s, int source)
 {
-    lv_obj_t *box = mk_box(s, 0, SP_ROW_Y, UI_W, 70);
-    lv_obj_t *cap = mk_label_w(box, &ui_font_cap12, 0, 0, UI_W, LV_TEXT_ALIGN_CENTER);
+    lv_obj_t *box = mk_box(s, 0, SP_ROW_Y + SPDY, SPW, 70);
+    lv_obj_t *cap = mk_label_w(box, &ui_font_cap12, 0, 0, SPW, LV_TEXT_ALIGN_CENTER);
     lv_label_set_text(cap, "KẾT NỐI VỚI");
     lv_obj_set_style_text_letter_space(cap, 2, 0);
     lv_obj_set_style_text_color(cap, sp_fg(), 0);
     bool g = source == UI_SRC_GOFA;
     const char *nm = g ? "GOFA" : "Waze Mod";
-    int tw = 44 + 12 + text_w(nm, &ui_font_unit22), x0 = (UI_W - tw) / 2;
+    int tw = 44 + 12 + text_w(nm, &ui_font_unit22), x0 = (SPW - tw) / 2;
     lv_obj_t *tile = ui_partner_tile(box, source, 44);
     lv_obj_set_pos(tile, x0, 24);
     lv_obj_t *n = mk_label(box, &ui_font_unit22, x0 + 56, 24 + (44 - ui_font_unit22.line_height) / 2, nm);
@@ -3349,7 +3397,7 @@ static lv_obj_t *mk_connect_row(lv_obj_t *s, int source)
 static void mk_status_line(lv_obj_t *s, bool dot, lv_color_t col, const char *txt)
 {
     const lv_font_t *f = &ui_font_sm12;
-    int w = text_w(txt, f) + (dot ? 13 : 0), x0 = (UI_W - w) / 2, y = UI_H - 12 - f->line_height;
+    int w = text_w(txt, f) + (dot ? 13 : 0), x0 = (SPW - w) / 2, y = SPH - 12 - f->line_height;
     if (dot) {
         lv_obj_t *d = mk_fill(s, x0, y + (f->line_height - 7) / 2, 7, 7, LV_RADIUS_CIRCLE);
         const uint32_t *c = sp_acc();
@@ -3359,14 +3407,30 @@ static void mk_status_line(lv_obj_t *s, bool dot, lv_color_t col, const char *tx
     lv_obj_set_style_text_color(l, col, 0);
 }
 
-static lv_obj_t *sp_boot, *sp_fill, *sp_conn;
+static lv_obj_t *sp_boot, *sp_conn, *sp_tb[12];
+static lv_timer_t *sp_tb_tmr;
+#define SP_TB_N 12
 
-static void sp_fill_cb(void *o, int32_t v) { lv_obj_set_width((lv_obj_t *)o, v); }
+/* 23/12 Tape Blocks (y tuong Fragma UI, MIT): 12 thanh vang nghieng, 3 thanh sang chay lan luot */
+static void sp_tb_cb(lv_timer_t *t)
+{
+    static int k;
+    (void)t;
+    if (!sp_boot) return;
+    k = (k + 1) % (SP_TB_N + 4);
+    for (int i = 0; i < SP_TB_N; i++) {
+        bool on = i <= k && k - i < 3;
+        lv_obj_set_style_bg_color(sp_tb[i], lv_color_hex(on ? 0xFFB020 : 0x3A2A10), 0);
+        lv_obj_set_style_shadow_width(sp_tb[i], on ? 10 : 0, 0);
+    }
+}
 
 static void sp_phase2_cb(lv_timer_t *t)                         /* khoi dong xong: hien "Ket noi voi" */
 {
     (void)t;
     if (!sp_boot || !sp_conn) return;
+    if (sp_tb_tmr) lv_timer_delete(sp_tb_tmr);
+    sp_tb_tmr = NULL;
     show(sp_boot, false);
     show(sp_conn, true);
     lv_obj_fade_in(sp_conn, 400, 0);
@@ -3376,32 +3440,36 @@ static void sp_phase2_cb(lv_timer_t *t)                         /* khoi dong xon
 static void sp_deleted_cb(lv_event_t *e)
 {
     (void)e;
-    sp_boot = sp_fill = sp_conn = NULL;
+    if (sp_tb_tmr) lv_timer_delete(sp_tb_tmr);
+    sp_tb_tmr = NULL;
+    sp_boot = sp_conn = NULL;
 }
 
-/* Man khoi dong (3 giay tren board): 1,6 giay dau thanh tien trinh chay, sau do hien nguon dang chon (Waze / GOFA). */
+/* Man khoi dong (3 giay tren board): 1,6 giay dau thanh Tape Blocks chay, sau do hien nguon dang chon (Waze / GOFA).
+ * Man dang xoay doc (HUD gan doc) thi can giua theo 320x480. */
 lv_obj_t *ui_splash_create(const char *version, int source)
 {
+    lv_display_t *dp = lv_display_get_default();
+    SPW = dp ? lv_display_get_horizontal_resolution(dp) : UI_W;
+    SPH = dp ? lv_display_get_vertical_resolution(dp) : UI_H;
+    SPDY = SPH > SPW ? (SPH - UI_H) / 2 : 0;
     lv_obj_t *s = lv_obj_create(NULL);
     mk_splash_base(s);
     lv_obj_add_event_cb(s, sp_deleted_cb, LV_EVENT_DELETE, NULL);
-    sp_boot = mk_box(s, 0, SP_ROW_Y + 8, UI_W, 40);
-    lv_obj_t *bar = mk_fill(sp_boot, (UI_W - 200) / 2, 0, 200, 6, 3);
-    lv_obj_set_style_bg_color(bar, lv_color_hex(sp_night() ? 0x111116 : 0x23253A), 0);
-    sp_fill = mk_fill(bar, 0, 0, 6, 6, 3);
-    const uint32_t *c = sp_acc();
-    hgrad(sp_fill, lv_color_hex(c[0]), lv_color_hex(c[1]));
-    lv_obj_t *l = mk_label_w(sp_boot, &ui_font_sm12, 0, 14, UI_W, LV_TEXT_ALIGN_CENTER);
+    sp_boot = mk_box(s, 0, SP_ROW_Y + SPDY, SPW, 60);
+    int bw = 14, gap = 7, tot = SP_TB_N * bw + (SP_TB_N - 1) * gap, bx = (SPW - tot) / 2;
+    for (int i = 0; i < SP_TB_N; i++) {
+        sp_tb[i] = mk_fill(sp_boot, bx + i * (bw + gap), 2, bw, 26, 2);
+        lv_obj_set_style_bg_color(sp_tb[i], lv_color_hex(0x3A2A10), 0);
+        lv_obj_set_style_shadow_color(sp_tb[i], lv_color_hex(0xFFB020), 0);
+        lv_obj_set_style_transform_pivot_x(sp_tb[i], bw / 2, 0);
+        lv_obj_set_style_transform_pivot_y(sp_tb[i], 13, 0);
+        lv_obj_set_style_transform_rotation(sp_tb[i], 200, 0);   /* nghieng 20 do */
+    }
+    lv_obj_t *l = mk_label_w(sp_boot, &ui_font_sm12, 0, 38, SPW, LV_TEXT_ALIGN_CENTER);
     lv_label_set_text(l, "Đang khởi động…");
-    lv_obj_set_style_text_color(l, sp_fg(), 0);
-    lv_anim_t a;
-    lv_anim_init(&a);
-    lv_anim_set_var(&a, sp_fill);
-    lv_anim_set_exec_cb(&a, sp_fill_cb);
-    lv_anim_set_values(&a, 6, 200);
-    lv_anim_set_duration(&a, 1400);
-    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
-    lv_anim_start(&a);
+    lv_obj_set_style_text_color(l, lv_color_hex(0xFFB020), 0);
+    sp_tb_tmr = lv_timer_create(sp_tb_cb, 110, NULL);
     sp_conn = mk_connect_row(s, source);
     show(sp_conn, false);
     lv_timer_t *t = lv_timer_create(sp_phase2_cb, 1600, NULL);
@@ -3443,6 +3511,9 @@ static void show_connected(void)
 {
     conn_close();
     if (sp_on) return;                                            /* man cho doc: o Bluetooth/nguon da bao, khong phu man ngang */
+    lv_display_t *dp = lv_display_get_default();
+    if (dp && lv_display_get_horizontal_resolution(dp) < lv_display_get_vertical_resolution(dp)) return;   /* man dang doc */
+    SPW = UI_W; SPH = UI_H; SPDY = 0;
     conn_ov = mk_box(lv_layer_top(), 0, 0, UI_W, UI_H);
     lv_obj_add_flag(conn_ov, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(conn_ov, conn_click_cb, LV_EVENT_CLICKED, NULL);

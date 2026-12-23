@@ -190,6 +190,7 @@ static void splash(void)
     bool bn = boot_is_night();
     board_ui_lock();
     ui_set_boot_night(bn);
+    board_set_portrait(settings_get_portrait());             /* 23/12: HUD gan doc -> man khoi dong doc luon */
     lv_screen_load(ui_splash_create(ad ? ad->version : "", settings_get_source()));
     board_ui_unlock();
     board_set_backlight(bn ? CONFIG_EVCARHUD_BL_NIGHT : CONFIG_EVCARHUD_BL_DAY);

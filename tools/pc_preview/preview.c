@@ -119,6 +119,7 @@ int main(int argc, char **argv)
 
     int force = argc > 2 ? (!strcmp(argv[2], "day") ? UI_MODE_DAY : UI_MODE_NIGHT) : -1;   /* ./preview out_ngay day */
     if (force >= 0) ui_set_boot_night(force == UI_MODE_NIGHT);   /* tren board: main.c doc che do da luu */
+    if (getenv("NMPORT")) board_set_portrait(true);  /* 23/12: tren board main.c xoay doc truoc man chao */
     lv_screen_load(ui_splash_create("v1.1", UI_SRC_WAZE));          /* man chao logo */
     run(800);
     snprintf(p, sizeof p, "%s/00_man_chao.bmp", dir); save_bmp(p);
@@ -148,6 +149,27 @@ int main(int argc, char **argv)
     if (force >= 0) ui_set_mode(force);
     run(400);
     navmap_init();                                 /* 22/12 man ban do (tren board: main.c) */
+    if (getenv("DRV")) {                            /* 23/12: HUD doc, Waze noi thang dan duong (navmap mode 3) -> drv_*.bmp */
+        ui_set_mode(UI_MODE_NIGHT);
+        ui_set_signal(true); ui_set_phone(true); ui_set_waze(true);
+        ui_set_time(9, 41, 1);
+        ui_set_speed_limit(60);
+        uint8_t ld[3] = {1, 1, 1 | 32}, ls[3] = {0, 0, 32};
+        for (int f = 0; f < 4; f++) {
+            int v = f == 0 ? 48 : f == 1 ? 58 : f == 2 ? 67 : 52;
+            ui_set_speed(v);
+            if (f < 3) {
+                ui_set_nav(true, 3, 430 - f * 140, 0, "Nguyễn Văn Linh", 0);
+                ui_set_route("09:58", 6400 - f * 140, 17);
+                ui_set_lanes(ld, ls, f == 1 ? 0 : 3);
+            } else ui_set_nav(false, 0, 0, 0, "", 0);
+            ui_alert_t al[1] = {{f == 2 ? 2 : 59, 280 - f * 60, -1, 0}};
+            ui_set_alerts(al, f == 0 ? 0 : 1);
+            for (int i = 0; i < 12; i++) run(100);
+            snprintf(p, sizeof p, "%s/drv_%d.bmp", dir, f); save_bmp(p);
+        }
+        return 0;
+    }
     if (getenv("NMFILE")) {                         /* 23/12: phat lai goi ban do tu file ([len16][goi]...) -> nmf.bmp */
         FILE *f = fopen(getenv("NMFILE"), "rb");
         static uint8_t pk[600];

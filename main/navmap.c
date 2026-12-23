@@ -74,6 +74,7 @@ static lv_obj_t *wc, *wc_ico, *wc_t, *wc_m, *wc_hd;
 #define BLK_TOP 86
 #define BLK_AL 64
 static lv_obj_t *pill_st, *pill_eta, *ban, *ban_t;
+static lv_obj_t *dr;                                   /* 23/12 man 3 (dinh nghia duoi) */
 static lv_obj_t *col_lim, *col_lim_v, *col_min, *col_min_v, *col_noov, *chip;
 static lv_timer_t *tmr;
 static int chip_x, chip_y;                           /* ve xong moi dat vi tri (khong dat trong luc ve) */
@@ -526,6 +527,210 @@ static void layout(int m)
     hide(wc, true);
     hide(chip, m != 2);
     hide(col_lim, m != 2); hide(col_min, m != 2); hide(col_noov, m != 2);
+    hide(dr, m != 3);
+    hide(ring, m == 3);
+    hide(pill_st, m == 3); hide(pill_eta, m == 3);
+}
+
+/* ======== 23/12 man 3: Waze/GOFA noi thang HUD (khong qua app Nav), bo cuc DOC 320x480 ========
+ * Tren: o toc do (vien trai doi mau) + bien gioi han to. Giua: the re (mui ten trai, met + ten duong) + hang lan.
+ * Duoi: dai canh bao gan nhat. Day: gio den + con lai. Khong dan duong: chi toc do + bien + canh bao. */
+static lv_obj_t *dr_src, *dr_clk, *dr_sp, *dr_spu, *dr_spv, *dr_sg, *dr_sgv, *dr_mn, *dr_mnv,
+                *dr_card, *dr_arr, *dr_d, *dr_st, *dr_ln[6], *dr_lni[6][8], *dr_al, *dr_alb, *dr_aln, *dr_ald, *dr_ali,
+                *dr_eta, *dr_rem;
+#define DR_CARD_Y 168
+
+static void dr_build(lv_obj_t *p)
+{
+    dr = box(p, 0, 0, UI_H, UI_W, 0, 0x000000, LV_OPA_TRANSP);
+    dr_src = lbl(dr, &ui_font_cap12, 0x04202E);
+    lv_obj_set_style_bg_opa(dr_src, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(dr_src, 6, 0);
+    lv_obj_set_style_pad_hor(dr_src, 7, 0);
+    lv_obj_set_style_pad_ver(dr_src, 3, 0);
+    lv_obj_set_pos(dr_src, 12, 8);
+    dr_clk = lbl(dr, &ui_font_txt14, 0xFFFFFF);
+    lv_obj_align(dr_clk, LV_ALIGN_TOP_RIGHT, -12, 8);
+    /* o toc do */
+    dr_sp = box(dr, 12, 36, 168, 120, 6, 0x0A0B0F, LV_OPA_COVER);
+    lv_obj_set_style_border_side(dr_sp, LV_BORDER_SIDE_LEFT, 0);
+    lv_obj_set_style_border_width(dr_sp, 6, 0);
+    dr_spu = lbl(dr_sp, &ui_font_cap12, 0x22C55E);
+    lv_label_set_text(dr_spu, "KM/H");
+    lv_obj_set_pos(dr_spu, 10, 8);
+    dr_spv = lbl(dr_sp, &ui_font_r76, 0x22C55E);
+    lv_obj_set_pos(dr_spv, 8, 26);
+    /* bien gioi han to */
+    dr_sg = box(dr, 192, 40, 112, 112, LV_RADIUS_CIRCLE, 0xFFFFFF, LV_OPA_COVER);
+    lv_obj_set_style_border_width(dr_sg, 11, 0);
+    lv_obj_set_style_border_color(dr_sg, hx(0xE01E26), 0);
+    dr_sgv = lbl(dr_sg, &ui_font_r44, 0x000000);
+    lv_obj_center(dr_sgv);
+    dr_mn = box(dr, 272, 120, 40, 40, LV_RADIUS_CIRCLE, 0x1D4ED8, LV_OPA_COVER);   /* toc do toi thieu (cao toc) */
+    lv_obj_set_style_border_width(dr_mn, 2, 0);
+    lv_obj_set_style_border_color(dr_mn, hx(0xFFFFFF), 0);
+    dr_mnv = lbl(dr_mn, &ui_font_txt16, 0xFFFFFF);
+    lv_obj_center(dr_mnv);
+    /* the re */
+    dr_card = box(dr, 12, DR_CARD_Y, UI_H - 24, 170, 18, 0x1C2230, LV_OPA_COVER);
+    lv_obj_set_style_border_width(dr_card, 2, 0);
+    lv_obj_set_style_border_color(dr_card, hx(0x2F9BFF), 0);
+    dr_arr = lv_image_create(dr_card);
+    lv_image_set_pivot(dr_arr, 0, 0);
+    lv_image_set_scale(dr_arr, 304);                    /* 64 -> 76 px */
+    lv_obj_set_pos(dr_arr, 8, 8);
+    dr_d = lbl(dr_card, &ui_font_dist30, 0xFFFFFF);
+    lv_obj_set_pos(dr_d, 96, 12);
+    dr_st = lbl(dr_card, &ui_font_txt20, 0xFFFFFF);
+    lv_obj_set_pos(dr_st, 96, 52);
+    lv_obj_set_width(dr_st, UI_H - 24 - 96 - 12);
+    lv_label_set_long_mode(dr_st, LV_LABEL_LONG_DOT);
+    static const lv_image_dsc_t *const la[8] = {&arrow_straight, &arrow_slight_left, &arrow_left, &arrow_sharp_left,
+                                                &arrow_slight_right, &arrow_right, &arrow_sharp_right, &arrow_uturn};
+    for (int i = 0; i < 6; i++) {
+        dr_ln[i] = box(dr_card, 0, 100, 44, 56, 8, 0x14532D, LV_OPA_COVER);
+        lv_obj_set_style_border_width(dr_ln[i], 2, 0);
+        for (int b = 0; b < 8; b++) {
+            lv_obj_t *im = lv_image_create(dr_ln[i]);
+            lv_image_set_src(im, la[b]);
+            lv_image_set_pivot(im, 0, 0);
+            lv_image_set_scale(im, 160);                /* 64 -> 40 px */
+            lv_obj_set_style_image_recolor_opa(im, LV_OPA_COVER, 0);
+            lv_obj_set_pos(im, 0, 6);
+            dr_lni[i][b] = im;
+        }
+    }
+    /* dai canh bao */
+    dr_al = box(dr, 12, 0, UI_H - 24, 64, 12, 0x0A0B0F, LV_OPA_COVER);
+    lv_obj_set_style_clip_corner(dr_al, true, 0);
+    dr_alb = box(dr_al, 0, 0, 8, 64, 0, 0xFF8A3D, LV_OPA_COVER);
+    dr_aln = lbl(dr_al, &ui_font_txt16, 0xFF8A3D);
+    lv_obj_set_pos(dr_aln, 20, 8);
+    lv_obj_set_width(dr_aln, UI_H - 24 - 20 - 60);
+    lv_label_set_long_mode(dr_aln, LV_LABEL_LONG_DOT);
+    dr_ald = lbl(dr_al, &ui_font_txt20, 0xFFFFFF);
+    lv_obj_set_pos(dr_ald, 20, 30);
+    dr_ali = lv_image_create(dr_al);
+    lv_image_set_pivot(dr_ali, 0, 0);
+    lv_image_set_scale(dr_ali, 213);                    /* 48 -> 40 px */
+    lv_obj_set_pos(dr_ali, UI_H - 24 - 52, 12);
+    /* day */
+    dr_eta = lbl(dr, &ui_font_txt20, 0xFFFFFF);
+    lv_obj_align(dr_eta, LV_ALIGN_BOTTOM_LEFT, 12, -10);
+    dr_rem = lbl(dr, &ui_font_txt20, 0xFFFFFF);
+    lv_obj_align(dr_rem, LV_ALIGN_BOTTOM_RIGHT, -12, -10);
+    hide(dr, true);
+}
+
+static void dr_render(void)
+{
+    char b[48];
+    int W = UI_H - 24;
+    char sl = src_live();
+    hide(dr_src, !sl);
+    if (sl) {
+        lv_label_set_text(dr_src, sl == 'W' ? "waze" : "GOFA");
+        lv_obj_set_style_bg_color(dr_src, hx(sl == 'W' ? 0x33CCFF : 0x0B8F4D), 0);
+        lv_obj_set_style_text_color(dr_src, hx(sl == 'W' ? 0x04202E : 0xFFFFFF), 0);
+    }
+    int h, m;
+    if (ui_get_clock(&h, &m)) { snprintf(b, sizeof b, "%02d:%02d", h, m); lv_label_set_text(dr_clk, b); }
+    else lv_label_set_text(dr_clk, "");
+    /* toc do + bien */
+    int spd = ui_get_speed(), lim = ui_get_limit();
+    bool over = lim > 0 && spd > lim + 2;
+    ui_alert_t al;
+    bool has_al = ui_get_alert(&al) && al.code > 0;
+    uint32_t c = over ? 0xFF4D4F : has_al ? 0xFFC21A : 0x22C55E;
+    if (over && !blink_on) c = 0xFFFFFF;
+    lv_obj_set_style_border_color(dr_sp, hx(over && !blink_on ? 0x5A1416 : c), 0);
+    lv_obj_set_style_text_color(dr_spv, hx(c), 0);
+    lv_obj_set_style_text_color(dr_spu, hx(over ? 0xFF4D4F : c), 0);
+    snprintf(b, sizeof b, "%d", spd < 0 ? 0 : spd);
+    lv_label_set_text(dr_spv, b);
+    hide(dr_sg, lim <= 0);
+    if (lim > 0) {
+        snprintf(b, sizeof b, "%d", lim);
+        lv_obj_set_style_text_font(dr_sgv, lim >= 100 ? &ui_font_r36 : &ui_font_r44, 0);
+        lv_label_set_text(dr_sgv, b);
+        lv_obj_center(dr_sgv);
+    }
+    /* the re */
+    ui_nav_info_t nv;
+    bool nav = ui_get_nav(&nv);
+    int y = DR_CARD_Y;
+    hide(dr_mn, !(nav && nv.min_kmh > 0));
+    if (nav && nv.min_kmh > 0) { snprintf(b, sizeof b, "%d", nv.min_kmh); lv_label_set_text(dr_mnv, b); lv_obj_center(dr_mnv); }
+    hide(dr_card, !nav);
+    if (nav) {
+        const lv_image_dsc_t *im = arrow_for_turn(nv.turn);
+        hide(dr_arr, !im);
+        if (im) lv_image_set_src(dr_arr, im);
+        fmt_m(b, sizeof b, nv.dist);
+        lv_label_set_text(dr_d, b[0] ? b : "--");
+        lv_label_set_text(dr_st, nv.street);
+        int n = nv.ln_n > 6 ? 6 : nv.ln_n;
+        int gap = 6, cw = n ? (W - 20 - gap * (n - 1)) / n : 0;
+        if (cw > 56) cw = 56;
+        int tot = n * cw + (n ? (n - 1) * gap : 0), x0 = (W - tot) / 2;
+        for (int i = 0; i < 6; i++) {
+            hide(dr_ln[i], i >= n);
+            if (i >= n) continue;
+            bool rec = nv.ln_sel[i] != 0;
+            lv_obj_set_pos(dr_ln[i], x0 + i * (cw + gap), 100);
+            lv_obj_set_width(dr_ln[i], cw);
+            lv_obj_set_style_bg_color(dr_ln[i], hx(rec ? 0x14532D : 0x1C1D24), 0);
+            lv_obj_set_style_border_color(dr_ln[i], hx(rec ? 0x22C55E : 0x2A2D38), 0);
+            for (int k = 0; k < 8; k++) {
+                bool on = nv.ln_dir[i] & (1u << k), pick = nv.ln_sel[i] & (1u << k);
+                hide(dr_lni[i][k], !on);
+                if (!on) continue;
+                lv_obj_set_x(dr_lni[i][k], (cw - 4 - 40) / 2);
+                lv_obj_set_style_image_recolor(dr_lni[i][k], hx(pick ? 0xFFFFFF : 0x6B7280), 0);
+                if (pick) lv_obj_move_foreground(dr_lni[i][k]);
+            }
+        }
+        int ch = n ? 170 : 96;
+        lv_obj_set_height(dr_card, ch);
+        y += ch + 10;
+        b[0] = 0;
+        if (nv.eta[0]) snprintf(b, sizeof b, "Đến %s", nv.eta);
+        lv_label_set_text(dr_eta, b);
+        b[0] = 0;
+        if (nv.rem_m > 0) {
+            char d[16];
+            fmt_m(d, sizeof d, nv.rem_m);
+            if (nv.rem_min > 0) snprintf(b, sizeof b, "%d phút · %s", nv.rem_min, d);
+            else snprintf(b, sizeof b, "%s", d);
+        }
+        lv_label_set_text(dr_rem, b);
+    } else {
+        lv_label_set_text(dr_eta, "");
+        lv_label_set_text(dr_rem, "");
+    }
+    /* canh bao / qua toc */
+    bool sa = has_al || over;
+    hide(dr_al, !sa);
+    if (sa) {
+        uint32_t ac;
+        if (over && (!has_al || alert_col(al.code) != 0xFF4D4F)) {
+            ac = 0xFF4D4F;
+            lv_label_set_text(dr_aln, "VƯỢT TỐC ĐỘ");
+            snprintf(b, sizeof b, "Giới hạn %d", lim);
+            lv_label_set_text(dr_ald, b);
+            lv_image_set_src(dr_ali, &sign_cam_speed);
+        } else {
+            ac = alert_col(al.code);
+            lv_label_set_text(dr_aln, ui_alert_label(&al));
+            fmt_m(b, sizeof b, al.dist);
+            lv_label_set_text(dr_ald, b[0] ? b : "--");
+            lv_image_set_src(dr_ali, sign_for_alert(al.code));
+        }
+        bool bl = ac != 0xFFC21A && (over || (al.dist >= 0 && al.dist < 150));
+        lv_obj_set_style_bg_color(dr_alb, hx(bl && !blink_on ? 0x3A2A1E : ac), 0);
+        lv_obj_set_style_text_color(dr_aln, hx(ac), 0);
+        lv_obj_set_y(dr_al, y);
+    }
 }
 
 static bool port_pref, sb_on;
@@ -547,8 +752,9 @@ static void tick_cb(lv_timer_t *t)
         port_pref = pflags & 4;
         PORT_SAVE(port_pref);
     }
+    if (!m && port_pref && ui_on_drive()) m = 3;          /* 23/12: HUD doc - man chay/dan duong Waze/GOFA noi thang ve DOC */
     bool sb_port = !m && port_pref && ui_on_standby();    /* man cho doc */
-    bool want_port = m ? (pflags & 4) != 0 : sb_port;     /* bit2: app chon HUD doc */
+    bool want_port = m == 3 ? true : m ? (pflags & 4) != 0 || port_pref : sb_port;   /* bit2: app chon HUD doc */
     if (sb_port != sb_on) {
         if (!sb_port) ui_standby_portrait(false);         /* tat truoc khi xoay ngang */
     }
@@ -566,6 +772,7 @@ static void tick_cb(lv_timer_t *t)
     if (ban && !lv_obj_has_flag(ban, LV_OBJ_FLAG_HIDDEN) && lv_tick_elaps(ban_tick) > ban_ms) hide(ban, true);
     ui_set_nav_app(bin_tick && lv_tick_elaps(bin_tick) < 8000);   /* o "NAV" tren HUD: app Nav dang gui */
     if (!m) return;
+    if (m == 3) { if (k % 3 == 0) dr_render(); return; }
     float dt = TICK_MS / 1000.f;
     if (m == 1) {
         float a = 0.25f;
@@ -708,6 +915,7 @@ void navmap_init(void)
     lv_obj_set_style_text_align(ban_t, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_center(ban_t);
     hide(ban, true);
+    dr_build(pg);
 
     hide(pg, true);
     tmr = lv_timer_create(tick_cb, TICK_MS, NULL);
