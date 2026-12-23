@@ -41,7 +41,16 @@ static p16_t *rt, *wp, *rs;                 /* rs: tuyen dang nhan (chi thay rt 
 static uint16_t *way_off;
 static uint8_t *way_n, *way_cls;
 static int rt_n, rt_total, wp_n, way_cnt;
-static int rs_tot, rs_got;                     /* 23/12: tuyen dang nhan: tong diem, so diem da co lien tuc tu 0 */
+static int rs_tot, rs_got;
+/* 23/12: ten pho chinh (goi 'S' tu app): diem dat chu (m) + ten, toi da 12 */
+#define MAX_LAB 12
+static struct { int16_t x, y; char t[32]; } lab[MAX_LAB];
+static int lab_n;
+#ifndef ESP_PLATFORM
+#define OLD_PAL() (getenv("NMOLDPAL") != NULL)
+#else
+#define OLD_PAL() 0
+#endif                     /* 23/12: tuyen dang nhan: tong diem, so diem da co lien tuc tu 0 */
 
 /* vi tri xe (m, dong / bac so voi goc 'O'), huong 0 = bac, cung chieu kim dong ho */
 static float tx, ty, th_deg, cx_, cy_, ch_deg;      /* t*: muc tieu tu goi; c*: dang ve (mem) */
@@ -190,6 +199,35 @@ static void car_marker(lv_layer_t *L, float x, float y, bool night)
     tri(L, x, y - 12, x - 9, y + 9, x, y + 3, hx(0xFFFFFF), LV_OPA_COVER);
 }
 
+#ifndef ESP_PLATFORM
+void navmap_lab_demo(const char *const *names, int n)   /* PC: dat ten mau vao giua cac duong lon dai nhat */
+{
+    int used[MAX_WAY] = {0};
+    lab_n = 0;
+    for (int j = 0; j < n && lab_n < MAX_LAB; j++) {
+        int best = -1, bk = 0;
+        float bd = 1e9f;
+        for (int w = 0; w < way_cnt; w++) {
+            if (used[w] || way_cls[w] < 1) continue;
+            for (int k = 0; k < way_n[w]; k++) {
+                p16_t q = wp[way_off[w] + k];
+                float hr = th_deg * (float)M_PI / 180.f, ex = q.x - tx, ey = q.y - ty;
+                float fw = ex * sinf(hr) + ey * cosf(hr), lt = ex * cosf(hr) - ey * sinf(hr);
+                if (fw < -40 || fw > 420 || lt < -110 || lt > 200) continue;
+                float d = fabsf(fw - (40.f + j * 75.f)) + fabsf(lt) * 0.3f;
+                if (d < bd) { bd = d; best = w; bk = k; }
+            }
+        }
+        if (best < 0) break;
+        used[best] = 1;
+        p16_t q = wp[way_off[best] + bk];
+        lab[lab_n].x = q.x; lab[lab_n].y = q.y;
+        snprintf(lab[lab_n].t, sizeof lab[0].t, "%s", names[j]);
+        lab_n++;
+    }
+}
+#endif
+
 static void map_draw(lv_event_t *e)
 {
     lv_layer_t *L = lv_event_get_layer(e);
@@ -203,11 +241,14 @@ static void map_draw(lv_event_t *e)
                 .x0 = a.x1, .y0 = a.y1};
     /* 22/12: ban do luon nen toi (HUD phan chieu kinh); duong nho mo, tuyen xanh sang noi bat ca ngay lan dem */
     (void)night;
-    lv_color_t c_min = hx(0x343947), c_maj = hx(0xB86A22), c_rt = hx(0x2F9BFF);
+    /* 23/12: tong mau theo app (nen xanh den, duong xam, duong lon sang hon, khong cam); OLD_PAL: bang mau cu de so sanh */
+    bool op = OLD_PAL();
+    lv_color_t c_min = op ? hx(0x454B5A) : hx(0x323A4A), c_maj = op ? hx(0xB86A22) : hx(0x6B7790), c_trk = op ? hx(0xB86A22) : hx(0x8C97AE),
+               c_rt = hx(0x2F9BFF);
     {
         lv_draw_rect_dsc_t bg;
         lv_draw_rect_dsc_init(&bg);
-        bg.bg_color = hx(0x0B0D14); bg.bg_opa = LV_OPA_COVER;
+        bg.bg_color = hx(op ? 0x0B0D14 : 0x151A26); bg.bg_opa = LV_OPA_COVER;
         lv_draw_rect(L, &bg, &a);
     }
     float R = (W + H) / v.k;                          /* ban kinh can ve (m) */
@@ -217,7 +258,8 @@ static void map_draw(lv_event_t *e)
             bool big = way_cls[w] >= 1;
             if (big != (pass == 1)) continue;
             int o = way_off[w], n = way_n[w];
-            int lw = way_cls[w] >= 2 ? 9 : big ? 6 : 3;
+            int lw = op ? (way_cls[w] >= 2 ? 11 : big ? 8 : 4) : (way_cls[w] >= 2 ? 9 : big ? 6 : 3);
+            lv_color_t wc_ = way_cls[w] >= 2 ? c_trk : big ? c_maj : c_min;
             float px = 0, py = 0;
             bool pin = false;
             for (int i = 0; i < n; i++) {
@@ -225,7 +267,7 @@ static void map_draw(lv_event_t *e)
                 bool in = fabsf(x - cx_) < R && fabsf(y - cy_) < R;
                 float sx, sy;
                 proj(&v, x, y, &sx, &sy);
-                if (i && (in || pin)) seg(L, px, py, sx, sy, lw, big ? c_maj : c_min, LV_OPA_COVER);
+                if (i && (in || pin)) seg(L, px, py, sx, sy, lw, wc_, LV_OPA_COVER);
                 px = sx; py = sy; pin = in;
             }
         }
@@ -262,7 +304,8 @@ static void map_draw(lv_event_t *e)
             for (int i = i0; i < rt_n; i++) {
                 float sx, sy;
                 proj(&v, rt[i].x, rt[i].y, &sx, &sy);
-                if (pass == 0) seg(L, px, py, sx, sy, 16, hx(0x0B3D73), LV_OPA_COVER);   /* 23/12: vien dac (truoc 26 px mo -> chong mau o khop, nhin tho) */
+                if (op) { if (pass == 0) seg(L, px, py, sx, sy, 26, c_rt, 90); else seg(L, px, py, sx, sy, 12, c_rt, LV_OPA_COVER); }
+                else if (pass == 0) seg(L, px, py, sx, sy, 16, hx(0x0B3D73), LV_OPA_COVER);   /* 23/12: vien dac (truoc 26 px mo -> chong mau o khop, nhin tho) */
                 else seg(L, px, py, sx, sy, 9, c_rt, LV_OPA_COVER);
                 px = sx; py = sy;
             }
@@ -270,6 +313,33 @@ static void map_draw(lv_event_t *e)
         float sx, sy;
         proj(&v, rt[rt_n - 1].x, rt[rt_n - 1].y, &sx, &sy);
         dot(L, sx, sy, 9, hx(0xE0313B), LV_OPA_COVER, 3, hx(0xFFFFFF));
+    }
+    /* ten pho chinh: chu trang nho tren nen toi, bo qua cho trung nhau / ra ngoai man / gan xe */
+    if (!op) {
+        lv_area_t used[MAX_LAB];
+        int nu = 0;
+        for (int i = 0; i < lab_n; i++) {
+            float sx, sy;
+            proj(&v, lab[i].x, lab[i].y, &sx, &sy);
+            lv_point_t ts;
+            lv_text_get_size(&ts, lab[i].t, &ui_font_txt14, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            lv_area_t r = {(int)sx - ts.x / 2 - 6, (int)sy - ts.y / 2 - 2, (int)sx + ts.x / 2 + 6, (int)sy + ts.y / 2 + 2};
+            if (r.x1 < a.x1 + 4 || r.x2 > a.x2 - 4 || r.y1 < a.y1 + 4 || r.y2 > a.y2 - 4) continue;
+            if (fabsf(sx - (a.x1 + v.ox)) < 40 && fabsf(sy - (a.y1 + v.oy)) < 40) continue;
+            bool hit = false;
+            for (int k = 0; k < nu && !hit; k++) hit = r.x1 < used[k].x2 + 4 && r.x2 > used[k].x1 - 4 && r.y1 < used[k].y2 + 4 && r.y2 > used[k].y1 - 4;
+            if (hit) continue;
+            used[nu++] = r;
+            lv_draw_rect_dsc_t bd;
+            lv_draw_rect_dsc_init(&bd);
+            bd.radius = 8; bd.bg_color = hx(0x0B0D14); bd.bg_opa = 200;
+            lv_draw_rect(L, &bd, &r);
+            lv_draw_label_dsc_t ld;
+            lv_draw_label_dsc_init(&ld);
+            ld.font = &ui_font_txt14; ld.color = hx(0xDDE3EE); ld.text = lab[i].t; ld.align = LV_TEXT_ALIGN_CENTER;
+            lv_area_t t = {r.x1, r.y1 + 2, r.x2, r.y2};
+            lv_draw_label(L, &ld, &t);
+        }
     }
     car_marker(L, a.x1 + v.ox, a.y1 + v.oy, true);
 }
@@ -967,6 +1037,23 @@ void navmap_on_bin(const uint8_t *b, size_t n)
             }
             i += (size_t)cnt * 4;
         }
+        break;
+    }
+    case 'S': {                                 /* 23/12: S n [x16 y16 len ten]*  ten pho chinh quanh xe (thay toan bo) */
+        if (n < 2) break;
+        int cnt = b[1], k = 0;
+        size_t i = 2;
+        for (int j = 0; j < cnt && k < MAX_LAB && i + 5 <= n; j++) {
+            int l = b[i + 4];
+            if (i + 5 + l > n) break;
+            lab[k].x = rd16(b + i); lab[k].y = rd16(b + i + 2);
+            int c = l < 31 ? l : 31;
+            memcpy(lab[k].t, b + i + 5, c);
+            lab[k].t[c] = 0;
+            k++;
+            i += 5 + l;
+        }
+        lab_n = k;
         break;
     }
     case 'R': {                                 /* R idx16 total16 (x y)* */

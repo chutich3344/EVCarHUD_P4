@@ -202,10 +202,17 @@ int main(int argc, char **argv)
         while (f && (l0 = fgetc(f)) >= 0 && (l1 = fgetc(f)) >= 0) {
             int len = l0 | l1 << 8;
             if (len > (int)sizeof pk || fread(pk, 1, len, f) != (size_t)len) break;
+            if (getenv("NMPORT") && pk[0] == 'P' && len >= 17) pk[16] |= 4;   /* app moi luon gui co HUD doc */
             navmap_on_bin(pk, len);
         }
         if (f) fclose(f);
-        ui_set_speed(0);
+        if (getenv("NMCMP")) { nm_txt("D1|3|120|0|3700|9|10:47|Lý Tự Trọng"); ui_set_speed(38); }
+        if (getenv("NMLAB")) {                      /* 23/12: gia lap goi 'S' ten pho (ten mau) */
+            static const char *nm[] = {"Lê Thánh Tôn", "Lý Tự Trọng", "Hai Bà Trưng", "Pasteur", "Nguyễn Du", "Đồng Khởi"};
+            extern void navmap_lab_demo(const char *const *names, int n);
+            navmap_lab_demo(nm, 6);
+        }
+        if (!getenv("NMCMP")) ui_set_speed(0);
         for (int i = 0; i < 40; i++) { run(100); }
         snprintf(p, sizeof p, "%s/nmf.bmp", dir); save_bmp(p);
         return 0;
