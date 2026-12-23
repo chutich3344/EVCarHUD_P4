@@ -30,7 +30,7 @@ static const char *TAG = "navmap";
 #define MAX_RT 4000                     /* diem tuyen */
 #define MAX_WP 14000                    /* diem duong pho */
 #define MAX_WAY 2200                    /* so doan duong */
-#define MAP_HOLD_MS 4000                /* khong co goi vi tri: an ban do */
+#define MAP_HOLD_MS 6000                /* khong co goi vi tri: an ban do */
 #define LANE_HOLD_MS 3000
 #define ALERT_HOLD_MS 6000
 #define TICK_MS 66                      /* ~15 hinh/giay */
@@ -42,6 +42,14 @@ static uint16_t *way_off;
 static uint8_t *way_n, *way_cls;
 static int rt_n, rt_total, wp_n, way_cnt;
 static int rs_tot, rs_got;
+/* 23/12: bo duong pho thu 2 (nhan ngam): app gui 'C' bit2 = bat dau bo moi, ban do van ve bo cu; 'C' bit3 = xong -> doi bo.
+ * Truoc: 'C' 1 xoa sach roi nap lai 3-5 s qua BLE -> ban do trong / chap chon moi lan tai lai duong pho. */
+static p16_t *wp2;
+static uint16_t *way_off2;
+static uint8_t *way_n2, *way_cls2;
+static int wp2_n, way2_cnt;
+static bool stg;
+static int32_t org_la, org_lo;                  /* goc 'O' hien tai: goi 'O' trung goc (app noi lai) khong xoa ban do */
 /* 23/12: ten pho chinh (goi 'S' tu app): diem dat chu (m) + ten, toi da 12 */
 #define MAX_LAB 12
 static struct { int16_t x, y; char t[32]; } lab[MAX_LAB];
@@ -82,6 +90,10 @@ static lv_obj_t *wc, *wc_ico, *wc_t, *wc_m, *wc_hd;
 #define BLK_W 164                       /* 23/12 PA B: khoi toc do + canh bao */
 #define BLK_TOP 108
 #define BLK_AL 76
+#define BLK_HW 42                       /* 23/12: hang "CAO TOC" + bien toi thieu */
+static lv_obj_t *hwr, *hw_mn, *hw_mnv;
+static int min_kmh;
+static bool hw_on;
 static lv_obj_t *pill_st, *pill_eta, *ban, *ban_t;
 static lv_obj_t *dr;                                   /* 23/12 man 3 (dinh nghia duoi) */
 static lv_obj_t *col_lim, *col_lim_v, *col_min, *col_min_v, *col_noov, *chip;
@@ -498,7 +510,16 @@ static void overlay_map(void)
     bool over = lim > 0 && spd_kmh > lim + 2;
     bool show_wc = al || over;
     hide(wc, !show_wc);
-    lv_obj_set_height(ring, show_wc ? BLK_TOP + BLK_AL : BLK_TOP);
+    bool hw = hw_on && mode == 1;                 /* 23/12: dang tren cao toc (app: OSM motorway) */
+    hide(hwr, !hw);
+    if (hw) {
+        hide(hw_mn, min_kmh <= 0);
+        snprintf(b, sizeof b, "%d", min_kmh % 1000);
+        lv_label_set_text(hw_mnv, b);
+        lv_obj_center(hw_mnv);
+    }
+    lv_obj_set_y(wc, BLK_TOP + (hw ? BLK_HW : 0));
+    lv_obj_set_height(ring, BLK_TOP + (hw ? BLK_HW : 0) + (show_wc ? BLK_AL : 0));
     bool warn = false;
     if (show_wc) {
         uint32_t c;
@@ -884,6 +905,10 @@ void navmap_init(void)
     way_off = NM_ALLOC(sizeof(uint16_t) * MAX_WAY);
     way_n = NM_ALLOC(MAX_WAY);
     way_cls = NM_ALLOC(MAX_WAY);
+    wp2 = NM_ALLOC(sizeof(p16_t) * MAX_WP);
+    way_off2 = NM_ALLOC(sizeof(uint16_t) * MAX_WAY);
+    way_n2 = NM_ALLOC(MAX_WAY);
+    way_cls2 = NM_ALLOC(MAX_WAY);
     lv_obj_t *root = ui_screen();
     if (!root) root = lv_screen_active();
     pg = box(root, 0, 0, UI_W, UI_H, 0, 0x000000, LV_OPA_COVER);
@@ -929,6 +954,22 @@ void navmap_init(void)
     lv_obj_set_style_border_color(mini, hx(0xE01E26), 0);
     mini_v = lbl(mini, &ui_font_txt20, 0x000000);
     lv_obj_center(mini_v);
+    hwr = box(ring, 0, BLK_TOP, BLK_W - 6, BLK_HW, 0, 0x0A0B0F, LV_OPA_TRANSP);
+    lv_obj_set_style_border_side(hwr, LV_BORDER_SIDE_TOP, 0);
+    lv_obj_set_style_border_width(hwr, 1, 0);
+    lv_obj_set_style_border_color(hwr, hx(0x1E2430), 0);
+    {
+        lv_obj_t *c = box(hwr, 6, 7, 96, 28, 6, 0x0B8F4D, LV_OPA_COVER);
+        lv_obj_t *t = lbl(c, &ui_font_txt16, 0xFFFFFF);
+        lv_label_set_text(t, "CAO TỐC");
+        lv_obj_center(t);
+    }
+    hw_mn = box(hwr, BLK_W - 6 - 6 - 36, 3, 36, 36, LV_RADIUS_CIRCLE, 0x1565D8, LV_OPA_COVER);
+    lv_obj_set_style_border_width(hw_mn, 2, 0);
+    lv_obj_set_style_border_color(hw_mn, hx(0xFFFFFF), 0);
+    hw_mnv = lbl(hw_mn, &ui_font_txt16, 0xFFFFFF);
+    lv_obj_center(hw_mnv);
+    hide(hwr, true);
     wc = box(ring, 0, BLK_TOP, BLK_W - 6, BLK_AL, 0, 0x0A0B0F, LV_OPA_TRANSP);
     lv_obj_t *hd = box(wc, 0, 0, BLK_W - 6, 26, 0, 0xFF8A3D, LV_OPA_COVER);
     wc_m = lbl(hd, &ui_font_txt16, 0x140A00);
@@ -1014,6 +1055,13 @@ void navmap_on_bin(const uint8_t *b, size_t n)
     bin_tick = lv_tick_get() | 1;
     switch (b[0]) {
     case 'O':                                   /* goc moi: xoa het */
+        if (n >= 9) {
+            int32_t la = rd32(b + 1), lo = rd32(b + 5);
+            bool same = la == org_la && lo == org_lo && (way_cnt || rt_n);
+            org_la = la; org_lo = lo;
+            if (same) { stg = false; lab_n = 0; NM_LOG("goc cu: giu ban do"); break; }   /* app noi lai: giu, cho bo moi nhan ngam */
+        }
+        stg = false;
         rt_n = rt_total = wp_n = way_cnt = 0;
         rs_tot = rs_got = lab_n = 0;
         rt_idx = -1;
@@ -1021,7 +1069,22 @@ void navmap_on_bin(const uint8_t *b, size_t n)
         NM_LOG("goc moi");
         break;
     case 'C':                                   /* xoa: 1 duong pho, 2 tuyen */
-        if (n >= 2 && (b[1] & 1)) wp_n = way_cnt = 0;
+        if (n >= 2 && (b[1] & 1)) { wp_n = way_cnt = 0; stg = false; }
+        if (n >= 2 && (b[1] & 4)) {                     /* bat dau bo moi: chua co ban do thi ve dan luon */
+            stg = way_cnt > 0;
+            wp2_n = way2_cnt = 0;
+            if (!stg) wp_n = way_cnt = 0;
+        }
+        if (n >= 2 && (b[1] & 8) && stg) {              /* xong bo moi: doi */
+            p16_t *a = wp; wp = wp2; wp2 = a;
+            uint16_t *o = way_off; way_off = way_off2; way_off2 = o;
+            uint8_t *c = way_n; way_n = way_n2; way_n2 = c;
+            c = way_cls; way_cls = way_cls2; way_cls2 = c;
+            wp_n = wp2_n; way_cnt = way2_cnt;
+            wp2_n = way2_cnt = 0;
+            stg = false;
+            NM_LOG("doi bo duong %d", way_cnt);
+        }
         if (n >= 2 && (b[1] & 2)) { rt_n = rt_total = 0; rt_idx = -1; rs_tot = rs_got = 0; }
         break;
     case 'W': {                                 /* W seq [cls n (x y)*n]* */
@@ -1030,7 +1093,16 @@ void navmap_on_bin(const uint8_t *b, size_t n)
             int cls = b[i], cnt = b[i + 1];
             i += 2;
             if (i + (size_t)cnt * 4 > n) break;
-            if (way_cnt < MAX_WAY && wp_n + cnt <= MAX_WP && cnt >= 2) {
+            if (stg) {
+                if (way2_cnt < MAX_WAY && wp2_n + cnt <= MAX_WP && cnt >= 2) {
+                    way_off2[way2_cnt] = (uint16_t)wp2_n;
+                    way_n2[way2_cnt] = (uint8_t)cnt;
+                    way_cls2[way2_cnt] = (uint8_t)cls;
+                    for (int k = 0; k < cnt; k++) { wp2[wp2_n + k].x = rd16(b + i + 4 * k); wp2[wp2_n + k].y = rd16(b + i + 4 * k + 2); }
+                    wp2_n += cnt;
+                    way2_cnt++;
+                }
+            } else if (way_cnt < MAX_WAY && wp_n + cnt <= MAX_WP && cnt >= 2) {
                 way_off[way_cnt] = (uint16_t)wp_n;
                 way_n[way_cnt] = (uint8_t)cnt;
                 way_cls[way_cnt] = (uint8_t)cls;
@@ -1092,6 +1164,11 @@ void navmap_on_bin(const uint8_t *b, size_t n)
         rt_idx = ix == 0xFFFF ? -1 : ix;
         lim_kmh = b[15];
         pflags = b[16];
+        min_kmh = n >= 19 ? b[17] : 0;                  /* 23/12: byte17 toc do toi thieu, byte18 bit0 cao toc */
+        hw_on = n >= 19 && (b[18] & 1);
+#ifndef ESP_PLATFORM
+        if (getenv("NMHW")) { hw_on = true; min_kmh = 60; lim_kmh = 120; }
+#endif
         {                                       /* 23/12 bit4-5: app chon che do HUD (1 tu dong 2 ngay 3 dem), chi ap khi app doi */
             static int th_last;
             int th = (pflags >> 4) & 3;

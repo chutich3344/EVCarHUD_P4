@@ -28,7 +28,7 @@ class Route(val pts: DoubleArray, val steps: List<Step>, val dist: Double, val d
 }
 
 /** Duong pho quanh xe tu OpenStreetMap (Overpass): loai 0 nho / 1 lon / 2 cao toc-quoc lo, toc do toi da neu co. */
-class Way(val cls: Int, val lat: DoubleArray, val lon: DoubleArray, val maxspeed: Int, val name: String, val oneway: Boolean = false, val fast: Boolean = false)
+class Way(val cls: Int, val lat: DoubleArray, val lon: DoubleArray, val maxspeed: Int, val name: String, val oneway: Boolean = false, val fast: Boolean = false, val minspeed: Int = 0)
 
 object Router {
     private const val UA = "EVCarHUD-Nav/0.1 (android)"
@@ -226,7 +226,8 @@ object Router {
             val la = DoubleArray(g.length()); val lo = DoubleArray(g.length())
             for (k in 0 until g.length()) { val p = g.getJSONObject(k); la[k] = p.optDouble("lat"); lo[k] = p.optDouble("lon") }
             val ms = t.optString("maxspeed").takeWhile { it.isDigit() }.toIntOrNull() ?: 0
-            out += Way(cls, la, lo, ms, t.optString("name").ifEmpty { t.optString("ref") }, t.optString("oneway") == "yes", hw.startsWith("motorway"))
+            out += Way(cls, la, lo, ms, t.optString("name").ifEmpty { t.optString("ref") }, t.optString("oneway") == "yes", hw.startsWith("motorway"),
+                t.optString("minspeed").takeWhile { it.isDigit() }.toIntOrNull() ?: 0)
         }
         return out
     }

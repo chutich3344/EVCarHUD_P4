@@ -73,8 +73,16 @@ input.q{width:100%;min-height:46px;border-radius:14px;background:rgba(255,255,25
 .pturn .m{font-size:30px;font-weight:800;line-height:1}
 .pturn .s{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 23/12 PA B: khoi chu nhat lien - toc do to + bien goc, vien trai doi mau; duoi: dai mau ten canh bao + icon + met */
-.blk{position:absolute;right:12px;top:calc(100px + env(safe-area-inset-top));width:164px;background:#0A0B0F;border-radius:4px;overflow:hidden;border-left:6px solid var(--rc,#22C55E);box-shadow:0 0 18px rgba(0,0,0,.6)}
+.blk{position:absolute;right:12px;top:calc(94px + env(safe-area-inset-top));width:164px;background:#0A0B0F;border-radius:4px;overflow:hidden;border-left:6px solid var(--rc,#22C55E);box-shadow:0 0 18px rgba(0,0,0,.6)}
 .blk .btop{position:relative;height:108px}
+/* 23/12: tren cao toc: dai xanh la "CAO TOC" + bien toc do toi thieu (tron xanh duong) */
+.hwr{display:none;align-items:center;gap:8px;padding:6px 8px 12px;border-top:1px solid #1E2430}
+.hwr.on{display:flex}
+.hwr .c{background:#0B8F4D;color:#fff;font-weight:900;font-size:13px;letter-spacing:.5px;padding:6px 8px;border-radius:6px;display:flex;align-items:center;gap:5px;white-space:nowrap}
+.hwr .c svg{width:16px;height:16px}
+.hwr .mn{margin-left:auto;width:40px;height:40px;border-radius:50%;background:#1565D8;border:2px solid #fff;color:#fff;font-weight:900;font-size:17px;display:flex;align-items:center;justify-content:center;box-sizing:border-box}
+.hwr .mn::after{content:'MIN';position:absolute;bottom:-11px;font-size:9px;font-weight:800;color:#fff;letter-spacing:.5px}
+.hwr .mn{position:relative}
 .blk .u{position:absolute;left:8px;top:7px;font-size:13px;font-weight:800;color:var(--rc,#22C55E)}
 .blk b{position:absolute;left:6px;top:26px;font-size:68px;font-weight:900;line-height:1;color:var(--rc,#22C55E)}
 .blk.over{animation:bl .8s steps(1) infinite}
@@ -190,6 +198,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
 <div class="page" id="pg3">
   <div class="pturn" id="turn"><div class="a" id="tA">↑</div><div style="flex:1"><div class="m" id="tM">--</div><div class="s" id="tS"></div></div></div>
   <div class="blk" id="ring"><div class="btop"><span class="u">KM/H</span><b id="spd">0</b><div class="mini" id="mini" style="display:none"></div></div>
+    <div class="hwr" id="hwr"><span class="c"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4"><path d="M8 3 5 21M16 3l3 18M12 4v3M12 10v3M12 16v3"/></svg>CAO TỐC</span><span class="mn" id="mn">60</span></div>
     <div class="wcard" id="wc"><div class="t" id="wcT"></div><div class="m"><i id="wcI"></i><span id="wcM"></span></div></div></div>
   <div class="sheet glass">
     <div class="row" style="justify-content:space-between"><div class="big" id="eta">--:--<small> đến</small></div><div style="text-align:right;font-weight:700" id="rem"></div></div>
@@ -511,6 +520,7 @@ function renderNav(s){
   if(over)rc='#FF4D4F';else if(al)rc='#FFC21A';
   $('ring').style.setProperty('--rc',rc);$('ring').classList.toggle('over',over);$('spd').textContent=s.kmh;$('spd').style.fontSize=s.kmh>=100?'42px':'';
   $('mini').style.display=lim?'flex':'none';$('mini').textContent=s.limEst?'~'+lim:lim;$('mini').classList.toggle('est',!!s.limEst);
+  $('hwr').classList.toggle('on',!!s.hw);if(s.hw){$('mn').textContent=s.minLim||60;$('mn').style.display=s.minLim?'flex':'none'}
   const wc=$('wc');if(over||al){const c=over?'#FF4D4F':alertColor(al.c);wc.style.setProperty('--wc',c);wc.classList.add('on');
     $('wcT').textContent=over?'VƯỢT TỐC ĐỘ':(s.alertName||AL[al.c]||'Cảnh báo');$('wcI').textContent=over?'⚠':ALI(al.c);$('wcM').textContent=over?lim+' km/h':(al.d>=0?fmtKm(al.d):'--');$('wcM').style.fontSize=over?'18px':''}else wc.classList.remove('on');
 }

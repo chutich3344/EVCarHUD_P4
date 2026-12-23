@@ -93,7 +93,7 @@ class HudBle(private val ctx: Context, private val onState: (String) -> Unit) {
     /** Bo goi duong pho cu chua gui (sap gui bo moi). */
     fun dropWays() {
         val it = binQ.iterator()
-        while (it.hasNext()) { val b = it.next(); if (b[0] == 'W'.code.toByte() || (b[0] == 'C'.code.toByte() && b.size > 1 && b[1].toInt() == 1)) it.remove() }
+        while (it.hasNext()) { val b = it.next(); if (b[0] == 'W'.code.toByte() || (b[0] == 'C'.code.toByte() && b.size > 1 && (b[1].toInt() and 13) != 0)) it.remove() }
     }
 
     /** Vi tri xe: chi giu ban moi nhat. */
