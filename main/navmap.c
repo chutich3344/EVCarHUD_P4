@@ -778,7 +778,7 @@ static void dr_build(lv_obj_t *p)
     hide(dr, true);
 }
 
-int navmap_card_style;                               /* 23/12 so sanh: 0 met tren / ten duoi, 1 mui ten + ten tren, met duoi */
+int navmap_card_style = 2;                               /* 23/12 so sanh: 0 met tren / ten duoi, 1 mui ten + ten tren, met duoi */
 static bool dr_day;                                   /* 23/12: man doc theo Ngay/Dem cua Cai dat */
 #define DRC(n, d) (dr_day ? (uint32_t)(d) : (uint32_t)(n))
 static void dr_theme(void)
@@ -860,8 +860,23 @@ static void dr_render(void)
         hide(dr_go, !pre);
         if (!pre) { fmt_m(b, sizeof b, nv.dist); lv_label_set_text(dr_d, b[0] ? b : "--"); }
         lv_label_set_text(dr_st, nv.street[0] ? nv.street : pre ? "Đi đến đường được chỉ dẫn" : "");
-        int LY = 108, CH0 = 112;
-        if (navmap_card_style == 1) {                    /* hang tren: mui ten + ten duong; hang duoi: so met to */
+        int LY = 108, CH0 = 112, nl = nv.ln_n > 6 ? 6 : nv.ln_n;
+        lv_obj_set_height(dr_st, 2 * ui_font_txt20.line_height);
+        lv_obj_set_style_text_font(dr_st, &ui_font_txt20, 0);
+        if (navmap_card_style == 2) {                    /* 23/12 anh Kevin: hang lan len tren (nhu Waze), duoi: mui ten + so met + ten duong 1 dong */
+            int T = nl ? 66 : 4;                         /* hang 2: mui ten + so met; hang 3: ten duong 1 dong ca the */
+            lv_image_set_scale(dr_arr, 224);             /* 64 -> 56 px */
+            lv_obj_set_pos(dr_arr, 10, T + 4);
+            lv_obj_set_pos(dr_d, 78, T + 14);
+            lv_obj_set_pos(dr_go, 78, T + 16);
+            int sw = DR_W - 4 - 24;
+            const char *tx = lv_label_get_text(dr_st);
+            const lv_font_t *ff = lv_text_get_width(tx, strlen(tx), &ui_font_txt20, 0) <= sw ? &ui_font_txt20 : &ui_font_txt16;
+            lv_obj_set_style_text_font(dr_st, ff, 0);
+            lv_obj_set_size(dr_st, sw, ff->line_height);
+            lv_obj_set_pos(dr_st, 12, T + 64);
+            LY = 8; CH0 = T + 64 + (int)ui_font_txt20.line_height + 10;
+        } else if (navmap_card_style == 1) {                    /* hang tren: mui ten + ten duong; hang duoi: so met to */
             lv_image_set_scale(dr_arr, 256);
             lv_obj_set_pos(dr_arr, 10, 10);
             lv_obj_set_pos(dr_st, 84, 12);
@@ -898,7 +913,7 @@ static void dr_render(void)
                 if (pick) lv_obj_move_foreground(dr_lni[i][k]);
             }
         }
-        int ch = n ? LY + 64 : CH0;
+        int ch = navmap_card_style == 2 ? CH0 : n ? LY + 64 : CH0;
         lv_obj_set_height(dr_card, ch);
         y += ch + 10;
         lv_label_set_text(dr_bv[0], nv.eta[0] ? nv.eta : "--");
