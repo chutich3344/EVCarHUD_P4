@@ -3274,7 +3274,7 @@ bool ui_get_nav(ui_nav_info_t *o)
 {
     if (!o || !nav_on) return false;
     o->turn = turn_now; o->dist = dist_now; o->exit_n = exit_now;
-    snprintf(o->street, sizeof o->street, "%s", street_nav[0] ? street_nav : street_now);
+    snprintf(o->street, sizeof o->street, "%.63s", street_nav[0] ? street_nav : street_now);
     snprintf(o->eta, sizeof o->eta, "%s", eta_txt);
     o->rem_m = has_route ? eta_rm : -1; o->rem_min = eta_rmin;
     o->ln_n = ln_n > 10 ? 10 : ln_n;
