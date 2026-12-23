@@ -28,7 +28,7 @@ class Bubble(private val ctx: Context) {
     private val h = Handler(Looper.getMainLooper())
     private val view = BubbleView(ctx)
     private val lp = WindowManager.LayoutParams(
-        (118 * k).toInt(), (132 * k).toInt(),
+        (132 * k).toInt(), (184 * k).toInt(),
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
         PixelFormat.TRANSLUCENT
@@ -66,36 +66,57 @@ class Bubble(private val ctx: Context) {
             val st = Core.stateJson()
             val kmh = st.optInt("kmh"); val lim = st.optInt("lim")
             val over = lim > 0 && kmh > lim + 2
-            val warn = st.has("alert")
+            val alert = st.optString("alert", "")
+            val warn = alert.isNotEmpty()
             val blink = (SystemClock.uptimeMillis() / 400) % 2 == 0L
-            val cx = 64 * d; val cy = 74 * d; val r = 40 * d
-            // the re o tren
+            // 23/12 PA B: the re (neu dang dan) + khoi chu nhat: toc do to, vien trai doi mau, bien goc; duoi: dai canh bao
+            val W = 132 * d
+            var y0 = 0f
             if (st.optBoolean("active")) {
                 p.style = Paint.Style.FILL; p.color = Color.argb(235, 18, 21, 31)
-                cv.drawRoundRect(14 * d, 0f, 114 * d, 26 * d, 13 * d, 13 * d, p)
+                cv.drawRoundRect(0f, 0f, W, 26 * d, 6 * d, 6 * d, p)
                 p.color = Color.WHITE; p.textSize = 14 * d; p.typeface = Typeface.DEFAULT_BOLD; p.textAlign = Paint.Align.CENTER
                 val m = st.optInt("dist")
                 val ds = if (m >= 1000) "%.1f km".format(m / 1000.0).replace('.', ',') else "$m m"
-                cv.drawText("${arrow(st.optInt("turn"))} $ds", 64 * d, 18 * d, p)
+                cv.drawText("${arrow(st.optInt("turn"))} $ds", W / 2, 18 * d, p)
             }
-            // vong toc do
+            y0 = 30 * d
             val col = if (over) Color.rgb(255, 77, 79) else if (warn) Color.rgb(255, 194, 26) else Color.rgb(34, 197, 94)
+            val f = alert.split('|')
+            val code = f.getOrNull(1)?.toIntOrNull() ?: 0
+            val dist = f.getOrNull(2)?.toIntOrNull() ?: -1
+            val showAl = over || warn
+            val h = (if (showAl) 86 + 64 else 86) * d
             p.style = Paint.Style.FILL; p.color = Color.rgb(10, 11, 15)
-            cv.drawCircle(cx, cy, r, p)
-            p.style = Paint.Style.STROKE; p.strokeWidth = 5 * d
+            cv.drawRoundRect(0f, y0, W, y0 + h, 4 * d, 4 * d, p)
             p.color = if (over && !blink) Color.rgb(90, 20, 22) else col
-            cv.drawCircle(cx, cy, r - 2.5f * d, p)
-            p.style = Paint.Style.FILL; p.color = col; p.textSize = 30 * d; p.typeface = Typeface.DEFAULT_BOLD; p.textAlign = Paint.Align.CENTER
-            cv.drawText("$kmh", cx, cy + 6 * d, p)
-            p.color = Color.WHITE; p.textSize = 9 * d
-            cv.drawText("KM/H", cx, cy + 20 * d, p)
-            // bien gioi han long goc duoi trai
+            cv.drawRect(0f, y0, 6 * d, y0 + h, p)
+            p.textAlign = Paint.Align.LEFT; p.typeface = Typeface.DEFAULT_BOLD
+            p.color = col; p.textSize = 11 * d
+            cv.drawText("KM/H", 14 * d, y0 + 17 * d, p)
+            p.textSize = (if (kmh >= 100) 40 else 50) * d
+            cv.drawText("$kmh", 11 * d, y0 + 72 * d, p)
             if (lim > 0) {
-                val bx = cx - 34 * d; val by = cy + 34 * d; val br = 19 * d
+                val bx = W - 27 * d; val by = y0 + 27 * d; val br = 21 * d
                 p.color = Color.WHITE; cv.drawCircle(bx, by, br, p)
                 p.style = Paint.Style.STROKE; p.strokeWidth = 4 * d; p.color = Color.rgb(224, 30, 38); cv.drawCircle(bx, by, br - 2 * d, p)
-                p.style = Paint.Style.FILL; p.color = Color.BLACK; p.textSize = 16 * d
+                p.style = Paint.Style.FILL; p.color = Color.BLACK; p.textSize = (if (lim >= 100) 14 else 17) * d; p.textAlign = Paint.Align.CENTER
                 cv.drawText("$lim", bx, by + 6 * d, p)
+            }
+            if (showAl) {
+                val ac = if (over) Color.rgb(255, 77, 79) else Alerts.color(code)
+                val hy = y0 + 86 * d
+                p.style = Paint.Style.FILL; p.color = ac
+                cv.drawRect(6 * d, hy, W, hy + 22 * d, p)
+                p.color = Color.rgb(20, 10, 0); p.textSize = 12 * d; p.textAlign = Paint.Align.LEFT
+                val nm = if (over) "VƯỢT TỐC ĐỘ" else st.optString("alertName", Alerts.name(code))
+                cv.save(); cv.clipRect(6 * d, hy, W - 4 * d, hy + 22 * d); cv.drawText(nm, 13 * d, hy + 16 * d, p); cv.restore()
+                p.color = Color.WHITE; p.textSize = 24 * d
+                val ic = if (over) "⚠" else when { code == 1 -> "👮"; code == 2 || code == 3 || code in 40..46 -> "📷"; code == 5 -> "💥"; code == 6 -> "🚗"; code == 14 -> "🚧"; else -> "⚠" }
+                cv.drawText(ic, 13 * d, hy + 52 * d, p)
+                val ds = if (over) "$lim km/h" else if (dist < 0) "--" else if (dist >= 1000) "%.1f km".format(dist / 1000.0).replace('.', ',') else "$dist m"
+                p.textSize = (if (over) 18 else 22) * d
+                cv.drawText(ds, 48 * d, hy + 51 * d, p)
             }
         }
 

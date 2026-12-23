@@ -69,7 +69,10 @@ static float ln_x = 2, ln_odo;
 static lv_obj_t *pg, *map, *lane;
 static lv_obj_t *turn_card, *turn_img, *turn_d, *turn_st;
 static lv_obj_t *ring, *ring_v, *ring_u, *mini, *mini_v;
-static lv_obj_t *wc, *wc_ico, *wc_t, *wc_m;
+static lv_obj_t *wc, *wc_ico, *wc_t, *wc_m, *wc_hd;
+#define BLK_W 132                       /* 23/12 PA B: khoi toc do + canh bao */
+#define BLK_TOP 86
+#define BLK_AL 64
 static lv_obj_t *pill_st, *pill_eta, *ban, *ban_t;
 static lv_obj_t *col_lim, *col_lim_v, *col_min, *col_min_v, *col_noov, *chip;
 static lv_timer_t *tmr;
@@ -373,18 +376,20 @@ static void ring_paint(int kmh, int lim, bool warn)
     char b[8];
     snprintf(b, sizeof b, "%d", kmh < 0 ? 0 : kmh % 1000);
     lv_label_set_text(ring_v, b);
+    lv_obj_set_style_text_font(ring_v, kmh >= 100 ? &ui_font_r44 : &ui_font_r50, 0);
     bool over = lim > 0 && kmh > lim + 2;
     uint32_t c = over ? 0xFF4D4F : warn ? 0xFFC21A : 0x22C55E;
     lv_obj_set_style_border_color(ring, hx(over && !blink_on ? 0x5A1416 : c), 0);
-    lv_obj_set_style_shadow_color(ring, hx(c), 0);
-    lv_obj_set_style_shadow_opa(ring, over && !blink_on ? LV_OPA_TRANSP : 140, 0);
-    lv_obj_set_style_text_color(ring_v, hx(c), 0);
+    lv_obj_set_style_text_color(ring_v, hx(over && !blink_on ? 0xFFFFFF : c), 0);
+    lv_obj_set_style_text_color(ring_u, hx(c), 0);
     hide(mini, lim <= 0);
     bool est = (pflags & 8) && lim > 0 && ui_get_limit() <= 0;   /* bit3: so uoc tinh theo luat (OSM khong ghi) */
     lv_obj_set_style_border_color(mini, hx(est ? 0x8A93A3 : 0xE01E26), 0);
     if (lim > 0) {
         snprintf(b, sizeof b, "%d", lim % 1000);
         lv_label_set_text(mini_v, b);
+        lv_obj_set_style_text_font(mini_v, lim >= 100 ? &ui_font_txt16 : &ui_font_txt20, 0);
+        lv_obj_center(mini_v);
     }
 }
 
@@ -421,33 +426,30 @@ static void overlay_map(void)
     bool over = lim > 0 && spd_kmh > lim + 2;
     bool show_wc = al || over;
     hide(wc, !show_wc);
+    lv_obj_set_height(ring, show_wc ? BLK_TOP + BLK_AL : BLK_TOP);
     bool warn = false;
     if (show_wc) {
         uint32_t c;
         if (over && (!al || alert_col(al_code) != 0xFF4D4F)) {
             c = 0xFF4D4F;
             lv_image_set_src(wc_ico, &sign_cam_speed);
-            snprintf(b, sizeof b, "VƯỢT TỐC ĐỘ · GIỚI HẠN %d", lim);
-            lv_label_set_text(wc_t, b);
-            snprintf(b, sizeof b, "Giảm tốc độ!");
+            snprintf(b, sizeof b, "VƯỢT TỐC ĐỘ");
             lv_label_set_text(wc_m, b);
+            snprintf(b, sizeof b, "%d", lim);
+            lv_label_set_text(wc_t, b);
         } else {
             c = alert_col(al_code);
             warn = c == 0xFFC21A;
             ui_alert_t x = {.code = al_code, .dist = al_dist, .value = al_val, .jam_min = al_code == 6 ? al_val : 0};
             lv_image_set_src(wc_ico, sign_for_alert(al_code));
-            char d[16];
-            fmt_m(d, sizeof d, al_dist);
-            const char *src = al_src == 'V' ? "VML" : al_src == 'W' ? "Waze" : al_src == 'C' ? "Camera" : "";
-            snprintf(b, sizeof b, "%s%s%s", d, d[0] && src[0] ? " · " : "", src);
-            lv_label_set_text(wc_t, b);
+            fmt_m(b, sizeof b, al_dist);
+            lv_label_set_text(wc_t, b[0] ? b : "--");
             lv_label_set_text(wc_m, ui_alert_label(&x));
         }
-        lv_obj_set_style_border_color(wc, hx(c), 0);
-        lv_obj_set_style_shadow_color(wc, hx(c), 0);
-        lv_obj_set_style_text_color(wc_t, hx(c), 0);
         bool bl = (c != 0xFFC21A) && (over || (al_dist >= 0 && al_dist < 150));
-        lv_obj_set_style_border_opa(wc, bl && !blink_on ? LV_OPA_30 : LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(wc_hd, hx(bl && !blink_on ? 0x3A2A1E : c), 0);
+        lv_obj_set_style_text_color(wc_m, hx(bl && !blink_on ? c : 0x140A00), 0);
+        warn = true;                                    /* co canh bao: vien trai vang (qua toc do van do chop) */
     }
     ring_paint(spd_kmh, lim, warn);
     /* duoi */
@@ -492,11 +494,7 @@ static void place(int m)
     int ry = port ? (m == 1 ? 116 : 10) : (m == 1 ? 98 : 10);       /* doc: vong duoi the re (the re rong ca man) */
     lv_obj_set_width(turn_card, port ? SW - 16 : 196);
     lv_obj_set_width(turn_st, port ? SW - 16 - 24 : 172);
-    lv_obj_set_pos(ring, SW - 10 - 84, ry);
-    lv_obj_set_pos(mini, SW - 10 - 84 - 50, ry + 84 + 26 - 64);
-    if (port) { lv_obj_set_size(wc, SW - 16, 70); lv_obj_set_pos(wc, 8, ry + 84 + 34); }
-    else { lv_obj_set_size(wc, 316, 70); lv_obj_set_pos(wc, UI_W - 52 - 316, 108); }
-    lv_obj_set_width(wc_m, (port ? SW - 16 : 316) - 64 - (port ? 12 : 86));
+    lv_obj_set_pos(ring, SW - 8 - BLK_W, port ? ry : (m == 1 ? 8 : 10));
     lv_obj_set_pos(col_lim, 8, SH - (port ? 84 : 44) - 3 * 59);
     lv_obj_set_pos(col_min, 8, SH - (port ? 84 : 44) - 2 * 59);
     lv_obj_set_pos(col_noov, 11, SH - (port ? 84 : 44) - 59 + 3);
@@ -620,35 +618,39 @@ void navmap_init(void)
     lv_obj_set_width(turn_st, 172);
     lv_label_set_long_mode(turn_st, LV_LABEL_LONG_DOT);
 
-    /* the canh bao (long vao ben trai vong toc do) */
-    wc = box(pg, UI_W - 52 - 316, 108, 316, 70, 18, 0x0A0B0F, LV_OPA_COVER);
-    lv_obj_set_style_border_width(wc, 3, 0);
-    lv_obj_set_style_shadow_width(wc, 16, 0);
-    lv_obj_set_style_shadow_opa(wc, 110, 0);
-    wc_ico = lv_image_create(wc);
-    lv_obj_set_pos(wc_ico, 8, 8);
-    wc_t = lbl(wc, &ui_font_cap12, 0xFFC21A);
-    lv_obj_set_pos(wc_t, 64, 8);
-    wc_m = lbl(wc, &ui_font_txt20, 0xFFFFFF);
-    lv_obj_set_pos(wc_m, 64, 26);
-    lv_obj_set_width(wc_m, 316 - 64 - 86);
-    lv_label_set_long_mode(wc_m, LV_LABEL_LONG_DOT);
-
-    /* vong toc do + bien nho long */
-    ring = box(pg, UI_W - 94, 98, 84, 84, LV_RADIUS_CIRCLE, 0x0A0B0F, LV_OPA_COVER);
-    lv_obj_set_style_border_width(ring, 5, 0);
+    /* 23/12 PA B: khoi chu nhat lien ben phai - tren: KM/H + so toc do to (khong vong) + bien nho goc phai,
+     * vien trai doi mau (xanh / vang canh bao / do chop qua toc); duoi: dai mau ten canh bao + bieu tuong + met */
+    ring = box(pg, UI_W - 8 - BLK_W, 8, BLK_W, BLK_TOP, 4, 0x0A0B0F, LV_OPA_COVER);
+    lv_obj_set_style_clip_corner(ring, true, 0);
+    lv_obj_set_style_border_side(ring, LV_BORDER_SIDE_LEFT, 0);
+    lv_obj_set_style_border_width(ring, 6, 0);
     lv_obj_set_style_border_color(ring, hx(0x22C55E), 0);
     lv_obj_set_style_shadow_width(ring, 18, 0);
-    ring_v = lbl(ring, &ui_font_r36, 0x22C55E);
-    lv_obj_align(ring_v, LV_ALIGN_CENTER, 0, -6);
-    ring_u = lbl(ring, &ui_font_cap12, 0xFFFFFF);
+    lv_obj_set_style_shadow_color(ring, hx(0x000000), 0);
+    lv_obj_set_style_shadow_opa(ring, 150, 0);
+    ring_u = lbl(ring, &ui_font_cap12, 0x22C55E);
     lv_label_set_text(ring_u, "KM/H");
-    lv_obj_align(ring_u, LV_ALIGN_CENTER, 0, 20);
-    mini = box(pg, 0, 0, 64, 64, LV_RADIUS_CIRCLE, 0xFFFFFF, LV_OPA_COVER);
-    lv_obj_set_style_border_width(mini, 6, 0);
+    lv_obj_set_pos(ring_u, 6, 6);
+    ring_v = lbl(ring, &ui_font_r50, 0x22C55E);
+    lv_obj_set_pos(ring_v, 4, 26);
+    mini = box(ring, BLK_W - 6 - 6 - 42, 6, 42, 42, LV_RADIUS_CIRCLE, 0xFFFFFF, LV_OPA_COVER);
+    lv_obj_set_style_border_width(mini, 4, 0);
     lv_obj_set_style_border_color(mini, hx(0xE01E26), 0);
-    mini_v = lbl(mini, &ui_font_dist26, 0x000000);
+    mini_v = lbl(mini, &ui_font_txt20, 0x000000);
     lv_obj_center(mini_v);
+    wc = box(ring, 0, BLK_TOP, BLK_W - 6, BLK_AL, 0, 0x0A0B0F, LV_OPA_TRANSP);
+    lv_obj_t *hd = box(wc, 0, 0, BLK_W - 6, 22, 0, 0xFF8A3D, LV_OPA_COVER);
+    wc_m = lbl(hd, &ui_font_txt14, 0x140A00);
+    lv_obj_set_pos(wc_m, 6, (22 - ui_font_txt14.line_height) / 2);
+    lv_obj_set_width(wc_m, BLK_W - 6 - 10);
+    lv_label_set_long_mode(wc_m, LV_LABEL_LONG_CLIP);
+    wc_hd = hd;
+    wc_ico = lv_image_create(wc);
+    lv_image_set_pivot(wc_ico, 0, 0);
+    lv_image_set_scale(wc_ico, 192);                    /* 48 -> 36 px */
+    lv_obj_set_pos(wc_ico, 6, 22 + 6);
+    wc_t = lbl(wc, &ui_font_unit22, 0xFFFFFF);
+    lv_obj_set_pos(wc_t, 48, 22 + 6 + (36 - ui_font_unit22.line_height) / 2);
 
     /* cot bien (man lan) */
     col_lim = box(pg, 8, UI_H - 44 - 3 * 59, 54, 54, LV_RADIUS_CIRCLE, 0xFFFFFF, LV_OPA_COVER);

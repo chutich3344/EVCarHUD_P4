@@ -578,7 +578,11 @@ object Core {
             o.put("turn", s?.turn ?: 1).put("dist", ((s?.at ?: route!!.dist) - along).roundToInt()).put("street", stepName(s))
                 .put("remainM", remainM().roundToInt()).put("remainMin", ((remainS() + 59) / 60).toInt()).put("eta", eta())
                 .put("along", along).put("total", route!!.dist).put("nextLeg", nextLeg)
-            if (wazeFresh() && wzAlert != "E1|-") o.put("alert", wzAlert)
+            if (wazeFresh() && wzAlert != "E1|-") {
+                o.put("alert", wzAlert)
+                val f = wzAlert.split('|')
+                o.put("alertName", Alerts.name(f.getOrNull(1)?.toIntOrNull() ?: 0, f.getOrNull(4)?.toIntOrNull() ?: 0))
+            }
         }
         o.put("wstreet", wzStreet).put("roads", roadsInfo)
         return o
