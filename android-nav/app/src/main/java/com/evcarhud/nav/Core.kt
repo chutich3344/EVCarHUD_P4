@@ -116,11 +116,14 @@ object Core {
     private var nextLeg = 0
     private var arrived = false
     private var simAlong = 0.0
+    var simKmh = 50; private set                      // toc do chay thu (+/- 10 tren trang dan duong)
+    fun simSpeed(d: Int) { simKmh = (simKmh + d).coerceIn(10, 150); emitState() }
     private var startedAt = 0L
 
     fun start(simulate: Boolean): Boolean {
         val r = routes.getOrNull(chosen) ?: return false
         sim = simulate
+        simKmh = prefs.simKmh
         setRoute(r)
         active = true; arrived = false; nextLeg = 0; offN = 0; simAlong = 0.0
         startedAt = SystemClock.elapsedRealtime()
@@ -524,7 +527,7 @@ object Core {
         val r = route ?: return
         val ns = nextStep()
         val toTurn = (ns?.at ?: r.dist) - simAlong
-        val target = if (toTurn < 60) 25.0 else if (toTurn < 150) 38.0 else prefs.simKmh.toDouble()
+        val target = (if (toTurn < 60) 25.0 else if (toTurn < 150) 38.0 else simKmh.toDouble()).coerceAtMost(simKmh.toDouble())
         val k = kmh + (target - kmh).coerceIn(-12 * dt * 3.6, 6 * dt * 3.6)
         simAlong = (simAlong + k / 3.6 * dt).coerceAtMost(r.dist)
         var i = 0
@@ -572,7 +575,7 @@ object Core {
         o.put("waze", if (prefs.srcWaze) waze.status else "tắt").put("wazeOk", prefs.srcWaze && waze.ok)
         val age = if (wzAt > 0) ((SystemClock.elapsedRealtime() - wzAt) / 1000).toInt() else -1
         o.put("wzDiag", if (age < 0) "chưa nhận gói nào" else "gói #$wzN · ${age}s trước · biển ${if (wzLim > 0) wzLim else "không có"} · ${if (wzAlert != "E1|-") "có cảnh báo" else "không cảnh báo"} · Waze ${if (wzNav) "đang dẫn" else "không dẫn"}")
-        o.put("active", active).put("sim", sim).put("arrived", arrived).put("off", offRoute).put("rerouting", rerouting)
+        o.put("active", active).put("sim", sim).put("simKmh", simKmh).put("arrived", arrived).put("off", offRoute).put("rerouting", rerouting)
         if (active) {
             val s = nextStep()
             o.put("turn", s?.turn ?: 1).put("dist", ((s?.at ?: route!!.dist) - along).roundToInt()).put("street", stepName(s))

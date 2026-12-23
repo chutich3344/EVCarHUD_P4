@@ -143,6 +143,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
   <div class="sheet glass">
     <div class="row" style="justify-content:space-between"><div class="big" id="eta">--:--<small> đến</small></div><div style="text-align:right;font-weight:700" id="rem"></div></div>
     <div class="hint" id="navHint"></div>
+    <div class="row" id="simBar" style="display:none;margin-top:8px;align-items:center;gap:8px"><span style="flex:1;font-weight:700">Tốc độ chạy thử <b id="simV">50</b> km/h</span><button class="ghost" style="min-width:56px" onclick="Android.simSpeed(-10)">−10</button><button class="ghost" style="min-width:56px" onclick="Android.simSpeed(10)">+10</button></div>
     <div class="row" style="margin-top:8px"><button class="ghost" style="flex:1" onclick="bgGo()">⇱ Chạy nền</button><button class="ghost" style="flex:1;background:#E0313B" onclick="endNav()">Kết thúc</button></div>
   </div>
 </div>
@@ -207,7 +208,6 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
   <div class="tab" data-t="etc" hidden>
     <div class="card">
       <h3>Màn HUD</h3>
-      <label class="sw"><span>HUD gắn dọc<small>Bật nếu HUD đặt đứng: màn bản đồ và màn làn quay dọc 320x480. Đồng hồ, cài đặt trên HUD vẫn nằm ngang.</small></span><input type="checkbox" id="pPort" onchange="setP('hudPortrait',this.checked)"></label>
       <label class="sw"><span>Bản đồ khi không dẫn đường<small>Không đặt điểm đến, HUD vẫn hiện bản đồ quanh xe thay cho màn đồng hồ.</small></span><input type="checkbox" id="pIdle" onchange="setP('mapIdle',this.checked)"></label>
     </div>
     <div class="card">
@@ -218,7 +218,7 @@ select,.inp{width:100%;min-height:42px;border-radius:12px;background:#0B0D14;bor
     <div class="card">
       <h3>Khi app chạy nền</h3>
       <label class="sw"><span>Bong bóng tốc độ<small>Vòng tốc độ nổi trên app khác (Waze, Android Auto…) khi app Nav chạy nền. Chạm để mở menu.</small><small id="bubSt" style="color:#F59E0B" onclick="event.preventDefault();$('ov').classList.add('on')"></small></span><input type="checkbox" id="pBub" onchange="setP('bubble',this.checked);bubSt();if(this.checked&&!Android.overlayOk())$('ov').classList.add('on')"></label>
-      <label>Tốc độ chạy thử (nút Chạy thử ở trang xem tuyến)<select id="pSim" onchange="setP('simKmh',+this.value)"><option>30</option><option>50</option><option>70</option><option>90</option></select></label>
+      <label>Tốc độ chạy thử (nút Chạy thử ở trang xem tuyến)<select id="pSim" onchange="setP('simKmh',+this.value)"><option>30</option><option>50</option><option>70</option><option>90</option><option>110</option><option>130</option></select></label>
     </div>
     <button class="go red" onclick="Android.exit()">Thoát app</button>
     <div class="hint" style="margin-top:14px;text-align:center;font-size:12px">Bản đồ: © OpenStreetMap contributors · OpenMapTiles · OpenFreeMap · MapLibre</div>
@@ -417,7 +417,7 @@ function alertColor(c){return c===1||c===5||c===13?'#FF4D4F':(c===2||c===3||(c>=
 function renderNav(s){
   $('tA').textContent=ARW[s.turn]||'↑';$('tM').textContent=s.arrived?'Đã đến':fmtKm(s.dist);$('tS').textContent=s.street||'';
   $('eta').innerHTML=(s.eta||'--:--')+'<small> đến</small>';$('rem').innerHTML=fmtKm(s.remainM||0)+'<br><small style="color:#C9D6CE">'+(s.remainMin||0)+' phút</small>';
-  $('navHint').textContent=s.rerouting?'Đang tìm lại đường…':s.off?'Bạn đang đi lệch tuyến':(s.sim?'Chạy thử · ':'')+(s.hudOk?'HUD đang nhận':'HUD chưa nối')+' · '+(s.roads||'');
+  $('simBar').style.display=s.sim?'flex':'none';if(s.sim)$('simV').textContent=s.simKmh;$('navHint').textContent=s.rerouting?'Đang tìm lại đường…':s.off?'Bạn đang đi lệch tuyến':(s.sim?'Chạy thử · ':'')+(s.hudOk?'HUD đang nhận':'HUD chưa nối')+' · '+(s.roads||'');
   const lim=s.lim||0,over=lim>0&&s.kmh>lim+2;let rc='#22C55E';
   let al=null;if(s.alert){const a=s.alert.split('|');al={c:+a[1],d:+a[2],v:+a[4]}}
   if(over)rc='#FF4D4F';else if(al)rc='#FFC21A';
@@ -445,7 +445,7 @@ window.onEvt=(t,o)=>{
 /* ---------- cai dat ---------- */
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.t==='map'){offSt();offCheck()}document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tab').forEach(t=>t.hidden=t.dataset.t!==b.dataset.t)});
 function fillSettings(){
-  $('pWaze').checked=pv('srcWaze',true);$('pSound').checked=pv('sound',true);$('pBub').checked=pv('bubble',true);bubSt();$('pOff').checked=pv('offMap',true);$('pRsrc').value=pv('routeSrc','auto');$('pIdle').checked=pv('mapIdle',false);$('pPort').checked=pv('hudPortrait',false);$('pWzCo').checked=pv('wazeCo',true);$('pVoice').checked=pv('voice',true);
+  $('pWaze').checked=pv('srcWaze',true);$('pSound').checked=pv('sound',true);$('pBub').checked=pv('bubble',true);bubSt();$('pOff').checked=pv('offMap',true);$('pRsrc').value=pv('routeSrc','auto');$('pIdle').checked=pv('mapIdle',false);$('pWzCo').checked=pv('wazeCo',true);$('pVoice').checked=pv('voice',true);
   $('pCam').value=pv('camBrand','70mai');camOk=null;$('pLens').value=pv('camLens','front');$('pRes').value=pv('camRes','720p');$('pMount').value=pv('camMount','mid');$('pSim').value=String(pv('simKmh',50));
   $('sHudName').textContent=pv('hudName','')||'Chưa chọn';fillLive();
 }

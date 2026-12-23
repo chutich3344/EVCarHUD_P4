@@ -11,7 +11,7 @@ class Prefs(ctx: Context) {
     var routeMode: String get() = p.getString("routeMode", "fast") ?: "fast"; set(v) { p.edit().putString("routeMode", v).apply() }
     val srcWaze get() = p.getBoolean("srcWaze", true)
     val wazeCo get() = p.getBoolean("wazeCo", true)              // bat dau dan: mo Waze dan cung diem den (Waze nen gui bien/canh bao)
-    val hudPortrait get() = p.getBoolean("hudPortrait", false)  // HUD gan doc: ban do/lan 320x480
+    val hudPortrait get() = true  // 23/12: anh Kevin chot HUD LUON DOC (bo cong tac)
     val mapIdle get() = p.getBoolean("mapIdle", false)          // khong dan duong van day ban do len HUD
     val bubble get() = p.getBoolean("bubble", true)
     val voice get() = p.getBoolean("voice", true)                // chi duong bang giong noi
