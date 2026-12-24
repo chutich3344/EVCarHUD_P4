@@ -60,6 +60,9 @@ class Overlay(ctx: Context) : View(ctx) {
     var pip = false
         set(v) { field = v; invalidate() }
 
+    /** 24/12: hinh gui sang box (box/BoxFeed): khong ve bao vuot toc do / camera phat nguoi, bong bong tren box da co. */
+    var forBox = false
+
     // hieu chinh
     var showBatteryTemp = true
         set(v) { field=v; invalidate() }
@@ -146,7 +149,7 @@ class Overlay(ctx: Context) : View(ctx) {
             if (!split && !calib) drawDigital(cv,sn,u) else drawTop(cv, sn, u)
             if (split && sn != null && !calib && sn.tl != null) drawTLight(cv, sn, u)
         } else { gearRect.setEmpty(); gearHit.setEmpty(); splitRect.setEmpty(); splitHit.setEmpty() }
-        if (sn != null && !calib) drawSigns(cv, sn, u)   // cot bien vua qua / camera phat nguoi: giu ca khi dung thanh moi
+        if (sn != null && !calib && !forBox) drawSigns(cv, sn, u)   // cot bien vua qua / camera phat nguoi: giu ca khi dung thanh moi
         sn?.dbg?.let { drawDbg(cv, it, u) }
         if (sn != null && !calib) drawWarn(cv, sn, u)
         if (calib) drawCalib(cv, u)   // thong bao (msg) da ve o giua-tren trong drawTop, bo pill trung o duoi
@@ -784,7 +787,7 @@ class Overlay(ctx: Context) : View(ctx) {
             cv.drawRect(0f, 0f, width.toFloat(), height.toFloat(), line)
         }
         // thong bao trang thai (msg) da ve o giua-tren trong drawTop -> bo pill trung o day.
-        if (sn.over) pill(cv, "Vượt tốc độ ${sn.limit} km/h", width / 2f, height - 4f * u, u)
+        if (sn.over && !forBox) pill(cv, "Vượt tốc độ ${sn.limit} km/h", width / 2f, height - 4f * u, u)
     }
 
     /** PiP tren man 3D: vien canh bao + 1 dong trang thai ngan (vd loi camera) vua khung; con lai man 3D da hien. */

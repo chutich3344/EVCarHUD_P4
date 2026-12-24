@@ -115,3 +115,10 @@ Chỉ thay đổi phần AI Vision (YOLO xe + Openpilot + hợp nhất). Không 
 - 12/12: **Đèn không có bảng đếm** — mới `TlCycle.kt`: học thời gian pha đỏ theo ô lưới ~30 m + hướng 45° (chỉ khi thấy trọn từ lúc bắt đầu đỏ tới xanh, 8–240 s), lần sau hiện “~N” (`Snap.tlEst`, HudBar/Bubble/Overlay), không gửi HUD, không kêu. Log `DENCHUKY`.
 - 12/12: **Bắt đèn sớm theo bản đồ** — `RoadInfo` lấy thêm nút `highway=traffic_signals` trong cùng truy vấn Overpass; `signalAhead()` ≤250 m phía trước → quét đèn cả khi > 70 km/h (tới 90) và nhịp 300 ms.
 - 12/12: **Báo trước đổi đèn** — `TLight.Track.soon()`: số đếm (đã bù trễ cam) về 0 mà cam chưa thấy đổi màu → `Snap.tlSoon` = 'G' “SẮP XANH” (đang đỏ) / 'R' “SẮP ĐỎ” (đang xanh/vàng), chỉ trong 2,5 s quanh mốc khi cùng cột đèn vẫn thấy; `TlCycle.estimate` tới mốc (≤0) cũng báo SẮP XANH. Hiện ở HudBar/Bubble/Overlay, không đổi gói HUD.
+
+## 24/12 — Claude: gửi hình LANE sang Android box (EVLauncher)
+- Mới `box/BoxLink.kt` (cổng TCP + UDP 47620, mã ghép 6 số, HMAC hai chiều) và `box/BoxFeed.kt` (Snap + ảnh xem → câu cảnh báo, khoảng cách, đèn giao thông, hình đã vẽ làn và hộp xe bằng `Overlay` sẵn có). Mặc định **tắt**: Cài đặt › HUD & kết nối › Box trên xe.
+- `AdasService`: `prevFan`, `showing`, `onFrame`, `onResult`, `publishScene`, `onCreate`, `onDestroy` mỗi chỗ thêm một nhánh cho box. Box chỉ xin ảnh khi ô LANE đang mở; không xin thì không dựng ảnh.
+- `Overlay.forBox`: bỏ báo vượt tốc độ và camera phạt nguội trên hình gửi box (bong bóng trên box đã có). Màn điện thoại, Android Auto và gói HUD không đổi.
+- Giao thức giống LANE 2.0.2 (repo EVCarHUD_Android), EVLauncher 0.5.0 trở lên nối được.
+- Đã chạy tại máy: kiểm kiểu toàn bộ mã (trừ `LaneCarService.kt`), 34 kiểm thử, và nối thật với mã EVLauncher 0.6.0 trên Robolectric. Chưa thử trên điện thoại, box, xe.

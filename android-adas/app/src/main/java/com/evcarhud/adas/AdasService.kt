@@ -136,7 +136,10 @@ class AdasService : Service() {
     /** Khung xem truoc tu ve (640x360) tu chinh luong anh AI: nhieu may khong cho mo 2 luong camera cung luc. */
     var onPreview: ((Bitmap) -> Unit)? = null
     /** 05/12: chia 1 anh xem cho ca man dien thoai va man xe (Android Auto). */
-    private val prevFan: (Bitmap) -> Unit = { bm -> if (uiVisible) onPreview?.invoke(bm); com.evcarhud.adas.car.CarBus.preview(bm) }
+    private val prevFan: (Bitmap) -> Unit = { bm -> if (uiVisible) onPreview?.invoke(bm); com.evcarhud.adas.car.CarBus.preview(bm); box?.preview(bm) }
+    /** 24/12: gui hinh + so lieu sang o LANE tren EVLauncher (Android box tren xe). */
+    var box: com.evcarhud.adas.box.BoxFeed? = null
+        private set
     private val prevBmp = Array(2) { Bitmap.createBitmap(PW, PH, Bitmap.Config.ARGB_8888) }
     private val prevPx = IntArray(PW * PH)
     private val sharpPx = IntArray(PW * PH)      // bo dem lam net preview (unsharp nhe)
@@ -153,7 +156,7 @@ class AdasService : Service() {
     var uiVisible = false
         set(v) { field = v; main.post { applyRate() } }
     /** 05/12: giao dien dang mo tren dien thoai HOAC man xe Android Auto (car/CarBus). */
-    private val showing get() = uiVisible || com.evcarhud.adas.car.CarBus.active
+    private val showing get() = uiVisible || com.evcarhud.adas.car.CarBus.active || box?.watching == true
 
     // ---- trang thai (luong chinh) ----
     @Volatile private var targetHz = 10
@@ -369,6 +372,7 @@ class AdasService : Service() {
             it.onCam = { m -> onCam(m) }
             if (hasPerm(Manifest.permission.BLUETOOTH_CONNECT)) it.start(prefs.hudMac) else hudMsg = "Chưa cho quyền Bluetooth"
         }
+        box = com.evcarhud.adas.box.BoxFeed(this, prefs) { m -> clog?.line(m) }.also { it.start() }
         Nav.listeners += navL
         main.post(tick)
     }
@@ -396,6 +400,7 @@ class AdasService : Service() {
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
+        box?.stop(); box = null
         hud?.stop()
         beeper.release()
         cam?.release()
@@ -702,7 +707,7 @@ class AdasService : Service() {
         lastFrameAt = now
         frameTap?.let { t -> try { t(im, now) } catch (_: Throwable) {} }   // 11/12 DoTre: do tre cam bang man nhay
         // 05/12: anh xem gui ca man dien thoai (onPreview) lan man xe (CarBus)
-        val car = com.evcarhud.adas.car.CarBus.active
+        val car = com.evcarhud.adas.car.CarBus.active || box?.watching == true
         // 12/12 (#38): man DT ve bang GPU (glSink, moi khung, chi chep Y/U/V); Bitmap chi con cho man xe
         val gl = glSink
         if (gl != null && uiVisible && (hot < 2 || now - glAt >= 66)) { glAt = now; try { gl(im) } catch (e: Throwable) { Log.w(TAG, "gl", e) } }
@@ -1148,7 +1153,7 @@ class AdasService : Service() {
         signSnap(s, v)
         if (prefs.showDbg) s.dbg = calibInfo()
         onSnap?.invoke(s)
-        com.evcarhud.adas.car.CarBus.snap(s)
+        com.evcarhud.adas.car.CarBus.snap(s); box?.snap(s)
         logTick(o, v, leadM)
         beeper.setVolume(prefs.vol)
         beeper.update(level, ldw, prefs.beep)
@@ -1427,7 +1432,7 @@ class AdasService : Service() {
             if (targetHz == 0) 0 else measHz, lastMs, model?.backend ?: "-", batt, thermal, stateCode(), stateMsg(), hudMsg, hudOk, lat, lon, bearing, gpsAt > 0)
             .also { it.hood = prefs.hood; camTag(it); it.stat = if (prefs.showDbg) statLine(null) else ""; signSnap(it, it.vKmh); if (prefs.showDbg) it.dbg = calibInfo() })
         onSnap?.invoke(s)
-        com.evcarhud.adas.car.CarBus.snap(s)
+        com.evcarhud.adas.car.CarBus.snap(s); box?.snap(s)
     }
 
     // ---------------- tan suat + nhiet ----------------
