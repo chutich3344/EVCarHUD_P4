@@ -15,7 +15,6 @@ import javax.microedition.khronos.opengles.GL10
  * Truoc: AdasService.drawPreview doi YUV -> ARGB tung diem bang Kotlin (1280x720) + lam net, ~10 khung/s, ton CPU,
  * tre them 0,1-0,2 s. Nay: chep 3 mat phang Y/U/V (memcpy) moi khung, GPU doi mau + can mau + lam net trong shader,
  * ve dung khung anh ma Overlay dung (imgDst) -> 30 khung/s, mat may. Overlay van ve HUD/vach/xe de len tren.
- * Man xe (Android Auto) van dung Bitmap cu (CarBus).
  */
 class CamGL(ctx: Context) : GLSurfaceView(ctx), GLSurfaceView.Renderer {
     private val lock = Any()

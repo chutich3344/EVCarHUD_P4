@@ -20,9 +20,9 @@ import kotlin.math.min
  * Doc kieu vach (marks) chi khi man 3D bat (o != null).
  * Dung lai mo hinh YOLOX-Nano COCO co san (xe-coco.onnx, Apache-2.0), dau vao dong h x w:
  * cat 1 dai ngang quanh duong chan troi (ca be ngang anh) -> 640 x 224.
- * Ket qua: toa do chuan hoa 0..1 theo anh hien thi, giong SignDet.Obj.
+ * Ket qua: toa do chuan hoa 0..1 theo anh hien thi, giong VehObj.
  */
-class VehDet(ctx: Context, private val onObjs: (List<SignDet.Obj>, IntArray?, Long) -> Unit) {
+class VehDet(ctx: Context, private val onObjs: (List<VehObj>, IntArray?, Long) -> Unit) {
     private val th = HandlerThread("veh3d").apply { start() }
     private val h = Handler(th.looper)
     private val env = OrtEnvironment.getEnvironment()
@@ -125,7 +125,7 @@ class VehDet(ctx: Context, private val onObjs: (List<SignDet.Obj>, IntArray?, Lo
         for (c in cand) if (c[2] - c[0] < 0.75f && keep.none { iou(it, c) > 0.5f }) keep += c
         lastMs = SystemClock.elapsedRealtime() - t0
         val lm = try { if (lnOk) marks() else null } catch (e: Exception) { null }
-        onObjs(keep.take(16).map { SignDet.Obj(it[5].toInt(), it[4], it[0], it[1], it[2], it[3]) }, lm, frameAt)
+        onObjs(keep.take(16).map { VehObj(it[5].toInt(), it[4], it[0], it[1], it[2], it[3]) }, lm, frameAt)
     }
 
     /**

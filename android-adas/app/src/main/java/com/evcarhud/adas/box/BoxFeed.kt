@@ -12,7 +12,7 @@ import android.net.ConnectivityManager
 import android.view.View
 import com.evcarhud.adas.Overlay
 import com.evcarhud.adas.Prefs
-import com.evcarhud.adas.SignDet
+import com.evcarhud.adas.VehObj
 import com.evcarhud.adas.Snap
 import java.net.InetAddress
 import kotlin.math.roundToInt
@@ -42,7 +42,7 @@ class BoxFeed(ctx: Context, private val prefs: Prefs, port: Int = BoxLink.PORT, 
                 sn.tl == 'Y' -> "Đèn vàng" to 0
                 sn.tl == 'G' -> (sn.tlSec?.let { "Đèn xanh $it giây" } ?: "Đèn xanh") to 0
                 sn.out == null -> sn.msg.ifEmpty { "Đang chờ AI" } to 0
-                sn.leadM != null -> (fz?.leadCls?.takeIf { it >= 0 }?.let { SignDet.kind(if (it == 0) 3 else it).replaceFirstChar(Char::uppercase) } ?: "Xe") + " phía trước" to 0
+                sn.leadM != null -> (fz?.leadCls?.takeIf { it >= 0 }?.let { VehObj.kind(if (it == 0) 3 else it).replaceFirstChar(Char::uppercase) } ?: "Xe") + " phía trước" to 0
                 else -> "Đang theo dõi đường" to 0
             }
         }
@@ -53,7 +53,6 @@ class BoxFeed(ctx: Context, private val prefs: Prefs, port: Int = BoxLink.PORT, 
     val watching get() = link.watching
     // Nét và chữ tính theo ảnh gửi đi, không theo mật độ màn điện thoại (màn 3K sẽ ra nét quá to)
     private val ov = Overlay(ctx.createConfigurationContext(Configuration(ctx.resources.configuration).apply { densityDpi = 320 }))
-        .apply { bars = false; forBox = true }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
@@ -78,7 +77,7 @@ class BoxFeed(ctx: Context, private val prefs: Prefs, port: Int = BoxLink.PORT, 
         // Mất hình: không đẩy số nữa, BoxLink tự báo "đang dừng" thay vì giữ số cũ
         if (!sn.camLive || !link.connected) return
         val (say, level) = words(sn)
-        link.push(BoxLink.State(sn.leadM?.takeIf { it.isFinite() } ?: Float.NaN, say, level, sn.out != null, sn.limCam ?: 0))
+        link.push(BoxLink.State(sn.leadM?.takeIf { it.isFinite() } ?: Float.NaN, say, level, sn.out != null, 0))
     }
 
     fun preview(bm: Bitmap) {

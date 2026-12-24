@@ -121,8 +121,8 @@ class SettingsView(ctx: Context, private val cats: List<Cat>, private val onClos
     }
 
     private fun row(it: Item): View {
-        if (it is Item.Header) return tv(it.text.uppercase(), 16f, 0x99FFFFFF.toInt()).apply {
-            letterSpacing = 0.06f; setPadding((4 * u).toInt(), (8 * u).toInt(), 0, 0)
+        if (it is Item.Header) return tv(it.text, 16f, 0x99FFFFFF.toInt()).apply {
+            setPadding((4 * u).toInt(), (8 * u).toInt(), 0, 0)
         }
         val r = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -216,12 +216,11 @@ class SettingsView(ctx: Context, private val cats: List<Cat>, private val onClos
             when (k) {
                 "back" -> { pa.moveTo(14f, 6f); pa.lineTo(8f, 12f); pa.lineTo(14f, 18f) }
                 "chev" -> { pa.moveTo(9f, 6f); pa.lineTo(15f, 12f); pa.lineTo(9f, 18f) }
-                "canh" -> { pa.moveTo(12f, 3f); pa.lineTo(21f, 19f); pa.lineTo(3f, 19f); pa.close(); pa.moveTo(12f, 10f); pa.lineTo(12f, 14f); pa.moveTo(12f, 16.8f); pa.lineTo(12f, 17f) }
                 "cam" -> { pa.addRoundRect(RectF(3f, 7f, 21f, 20f), 2f, 2f, Path.Direction.CW); pa.addCircle(12f, 13.5f, 3.5f, Path.Direction.CW); pa.moveTo(8f, 7f); pa.lineTo(10f, 4f); pa.lineTo(14f, 4f); pa.lineTo(16f, 7f) }
-                "hien" -> { pa.addRoundRect(RectF(3f, 4f, 21f, 17f), 2f, 2f, Path.Direction.CW); pa.moveTo(8f, 21f); pa.lineTo(16f, 21f); pa.moveTo(12f, 17f); pa.lineTo(12f, 21f) }
-                "hud" -> { pa.moveTo(7f, 7f); pa.lineTo(17f, 17f); pa.lineTo(12f, 21f); pa.lineTo(12f, 3f); pa.lineTo(17f, 7f); pa.lineTo(7f, 17f) }
-                "dan" -> { pa.moveTo(3f, 11f); pa.lineTo(21f, 3f); pa.lineTo(13f, 21f); pa.lineTo(11f, 13f); pa.close() }
-                "nang" -> { pa.moveTo(13f, 2f); pa.lineTo(4f, 14f); pa.lineTo(11f, 14f); pa.lineTo(10f, 22f); pa.lineTo(19f, 10f); pa.lineTo(12f, 10f); pa.close() }
+                "lan" -> { pa.moveTo(8f, 4f); pa.lineTo(4f, 20f); pa.moveTo(16f, 4f); pa.lineTo(20f, 20f); pa.moveTo(12f, 4f); pa.lineTo(12f, 8f); pa.moveTo(12f, 11f); pa.lineTo(12f, 14f); pa.moveTo(12f, 17f); pa.lineTo(12f, 20f) }
+                "vat" -> { pa.addRoundRect(RectF(8f, 2f, 16f, 22f), 4f, 4f, Path.Direction.CW); for (y in listOf(7f, 12f, 17f)) pa.addCircle(12f, y, 1.6f, Path.Direction.CW) }
+                "box" -> { pa.addRoundRect(RectF(3f, 4f, 21f, 17f), 2f, 2f, Path.Direction.CW); pa.moveTo(8f, 21f); pa.lineTo(16f, 21f); pa.moveTo(12f, 17f); pa.lineTo(12f, 21f) }
+                "may" -> { pa.moveTo(13f, 2f); pa.lineTo(4f, 14f); pa.lineTo(11f, 14f); pa.lineTo(10f, 22f); pa.lineTo(19f, 10f); pa.lineTo(12f, 10f); pa.close() }
                 "kt" -> { pa.addCircle(12f, 12f, 3f, Path.Direction.CW); for (a in 0 until 8) { val r = Math.toRadians(a * 45.0); pa.moveTo(12f + 6f * Math.cos(r).toFloat(), 12f + 6f * Math.sin(r).toFloat()); pa.lineTo(12f + 9f * Math.cos(r).toFloat(), 12f + 9f * Math.sin(r).toFloat()) } }
                 else -> { pa.addCircle(12f, 12f, 9f, Path.Direction.CW); pa.moveTo(12f, 11f); pa.lineTo(12f, 17f); pa.moveTo(12f, 7.6f); pa.lineTo(12f, 8f) }
             }

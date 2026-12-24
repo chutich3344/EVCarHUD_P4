@@ -122,3 +122,13 @@ Chỉ thay đổi phần AI Vision (YOLO xe + Openpilot + hợp nhất). Không 
 - `Overlay.forBox`: bỏ báo vượt tốc độ và camera phạt nguội trên hình gửi box (bong bóng trên box đã có). Màn điện thoại, Android Auto và gói HUD không đổi.
 - Giao thức giống LANE 2.0.2 (repo EVCarHUD_Android), EVLauncher 0.5.0 trở lên nối được.
 - Đã chạy tại máy: kiểm kiểu toàn bộ mã (trừ `LaneCarService.kt`), kiểm thử phần box, và nối thật với mã EVLauncher 0.6.0 trên Robolectric. Chưa thử trên điện thoại, box, xe.
+
+## 24/12 — Claude: LANE gọn (nhánh `lane/claude-ai-gon`, cần #47)
+Anh Kevin 24/12: "App LANE mobile còn nhiều cái dư quá, loại bỏ như PiP... chỉ để lại 3 cái chính: kết nối phone / cam hành trình, dùng comma.ai vẽ làn, dùng YOLOX nhận diện vật cản / đèn giao thông". Phần gửi hình sang box vẫn giữ (anh xác nhận).
+- **Giữ nguyên thuật toán**: camera (`CamSource`, `MirrorCam`, `Mai70Cam`, `CamGL`, `CameraWifi`, `DoTre`), openpilot (`OpModel`, `Op`, `Fusion`), `VehDet`, `TLight`, `TlCycle`, `Seg7T`, `Beeper`, `box/*`, `CloudLog`.
+- **Bỏ**: PiP bản đồ và ô nhiệt, chia đôi màn, bản đồ 3D, cảnh 3D, dẫn đường và nhận link chia sẻ, Waze Mod, VietMap Live, đọc thông báo Google Maps, Android Auto, BLE tới HUD P4, đọc biển báo và mọi cảnh báo tốc độ, camera phạt nguội, truy vấn OSM, Bench, Video Replay, ghi khung chẩn đoán. Bỏ theo quyền Bluetooth, thư viện `androidx.car.app`, khoảng 13 MB tài nguyên.
+- **Mới** `MainBar.kt` thay `HudBar`: khoảng cách xe trước, đèn + số giây, nút Cài đặt, hàng trạng thái Camera / Làn / Vật cản / Box (chạm để mở đúng trang). Không hiện tốc độ. Cài đặt còn 6 trang.
+- `Overlay.kt` chỉ còn lớp vẽ làn, hộp xe, hộp đèn (khi dưới 15 km/h), cảnh báo và chỉnh điểm tụ. `VehObj.kt` tách từ `SignDet`.
+- **Đổi hành vi**: không còn bản đồ OSM báo trước đèn, nên đèn chỉ quét khi xe dưới 70 km/h, nhịp theo tốc độ xe.
+- Cùng applicationId nên cài đè lên bản đầy đủ. Bản đầy đủ vẫn ở nhánh `lane/claude-ai-box-228` (0.1.237).
+- Chưa thử trên điện thoại, box, xe.
