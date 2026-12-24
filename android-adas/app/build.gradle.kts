@@ -80,4 +80,5 @@ dependencies {
     implementation("org.bytedeco:javacpp:1.5.10:android-arm64")
     implementation("org.bytedeco:ffmpeg:6.1.1-1.5.10")
     implementation("org.bytedeco:ffmpeg:6.1.1-1.5.10:android-arm64")
+    testImplementation("junit:junit:4.13.2")
 }

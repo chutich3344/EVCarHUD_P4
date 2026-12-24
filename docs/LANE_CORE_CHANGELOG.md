@@ -121,4 +121,4 @@ Chỉ thay đổi phần AI Vision (YOLO xe + Openpilot + hợp nhất). Không 
 - `AdasService`: `prevFan`, `showing`, `onFrame`, `onResult`, `publishScene`, `onCreate`, `onDestroy` mỗi chỗ thêm một nhánh cho box. Box chỉ xin ảnh khi ô LANE đang mở; không xin thì không dựng ảnh.
 - `Overlay.forBox`: bỏ báo vượt tốc độ và camera phạt nguội trên hình gửi box (bong bóng trên box đã có). Màn điện thoại, Android Auto và gói HUD không đổi.
 - Giao thức giống LANE 2.0.2 (repo EVCarHUD_Android), EVLauncher 0.5.0 trở lên nối được.
-- Đã chạy tại máy: kiểm kiểu toàn bộ mã (trừ `LaneCarService.kt`), 34 kiểm thử, và nối thật với mã EVLauncher 0.6.0 trên Robolectric. Chưa thử trên điện thoại, box, xe.
+- Đã chạy tại máy: kiểm kiểu toàn bộ mã (trừ `LaneCarService.kt`), kiểm thử phần box, và nối thật với mã EVLauncher 0.6.0 trên Robolectric. Chưa thử trên điện thoại, box, xe.

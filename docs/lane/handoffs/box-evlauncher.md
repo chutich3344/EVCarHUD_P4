@@ -1,5 +1,5 @@
 # Bàn giao — gửi hình LANE sang box EVLauncher
-AI đang giữ: Claude · Nhánh: `lane/claude-ai-box` · Cập nhật: 24/12
+AI đang giữ: Claude · Nhánh: `lane/claude-ai-box-228` (nền đúng bản 0.1.228, 4bc100b) · Cập nhật: 24/12
 
 ## 1. Đã làm
 - `box/BoxLink.kt`, `box/BoxFeed.kt`, công tắc và mã ghép trong Cài đặt › HUD & kết nối; nối vào `AdasService`, `Overlay.forBox`.
@@ -10,7 +10,7 @@ AI đang giữ: Claude · Nhánh: `lane/claude-ai-box` · Cập nhật: 24/12
 ## 3. Bước tiếp theo (AI nhận tiếp làm theo thứ tự)
 1. Anh Kevin thử với nguồn camera điện thoại trước, điện thoại và box chung Wi-Fi của xe.
 2. Thử với 70mai: camera có Wi-Fi riêng nên điện thoại phải giữ hai mạng cùng lúc; máy không cho thì cho điện thoại phát hotspot và box vào hotspot đó.
-3. Chờ #36, #39 và nhánh `tiem/viec-7-mxsn1jzz` vào `lane/integration`, rồi đổi nền PR sang `lane/integration`.
+3. Chờ #39 (và #36) vào `lane/integration`, rồi đổi nền PR sang `lane/integration`. Nhánh `lane/claude-ai-box` là bản cùng nội dung trên nền `tiem/viec-7-mxsn1jzz`.
 
 ## 4. Cách build / test
 - Build: workflow “Build app Lan (openpilot)” chạy tay trên nhánh này.
