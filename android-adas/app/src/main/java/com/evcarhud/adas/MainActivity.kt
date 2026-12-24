@@ -371,6 +371,13 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    /** 24/12: doi ma ghep voi box: box dang noi se bi ngat, phai nhap ma moi. */
+    private fun newBoxCode() {
+        val link = svc?.box?.link ?: return
+        AlertDialog.Builder(this).setTitle("Đổi mã ghép với box?").setMessage("Box đang nối sẽ bị ngắt. Anh nhập lại mã mới vào ô LANE trên box.")
+            .setPositiveButton("Đổi mã") { _, _ -> link.changeCode(); refreshSettings() }.setNegativeButton("Giữ mã cũ", null).show()
+    }
+
     // ---------------- quyen ----------------
     private val cameraUi = android.os.Handler(android.os.Looper.getMainLooper())
     private var scanKind: String? = null
@@ -644,6 +651,9 @@ class MainActivity : Activity() {
                 A("Tìm lại HUD", "quên HUD cũ, dò lại", null) { svc?.findHudAgain(); toast("Đang tìm HUD…"); refreshSettings() },
                 T("Gửi biển tốc độ lên HUD", "biển camera đọc được (cần firmware 1.0.57)", { prefs.hudSign }, { b -> prefs.hudSign = b }, true),
                 // 05/12: an "Android Auto – kiem tra USB" (chi la huong dan, LANE chua chieu duoc len AA) - giu aaGuide()
+                H("Box trên xe (EVLauncher)"),
+                T("Gửi hình LANE sang box", svc?.box?.status() ?: "dịch vụ chưa chạy", { svc?.box?.link?.on == true }, { b -> svc?.box?.link?.switch(b) }, true),
+                A("Mã ghép", "nhập một lần vào ô LANE trên box · bấm để đổi mã", svc?.box?.link?.code) { newBoxCode() },
                 H("Waze Mod"),
                 A("Nối thẳng Waze Mod", svc?.wazeStatus() ?: "", null) { wazeAccess() },
                 H("VietMap Live"),
