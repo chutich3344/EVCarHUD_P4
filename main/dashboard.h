@@ -38,6 +38,24 @@ enum { UI_LEVEL_OK = 0, UI_LEVEL_NEAR = 1, UI_LEVEL_OVER = 2 };   /* toc do so v
 
 void dashboard_create(lv_obj_t *screen);
 lv_obj_t *ui_screen(void);                               /* man bang dieu khien (dashboard_create) */
+void ui_set_nav_app(bool on);                   /* 22/12: o "NAV" tren thanh trang thai khi app Nav dang gui */
+bool ui_ext_nav(void);                          /* 22/12: Waze/GOFA noi thang HUD dang dan duong */
+int ui_get_limit(void);                         /* 22/12: bien toc do dang ap dung (0: khong co) */
+bool ui_get_alert(ui_alert_t *out);
+bool ui_get_alert_n(int i, ui_alert_t *out);    /* 23/12: canh bao thu i (0 gan nhat) */
+bool ui_on_standby(void);
+bool ui_on_drive(void);                         /* 23/12: dang o man chay/dan duong cua bang dieu khien (khong cai dat) */
+typedef struct {                                /* 23/12: tin dan duong dang hien (Waze/GOFA noi thang / app Lan) */
+    int turn, dist, exit_n;
+    char street[64];
+    char eta[8];
+    int rem_m, rem_min;
+    int ln_n;
+    uint8_t ln_dir[10], ln_sel[10];
+    int min_kmh;
+} ui_nav_info_t;
+bool ui_get_nav(ui_nav_info_t *out);            /* false: khong dan duong */                       /* 23/12: dang o man cho (khong mo cai dat) */
+void ui_standby_portrait(bool on);              /* 23/12: man cho doc 320x480 (navmap da xoay panel) */
 void ui_below_settings(lv_obj_t *o);                     /* dat o duoi trang cai dat (nhung tren bang dieu khien) */
 enum { UI_SRC_WAZE = 0, UI_SRC_GOFA = 1 };              /* nguon du lieu dan duong (chon trong cai dat > Ket noi) */
 /* Ngay/Dem luc bat may (truoc ui_splash_create): man khoi dong dung theme nay; Tu dong ma chua co gio cung giu theme nay */
@@ -52,6 +70,8 @@ void ui_set_phone_limit(int kmh);                 /* bien doc tu camera app Lan 
 void ui_set_time(int hour, int minute, int wday); /* wday: 0 = Chu nhat ... 6 = Thu bay, -1 = chua biet */
 int ui_get_speed(void);
 void ui_hold_drive(bool on);                      /* true: giu man chay (khong ve man cho) - den giao thong app LANE */
+void ui_beep(int times);                         /* 22/12: tit (theo cong tac am bao) */
+const char *ui_alert_label(const ui_alert_t *a); /* 22/12: ten canh bao tieng Viet */
 bool ui_is_night(void);                          /* giao dien dang Dem (canh bao vat can lay mau theo) */
 /* Canh bao vat can phuong an E: vi tri bien gioi han dang hien (toa do man hinh) + gia tri bien.
  * hide = true: an bien (o vat can de len cho do), false: hien lai. Tra ve false neu man hien tai khong co bien (man cho). */
@@ -123,6 +143,7 @@ void ui_set_station(const char *name, int dist_m, char side, int angle, int kw, 
  * Tu dong: theo cam bien anh sang neu board co (ui_set_ambient), khong thi theo gio (6:00-18:00 la ngay).
  * Cham man hinh hoac bam BOOT: Tu dong -> Ngay -> Dem. */
 void ui_set_mode(int mode);
+void ui_set_mode_save(int mode);                 /* nhu ui_set_mode + luu NVS (app Nav doi che do) */
 int ui_get_mode(void);
 void ui_cycle_mode(void);
 void ui_set_ambient(int dark);                         /* 1 toi, 0 sang, -1 khong co cam bien */

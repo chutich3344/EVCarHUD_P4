@@ -10,6 +10,8 @@
 #include "phone_adas.h"
 #include "adas_feed.h"
 #include "detect.h"
+#include "navmap.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -21,6 +23,12 @@ static void cam_open(void) { printf("(mo xem truoc camera)\n"); }
 static uint16_t fb[UI_W * UI_H];
 static uint32_t now_ms;
 int64_t esp_timer_get_time(void) { return (int64_t)now_ms * 1000; }
+static int g_w = UI_W, g_h = UI_H;              /* 22/12: doc 320x480 khi man ban do quay doc */
+void board_set_portrait(bool on)
+{
+    g_w = on ? UI_H : UI_W; g_h = on ? UI_W : UI_H;
+    lv_display_set_resolution(lv_display_get_default(), g_w, g_h);
+}
 bool board_ui_lock(void) { return true; }
 void board_ui_unlock(void) {}
 static uint32_t tick_cb(void) { return now_ms; }
@@ -29,7 +37,7 @@ static void flush_cb(lv_display_t *d, const lv_area_t *a, uint8_t *px)
 {
     const uint16_t *src = (const uint16_t *)px;
     for (int y = a->y1; y <= a->y2; y++)
-        for (int x = a->x1; x <= a->x2; x++) fb[y * UI_W + x] = *src++;
+        for (int x = a->x1; x <= a->x2; x++) fb[y * g_w + x] = *src++;
     lv_display_flush_ready(d);
 }
 
@@ -52,15 +60,15 @@ static void save_bmp(const char *path)
 {
     FILE *f = fopen(path, "wb");
     if (!f) return;
-    int row = UI_W * 3, size = 54 + row * UI_H;
+    int row = g_w * 3, size = 54 + row * g_h;
     uint8_t h[54] = {'B', 'M'};
     memcpy(h + 2, &size, 4);
     h[10] = 54; h[14] = 40;
-    int w = UI_W, hh = -UI_H;                       /* chieu cao am: tu tren xuong */
+    int w = g_w, hh = -g_h;                       /* chieu cao am: tu tren xuong */
     memcpy(h + 18, &w, 4); memcpy(h + 22, &hh, 4);
     h[26] = 1; h[28] = 24;
     fwrite(h, 1, 54, f);
-    for (int i = 0; i < UI_W * UI_H; i++) {
+    for (int i = 0; i < g_w * g_h; i++) {
         uint16_t c = fb[i];
         uint8_t bgr[3] = {(uint8_t)((c & 0x1F) << 3), (uint8_t)(((c >> 5) & 0x3F) << 2), (uint8_t)((c >> 11) << 3)};
         fwrite(bgr, 1, 3, f);
@@ -68,6 +76,35 @@ static void save_bmp(const char *path)
     fclose(f);
     printf("da luu %s\n", path);
 }
+
+/* 22/12: goi nhi phan 4556d007 gia lap app EVCarHUD Nav */
+static void w16(uint8_t *b, int v) { b[0] = (uint8_t)v; b[1] = (uint8_t)(v >> 8); }
+static void w32(uint8_t *b, int32_t v) { for (int i = 0; i < 4; i++) b[i] = (uint8_t)(v >> (8 * i)); }
+static void nm_way(int cls, const int *xy, int n)
+{
+    uint8_t b[244] = {'W', 0, (uint8_t)cls, (uint8_t)n};
+    for (int i = 0; i < n; i++) { w16(b + 4 + 4 * i, xy[2 * i]); w16(b + 6 + 4 * i, xy[2 * i + 1]); }
+    navmap_on_bin(b, 4 + 4 * n);
+}
+static void nm_route(const int *xy, int n)
+{
+    for (int i0 = 0; i0 < n; i0 += 50) {
+        int c = n - i0 < 50 ? n - i0 : 50;
+        uint8_t b[244] = {'R'};
+        w16(b + 1, i0); w16(b + 3, n);
+        for (int k = 0; k < c; k++) { w16(b + 5 + 4 * k, xy[2 * (i0 + k)]); w16(b + 7 + 4 * k, xy[2 * (i0 + k) + 1]); }
+        navmap_on_bin(b, 5 + 4 * c);
+    }
+}
+static void nm_pos(float x, float y, float hdg, int kmh, int idx, int lim)
+{
+    uint8_t b[17] = {'P'};
+    w32(b + 1, (int32_t)(x * 100)); w32(b + 5, (int32_t)(y * 100));
+    w16(b + 9, (int)(hdg * 100)); w16(b + 11, kmh * 10); w16(b + 13, idx); b[15] = (uint8_t)lim;
+    b[16] = 1 | (getenv("NMDOC") ? 4 : 0) | (getenv("NMHLP") ? 0 : 8);   /* dang dan; NMDOC=1: HUD doc; bien uoc tinh */
+    navmap_on_bin(b, 17);
+}
+static void nm_txt(const char *s) { navmap_on_text(s, strlen(s)); }
 
 int main(int argc, char **argv)
 {
@@ -82,7 +119,9 @@ int main(int argc, char **argv)
 
     int force = argc > 2 ? (!strcmp(argv[2], "day") ? UI_MODE_DAY : UI_MODE_NIGHT) : -1;   /* ./preview out_ngay day */
     if (force >= 0) ui_set_boot_night(force == UI_MODE_NIGHT);   /* tren board: main.c doc che do da luu */
+    if (getenv("NMPORT")) board_set_portrait(true);  /* 23/12: tren board main.c xoay doc truoc man chao */
     lv_screen_load(ui_splash_create("v1.1", UI_SRC_WAZE));          /* man chao logo */
+    if (getenv("DRVVID")) for (int f = 0; f < 25; f++) { run(100); snprintf(p, sizeof p, "%s/v_%05d.bmp", dir, f); save_bmp(p); }
     run(800);
     snprintf(p, sizeof p, "%s/00_man_chao.bmp", dir); save_bmp(p);
     run(1400);
@@ -94,7 +133,7 @@ int main(int argc, char **argv)
     lv_obj_t *scr = lv_obj_create(NULL);
     lv_screen_load_anim(scr, LV_SCR_LOAD_ANIM_FADE_IN, 300, 0, true);
     dashboard_create(scr);
-    {                                               /* nut micro Mi Mi gia (ai.c khong chay tren PC) */
+    if (0) {                                        /* 22/12: Mi Mi tam an (nut micro gia, ai.c khong chay tren PC) */
         lv_obj_t *m = lv_obj_create(scr);
         lv_obj_remove_style_all(m);
         lv_obj_set_size(m, 24, 24);
@@ -110,6 +149,347 @@ int main(int argc, char **argv)
     ui_set_cam_hook(cam_open);
     if (force >= 0) ui_set_mode(force);
     run(400);
+    navmap_init();                                 /* 22/12 man ban do (tren board: main.c) */
+    if (getenv("WFDOC")) {                          /* 23/12: Cai dat > Ket noi > Wi-Fi khi HUD doc -> wfd_*.bmp */
+        board_set_portrait(true);
+        ui_set_source(UI_SRC_WAZE);
+        ui_set_mac("B0:A6:04:98:40:82");
+        ui_wifi_set_state(UI_WIFI_CONNECTED, "iPhone của Kevin");
+        ui_open_settings_page(2);
+        run(400);
+        snprintf(p, sizeof p, "%s/wfd_1_ket_noi.bmp", dir); save_bmp(p);
+        ui_wifi_set_state(UI_WIFI_IDLE, "");
+        run(100);
+        snprintf(p, sizeof p, "%s/wfd_1b_chua_noi.bmp", dir); save_bmp(p);
+        ui_open_wifi();
+        run(300);
+        snprintf(p, sizeof p, "%s/wfd_2_dang_do.bmp", dir); save_bmp(p);
+        ui_wifi_ap_t aps[6] = {{"iPhone của Kevin", -48, true, true}, {"EVCar-Garage", -60, true, true},
+                               {"70mai_M310 Plus 3K_b37f", -66, true, false}, {"Cafe Highlands", -72, true, false},
+                               {"VNPT-Free", -80, false, false}, {"FPT Telecom 5G", -82, true, false}};
+        ui_wifi_scan_done(aps, 6);
+        run(300);
+        snprintf(p, sizeof p, "%s/wfd_3_danh_sach.bmp", dir); save_bmp(p);
+        ui_wifi_test_pass("Cafe Highlands", "evcar2026", false);
+        run(300);
+        snprintf(p, sizeof p, "%s/wfd_4_mat_khau.bmp", dir); save_bmp(p);
+        ui_wifi_test_join();
+        run(400);
+        snprintf(p, sizeof p, "%s/wfd_5_dang_noi.bmp", dir); save_bmp(p);
+        ui_wifi_set_state(UI_WIFI_CONNECTED, "Cafe Highlands");
+        run(400);
+        snprintf(p, sizeof p, "%s/wfd_6_da_noi.bmp", dir); save_bmp(p);
+        run(2600);
+        snprintf(p, sizeof p, "%s/wfd_7_ve_cai_dat.bmp", dir); save_bmp(p);
+        exit(0);
+    }
+    if (getenv("ARRDOC")) {                         /* 23/12: man "Ban da den noi" khi HUD doc */
+        board_set_portrait(true);
+        ui_set_signal(true); ui_set_phone(true); ui_set_waze(true);
+        ui_phone_nav(true, 17, 0, 0, 0, 0, "13:35", "Mai Chí Thọ");
+        run(500);
+        snprintf(p, sizeof p, "%s/arr_doc.bmp", dir); save_bmp(p);
+        exit(0);
+    }
+    if (getenv("DRVVID")) {                         /* 23/12: video HUD doc Waze noi thang: chay -> re -> qua toc -> camera, 10 hinh/giay */
+        ui_set_mode(UI_MODE_NIGHT);
+        ui_set_signal(true); ui_set_phone(true); ui_set_waze(true);
+        ui_set_time(9, 41, 1);
+        ui_set_speed_limit(60);
+        uint8_t ld[3] = {1, 1, 1 | 32}, ls[3] = {0, 0, 32};
+        for (int f = 0; f < 150; f++) {
+            double t = f / 10.0;
+            int v = t < 6 ? (int)(45 + t * 4) : t < 10 ? (int)(69 - (t - 6) * 5) : 49;
+            ui_set_speed(v);
+            int dist = 600 - (int)(t * 40);
+            ui_set_nav(true, 3, dist < 0 ? 0 : dist, 0, "Nguyễn Văn Linh", 0);
+            ui_set_route("09:58", 6400 - (int)(t * 40), 17);
+            ui_set_lanes(ld, ls, 3);
+            if (f % 5 == 0) {
+                int cam = 520 - (int)(t * 40);
+                ui_alert_t al[1] = {{cam > 0 ? 2 : 59, cam > 0 ? cam : 200, -1, 0}};
+                ui_set_alerts(al, t > 2 ? 1 : 0);
+            }
+            run(100);
+            snprintf(p, sizeof p, "%s/v_%05d.bmp", dir, 25 + f); save_bmp(p);
+        }
+        return 0;
+    }
+    if (getenv("OVVID")) {                          /* 23/12: clip qua toc do man doc Waze: dem khong o / dem co o / ngay, 10 hinh/giay */
+        ui_set_signal(true); ui_set_phone(true); ui_set_waze(true);
+        ui_set_time(9, 41, 1);
+        ui_set_speed_limit(60);
+        uint8_t ld[4] = {128, 1, 1, 1 | 32}, ls[4] = {0, 0, 0, 32};
+        int fr = 0;
+        for (int sc = 0; sc < 3; sc++) {
+            ui_set_mode(sc == 2 ? UI_MODE_DAY : UI_MODE_NIGHT);
+            for (int f = 0; f < 70; f++) {
+                double t = f / 10.0;
+                int v = t < 1 ? 56 : t < 2.5 ? (int)(56 + (t - 1) * 11) : t < 5.5 ? 72 : t < 6.5 ? (int)(72 - (t - 5.5) * 16) : 56;
+                ui_set_speed(v);
+                ui_set_nav(true, 3, 380 - f * 3, 0, "Nguyễn Thị Minh Khai", 0);
+                ui_set_route("09:58", 5900 - f * 3, 15);
+                ui_set_lanes(ld, ls, 4);
+                if (f % 5 == 0) {
+                    ui_alert_t al[2] = {{2, 250 - f * 2, -1, 0}, {6, 900 - f * 2, -1, 4}};
+                    ui_set_alerts(al, sc == 0 ? 0 : 2);
+                }
+                if (sc == 1) {                      /* canh 2: co xe truoc (xADAS) -> hang o */
+                    xadas_frame_t xf = {.seq = (uint8_t)f, .state = XA_ST_MEASURE, .level = XA_LV_SAFE, .speed = (uint8_t)v, .dist = 38, .min = 25};
+                    obstacle_ui_xadas(&xf);
+                }
+                run(100);
+                snprintf(p, sizeof p, "%s/ov_%05d.bmp", dir, fr++); save_bmp(p);
+            }
+        }
+        return 0;
+    }
+    if (getenv("DRV")) {
+        { extern int navmap_card_style; if (getenv("NMCARD")) navmap_card_style = atoi(getenv("NMCARD")); }                            /* 23/12: HUD doc, Waze noi thang dan duong (navmap mode 3) -> drv_*.bmp */
+        ui_set_mode(UI_MODE_NIGHT);
+        ui_set_signal(true); ui_set_phone(true); ui_set_waze(true);
+        ui_set_time(9, 41, 1);
+        /* nhu anh anh chup 23/12: Waze chua co GPS / chua co huong re, chua co bien */
+        ui_set_speed_limit(0);
+        ui_set_speed(0);
+        ui_set_nav(true, 0, -1, 0, "Đi đến đường được chỉ dẫn", 0);
+        ui_set_route("14:39", 6900, 16);
+        for (int i = 0; i < 12; i++) run(100);
+        snprintf(p, sizeof p, "%s/drv_p.bmp", dir); save_bmp(p);
+        ui_set_speed_limit(60);
+        uint8_t ld[4] = {128, 1, 1, 1 | 32}, ls[4] = {0, 0, 0, 32};
+        for (int f = 0; f < 4; f++) {
+            int v = f == 0 ? 48 : f == 1 ? 58 : f == 2 ? 67 : 52;
+            ui_set_speed(v);
+            if (f < 3) {
+                ui_set_nav(true, 3, 430 - f * 140, 0, "Nguyễn Thị Minh Khai", 0);
+                ui_set_route("09:58", 6400 - f * 140, 17);
+                ui_set_lanes(ld, ls, f == 1 ? 0 : 4);
+            } else ui_set_nav(false, 0, 0, 0, "", 0);
+            ui_alert_t al[1] = {{f == 2 ? 2 : 59, 280 - f * 60, -1, 0}};
+            ui_set_alerts(al, f == 0 ? 0 : 1);
+            for (int i = 0; i < 12; i++) run(100);
+            snprintf(p, sizeof p, "%s/drv_%d.bmp", dir, f); save_bmp(p);
+        }
+        /* 23/12: du tru den giao thong (T1 app LANE) + khoang cach xe truoc (xADAS) tren man doc */
+        for (int f = 0; f < 3; f++) {
+            ui_set_speed(f == 0 ? 0 : f == 1 ? 36 : 44);
+            ui_set_nav(true, 3, 180 - f * 40, 0, "Nguyễn Thị Minh Khai", 0);
+            ui_set_route("09:58", 5900, 15);
+            ui_set_lanes(ld, ls, f == 2 ? 0 : 4);
+            ui_alert_t al[2] = {{2, 250, -1, 0}, {6, 900, -1, 4}};
+            ui_set_alerts(al, f == 0 ? 0 : f == 1 ? 1 : 2);
+            obstacle_ui_tlight(f == 2 ? 'G' : 'R', f == 2 ? 12 : 25);
+            xadas_frame_t xf = {.seq = (uint8_t)f, .state = XA_ST_MEASURE, .level = (uint8_t)(f == 1 ? XA_LV_NEAR : XA_LV_SAFE),
+                                .speed = 36, .dist = (uint16_t)(f == 1 ? 14 : 38), .min = 18};
+            obstacle_ui_xadas(&xf);
+            for (int i = 0; i < 6; i++) { run(100); obstacle_ui_tlight(f == 2 ? 'G' : 'R', f == 2 ? 12 : 25); obstacle_ui_xadas(&xf); }
+            snprintf(p, sizeof p, "%s/drv_t%d.bmp", dir, f); save_bmp(p);
+        }
+        /* khong dan duong (Waze mo nhung khong dan) + ban ngay */
+        for (int day = 0; day < 2; day++) {
+            ui_set_mode(day ? UI_MODE_DAY : UI_MODE_NIGHT);
+            for (int f = 0; f < 3; f++) {
+                bool nv = day && f == 2;
+                if (nv) {
+                    ui_set_nav(true, 3, 140, 0, "Nguyễn Thị Minh Khai", 0);
+                    ui_set_route("09:58", 5900, 15);
+                    ui_set_lanes(ld, ls, 4);
+                } else ui_set_nav(false, 0, 0, 0, "", 0);
+                ui_set_speed(f == 0 ? 52 : 36);
+                ui_alert_t al[2] = {{2, 250, -1, 0}, {6, 900, -1, 4}};
+                ui_set_alerts(al, f == 0 ? 0 : f == 1 ? 1 : 2);
+                xadas_frame_t xf = {.seq = (uint8_t)(10 + f), .state = XA_ST_MEASURE, .level = (uint8_t)(f == 1 ? XA_LV_NEAR : XA_LV_SAFE),
+                                    .speed = 36, .dist = (uint16_t)(f == 1 ? 14 : 38), .min = 18};
+                for (int i = 0; i < 40; i++) {
+                    run(100);
+                    if (f) { obstacle_ui_tlight(f == 2 ? 'G' : 'R', f == 2 ? 12 : 25); obstacle_ui_xadas(&xf); }
+                }
+                snprintf(p, sizeof p, "%s/drv_%s%d.bmp", dir, day ? "d" : "n", f); save_bmp(p);
+            }
+        }
+        /* 23/12: Waze khong co bien gioi han -> vong tron "--" */
+        ui_set_speed_limit(0); ui_set_alerts(NULL, 0);
+        for (int f = 0; f < 3; f++) {
+            ui_set_mode(f == 2 ? UI_MODE_DAY : UI_MODE_NIGHT);
+            if (f == 1) { ui_set_nav(true, 3, 140, 0, "Nguyễn Thị Minh Khai", 0); ui_set_route("09:58", 5900, 15); ui_set_lanes(ld, ls, 4); }
+            else ui_set_nav(false, 0, 0, 0, "", 0);
+            ui_set_speed(42);
+            for (int i = 0; i < 40; i++) run(100);
+            snprintf(p, sizeof p, "%s/drv_x%d.bmp", dir, f); save_bmp(p);
+        }
+        ui_toast("Đã cập nhật lên bản 1.0.73");          /* 23/12: thong bao OTA xong tren man doc */
+        run(200);
+        snprintf(p, sizeof p, "%s/drv_toast.bmp", dir); save_bmp(p);
+        return 0;
+    }
+    if (getenv("NMFILE")) {                         /* 23/12: phat lai goi ban do tu file ([len16][goi]...) -> nmf.bmp */
+        FILE *f = fopen(getenv("NMFILE"), "rb");
+        static uint8_t pk[600];
+        int l0, l1;
+        while (f && (l0 = fgetc(f)) >= 0 && (l1 = fgetc(f)) >= 0) {
+            int len = l0 | l1 << 8;
+            if (len > (int)sizeof pk || fread(pk, 1, len, f) != (size_t)len) break;
+            if (getenv("NMPORT") && pk[0] == 'P' && len >= 17) pk[16] |= 4;   /* app moi luon gui co HUD doc */
+            navmap_on_bin(pk, len);
+        }
+        if (f) fclose(f);
+        if (getenv("NMCMP")) { nm_txt("D1|3|120|0|3700|9|10:47|Lý Tự Trọng"); ui_set_speed(38); }
+        if (getenv("NMLAB")) {                      /* 23/12: gia lap goi 'S' ten pho (ten mau) */
+            static const char *nm[] = {"Lê Thánh Tôn", "Lý Tự Trọng", "Hai Bà Trưng", "Pasteur", "Nguyễn Du", "Đồng Khởi"};
+            extern void navmap_lab_demo(const char *const *names, int n);
+            navmap_lab_demo(nm, 6);
+        }
+        if (!getenv("NMCMP")) ui_set_speed(0);
+        for (int i = 0; i < 40; i++) { run(100); }
+        snprintf(p, sizeof p, "%s/nmf.bmp", dir); save_bmp(p);
+        return 0;
+    }
+    if (getenv("SBVID")) {                          /* 23/12: video man cho doc -> xe chay (ngang) -> dung lai (doc), 10 hinh/giay */
+        int fr = 0;
+        #define SBF(n) for (int _i = 0; _i < (n); _i++) { uint8_t c0[2] = {'C', 0}; navmap_on_bin(c0, 2); run(100); \
+            snprintf(p, sizeof p, "%s/sbv_%05d.bmp", dir, fr++); save_bmp(p); }
+        ui_set_mode(UI_MODE_NIGHT);
+        ui_set_year(2026); ui_set_date(23, 12); ui_set_time(6, 12, 3);
+        ui_set_phone(true);
+        ui_set_weather(UI_WX_CLOUD, "Nhiều mây");
+        ui_set_weather_detail(26, 78, 20, 31, 24, "Nhiều mây", "Hồ Chí Minh");
+        SBF(40);
+        ui_set_signal(true); ui_set_speed_limit(60);
+        for (int v = 0; v <= 45; v += 3) { ui_set_speed(v); SBF(2); }
+        SBF(30);
+        for (int v = 45; v >= 0; v -= 3) { ui_set_speed(v); SBF(2); }
+        ui_set_signal(false);
+        SBF(60);
+        ui_set_mode(UI_MODE_DAY);
+        SBF(30);
+        return 0;
+    }
+    if (getenv("SBDOC")) {                          /* 23/12: man cho DOC (PA 2), chay voi NMPORT=1 -> sb_doc_*.bmp */
+        ui_set_mode(UI_MODE_NIGHT);
+        ui_set_year(2026);
+        ui_set_date(23, 12);
+        ui_set_time(6, 12, 3);
+        ui_set_phone(true);
+        ui_set_weather(UI_WX_CLOUD, "Nhiều mây");
+        ui_set_weather_detail(26, 78, 20, 31, 24, "Nhiều mây", "Hồ Chí Minh");
+        uint8_t c0[2] = {'C', 0};
+        for (int i = 0; i < 20; i++) { navmap_on_bin(c0, 2); run(100); }
+        snprintf(p, sizeof p, "%s/sb_doc_dem.bmp", dir); save_bmp(p);
+        ui_set_mode(UI_MODE_DAY);
+        run(600);
+        snprintf(p, sizeof p, "%s/sb_doc_ngay.bmp", dir); save_bmp(p);
+        ui_set_mode(UI_MODE_NIGHT);
+        ui_set_date(14, 2);
+        ui_set_year(2027);
+        ui_set_time(21, 5, 0);
+        ui_set_weather_detail(19, 90, 85, 21, 17, "Mưa nhẹ", "Hà Nội");
+        ui_set_weather(UI_WX_RAIN, "Mưa nhẹ");
+        run(600);
+        snprintf(p, sizeof p, "%s/sb_doc_tet.bmp", dir); save_bmp(p);
+        ui_set_speed(40);                           /* Waze noi + xe chay: ve man chay ngang */
+        ui_set_signal(true);
+        ui_set_speed_limit(60);
+        run(1500);
+        snprintf(p, sizeof p, "%s/sb_doc_ra_chay.bmp", dir); save_bmp(p);
+        return 0;
+    }
+    if (getenv("NMCHIP")) {                         /* 22/12: o "NAV" khi app EVCarHUD Nav dang noi */
+        ui_set_time(20, 51, 1);
+        ui_set_phone(true);
+        uint8_t c0[2] = {'C', 0};
+        for (int i = 0; i < 40; i++) { navmap_on_bin(c0, 2); run(100); }
+        snprintf(p, sizeof p, "%s/nav_chip_cho.bmp", dir); save_bmp(p);
+        for (int i = 0; i < 30; i++) { ui_set_speed(42); navmap_on_bin(c0, 2); run(100); }
+        snprintf(p, sizeof p, "%s/nav_chip_chay.bmp", dir); save_bmp(p);
+        return 0;
+    }
+    if (getenv("NAVMAP")) {                         /* 22/12: man ban do dan duong + lan tu cam -> nm_*.bmp */
+        if (getenv("NMDAY")) ui_set_mode(UI_MODE_DAY);
+        ui_set_time(8, 42, 1);
+        uint8_t o[9] = {'O'};
+        navmap_on_bin(o, 9);
+        for (int i = -6; i <= 6; i++) {             /* luoi pho 160 m, duong lon moi 3 o */
+            int big = (i % 3 == 0) ? 1 : 0;
+            int h[4] = {-1000, i * 160, 1000, i * 160}, v[4] = {i * 160, -1000, i * 160, 1000};
+            nm_way(big, h, 2);
+            nm_way(i == 0 ? 2 : big, v, 2);
+        }
+        int rt[] = {0, -800, 0, -160, 0, 0, 0, 160, 160, 160, 320, 160, 480, 160, 480, 320, 480, 640};
+        int rn = 9;
+        nm_route(rt, rn);
+        if (getenv("NMALR")) {                      /* 23/12: tung loai canh bao Waze tren man ban do */
+            ui_alert_t al[][2] = {
+                {{2, 350, -1, 0}}, {{1, 600, -1, 0}}, {{3, 180, -1, 0}}, {{5, 900, -1, 0}},
+                {{6, 1200, -1, 7}}, {{8, 2100, 50, 0}}, {{14, 450, -1, 0}}, {{56, 120, -1, 0}},
+                {{2, 350, -1, 0}, {6, 1500, -1, 5}},
+            };
+            const char *nm[] = {"camera_toc_do", "canh_sat", "camera_den_do", "tai_nan", "ket_xe", "doi_toc_do",
+                                "cong_truong", "go_giam_toc", "hai_canh_bao"};
+            ui_set_speed_limit(60);
+            for (int i = 0; i < 9; i++) {
+                ui_set_alerts(NULL, 0);
+                for (int k = 0; k < 10; k++) { nm_pos(0, -300, 0, 46, 0, 0); run(100); }
+                for (int k = 0; k < 30; k++) {
+                    nm_pos(0, -300 + k, 0, 46, 0, 0);
+                    navmap_d1(true, 3, 460 - k, 0, 3700, 8, "06:07", "Nguyễn Văn Linh");
+                    ui_set_alerts(al[i], i == 8 ? 2 : 1);
+                    run(100);
+                }
+                snprintf(p, sizeof p, "%s/alr_%d_%s.bmp", dir, i, nm[i]); save_bmp(p);
+            }
+            exit(0);
+        }
+        if (getenv("NMSTOP")) {                     /* 23/12: dung yen, chua dan (khong the re) -> khoi toc do goc tren phai, "00" */
+            for (int k = 0; k < 20; k++) { nm_pos(0, -300, 0, 0, 0, 50); run(100); }
+            snprintf(p, sizeof p, "%s/nm_stop.bmp", dir); save_bmp(p);
+            exit(0);
+        }
+        /* chay doc tuyen: 50 km/h, 10 hinh/giay */
+        float px = 0, py = -800, hd = 0;
+        int seg = 0, frame = 0;
+        const char *shots[] = {"nm_1_thang", "nm_2_sap_re", "nm_3_camera", "nm_4_qua_toc"};
+        for (int t = 0; t < 600 && seg < rn - 1; t++) {
+            float tx_ = rt[2 * (seg + 1)], ty_ = rt[2 * (seg + 1) + 1];
+            float dx = tx_ - px, dy = ty_ - py, L = sqrtf(dx * dx + dy * dy);
+            int kmh = t > 300 && t < 360 ? 68 : 50;
+            float step = kmh / 3.6f * 0.1f;
+            if (L < step) { px = tx_; py = ty_; seg++; continue; }
+            px += dx / L * step; py += dy / L * step;
+            hd = atan2f(dx, dy) * 57.29578f; if (hd < 0) hd += 360;
+            nm_pos(px, py, hd, kmh, seg, getenv("NMHLP") ? 0 : 60);
+            /* D1 tu app: khoang cach toi diem re ke tiep */
+            float nx = rt[2 * (seg + 1)], ny = rt[2 * (seg + 1) + 1];
+            int dist = (int)sqrtf((nx - px) * (nx - px) + (ny - py) * (ny - py));
+            char d1[120];
+            snprintf(d1, sizeof d1, "D1|%d|%d|0|%d|%d|08:51|%s", seg == 1 ? 3 : seg == 3 ? 2 : 1, dist, 1500 - t * 2, 9 - t / 70,
+                     seg < 2 ? "Nguyễn Văn Linh" : "Đường số 7");
+            phone_nav_t nv;
+            if (phone_nav_parse(d1, strlen(d1), &nv)) navmap_d1(nv.on, nv.turn, nv.dist_m, nv.exit_n, nv.remain_m, nv.remain_min, nv.eta, nv.street);
+            if (getenv("NMHLP")) {                  /* Waze noi thang HUD (HLP), app khong gui bien/canh bao */
+                if (t == 1) ui_set_speed_limit(60);
+                if (t == 230) { ui_alert_t w[1] = {{2, 300, -1, 0}}; ui_set_alerts(w, 1); }
+                if (t == 280) ui_set_alerts(NULL, 0);
+            } else {
+            if (t == 230) nm_txt("E1|2|300|W|0|6|1500|5");
+            if (t == 280) nm_txt("E1|-");
+            }
+            run(100);
+            if (getenv("NMVID")) { snprintf(p, sizeof p, "%s/nmv_%05d.bmp", dir, frame++); save_bmp(p); }
+            int sh = t == 60 ? 0 : t == 140 ? 1 : t == 250 ? 2 : t == 330 ? 3 : -1;
+            if (sh >= 0) { snprintf(p, sizeof p, "%s/%s.bmp", dir, shots[sh]); save_bmp(p); }
+        }
+        nm_txt("N1|A|Đã đến nơi · Vincom Q.7");
+        run(300);
+        snprintf(p, sizeof p, "%s/nm_5_da_den.bmp", dir); save_bmp(p);
+        /* het dan duong: lan tu cam */
+        run(4500);
+        for (int t = 0; t < 30; t++) { nm_txt("L2|5|3|74|32|T|72|80|0|1|Cao tốc TP.HCM - Long Thành"); run(100); }
+        snprintf(p, sizeof p, "%s/nm_6_lan_2d.bmp", dir); save_bmp(p);
+        for (int t = 0; t < 30; t++) { nm_txt("L2|5|3|74|32|P|86|80|60|0|Cao tốc TP.HCM - Long Thành"); run(100); }
+        snprintf(p, sizeof p, "%s/nm_7_lan_3d.bmp", dir); save_bmp(p);
+        return 0;
+    }
     if (getenv("VML")) {                            /* 07/12: chi app LANE (khong Waze/GOFA): V1 VietMap Live -> dai canh bao */
         ui_set_time(7, 17, 1);
         for (int i = 0; i < 20; i++) { hlp_dash_lane(52); run(100); }
@@ -764,6 +1144,7 @@ int main(int argc, char **argv)
         gofa_connected(false);
         run(7000);
     }
+    if (getenv("NMPORT")) board_set_portrait(true);      /* 23/12: cai dat doc */
     ui_set_source(UI_SRC_WAZE);
     ui_set_mac("A0:B7:65:2C:4F:A6");
     ui_open_settings();

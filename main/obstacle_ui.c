@@ -1,5 +1,6 @@
 /* Canh bao vat can - xem obstacle_ui.h. */
 #include "obstacle_ui.h"
+#include "navmap.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -355,7 +356,7 @@ static void paint(void)
 
     bool card = xa_card_paint();                             /* bo cuc 2 cot: so met nam o duoi the bien, khong can o de len bien */
     bool in_box = paint_box(mid && !card, danger, night, d, t) || card;
-    bool show_strip = mid && !in_box;
+    bool show_strip = mid && !in_box && !navmap_active();     /* 23/12: man ban do / Waze doc da co o xe truoc */
     vis(s_strip, show_strip);
     vis(s_frame, danger);
     vis(s_crit, lvl == OBS_CRITICAL);
@@ -1085,3 +1086,23 @@ void obstacle_ui_tlight(char col, int sec)
 }
 
 void obstacle_ui_tlight_style(int style) { s_tl_style = style == 2 ? 2 : 1; s_tl_sig[0] = 0; }
+
+/* 23/12: cho man doc Waze noi thang (navmap mode 3) doc den giao thong (T1/T2 app LANE) + khoang cach xe truoc
+ * (xADAS / A1 app LANE tu do) de ve thanh o ngang duoi o toc do. */
+bool obstacle_ui_tl_get(char *col, int *sec, int *arrows)
+{
+    if (!tl_live()) return false;
+    if (col) *col = s_tl_col;
+    if (sec) *sec = s_tl_sec;
+    if (arrows) *arrows = s_tl_arr;
+    return true;
+}
+
+bool obstacle_ui_gap_get(int *dist, int *min, int *level)
+{
+    if (!s_xa_on || !s_xa_live || s_xf.state != XA_ST_MEASURE || s_xf.dist == XA_NONE16) return false;
+    if (dist) *dist = s_xf.dist;
+    if (min) *min = s_xf.min == XA_NONE16 ? -1 : s_xf.min;
+    if (level) *level = s_xf.level;
+    return true;
+}

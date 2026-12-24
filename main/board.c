@@ -78,6 +78,7 @@ static lv_display_t *s_disp;
 static esp_lcd_panel_handle_t s_panel;
 static SemaphoreHandle_t s_mutex;
 static bool s_rot;                        /* xoay 180 do = lat ca hai chieu (hinh va cam ung) */
+static bool s_port;                       /* 22/12: doc 320x480 (panel goc, khong swap_xy) */
 
 const char *board_lcd_name(void) { return "ST7796"; }
 
@@ -87,7 +88,20 @@ void board_set_rotated(bool on)                  /* goi trong khoa LVGL; lenh SP
 {
     s_rot = on;
     if (!s_panel) return;
-    esp_lcd_panel_mirror(s_panel, LCD_MIRROR_X != on, LCD_MIRROR_Y != on);
+    if (s_port) esp_lcd_panel_mirror(s_panel, true != on, false != on);   /* doc: nhu BSP mirror(true,false) */
+    else esp_lcd_panel_mirror(s_panel, LCD_MIRROR_X != on, LCD_MIRROR_Y != on);
+    lv_obj_invalidate(lv_screen_active());
+}
+
+bool board_get_portrait(void) { return s_port; }
+
+void board_set_portrait(bool on)                 /* goi trong khoa LVGL */
+{
+    if (on == s_port || !s_panel || !s_disp) return;
+    s_port = on;
+    esp_lcd_panel_swap_xy(s_panel, !on);
+    board_set_rotated(s_rot);
+    lv_display_set_resolution(s_disp, on ? LCD_V_RES : LCD_H_RES, on ? LCD_H_RES : LCD_V_RES);
     lv_obj_invalidate(lv_screen_active());
 }
 
@@ -193,8 +207,9 @@ static void touch_read_cb(lv_indev_t *indev, lv_indev_data_t *data)
     if (pressed) {
         if (x >= LCD_H_RES) x = LCD_H_RES - 1;
         if (y >= LCD_V_RES) y = LCD_V_RES - 1;
-        data->point.x = s_rot ? LCD_H_RES - 1 - x : x;
-        data->point.y = s_rot ? LCD_V_RES - 1 - y : y;
+        int lx = s_rot ? LCD_H_RES - 1 - x : x, ly = s_rot ? LCD_V_RES - 1 - y : y;
+        data->point.x = s_port ? LCD_V_RES - 1 - ly : lx;      /* doc: xoay 90 do toa do ngang */
+        data->point.y = s_port ? lx : ly;
     }
 }
 

@@ -1,0 +1,68 @@
+# Build app "EVCarHUD Nav" (thu muc android-nav/): app dan duong moi day ban do + vach tuyen len HUD P4.
+# Build khi day code app len nhanh dan duong (gom sua roi day 1 lan, khong build lat nhat) hoac bam tay.
+name: Build app Nav
+
+on:
+  push:
+    branches: [claude/project-thread-fdjrbp]
+    paths:
+      - "android-nav/**"
+      - ".github/workflows/android-nav.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: app-nav-thu
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-nav
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Build APK
+        env:
+          HUD_KEYSTORE_BASE64: ${{ secrets.HUD_KEYSTORE_BASE64 }}
+          HUD_KEYSTORE_PASSWORD: ${{ secrets.HUD_KEYSTORE_PASSWORD }}
+          HUD_KEY_ALIAS: ${{ secrets.HUD_KEY_ALIAS }}
+          HUD_KEY_PASSWORD: ${{ secrets.HUD_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          # co khoa trong Secrets thi ky bang khoa that (cai de len ban sau khong phai go), khong thi khoa debug
+          if [ -n "$HUD_KEYSTORE_BASE64" ]; then
+            echo "$HUD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            export HUD_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks"
+          fi
+          ./gradlew --no-daemon assembleRelease
+          rm -f "$RUNNER_TEMP/upload.jks"
+          SHORT=$(git rev-parse --short HEAD)
+          D=$(date +%Y%m%d)
+          cp app/build/outputs/apk/release/app-release.apk "../evcarhud-nav-0.1.${GITHUB_RUN_NUMBER}-$D.apk"
+          echo "APK=evcarhud-nav-0.1.${GITHUB_RUN_NUMBER}-$D.apk" >> "$GITHUB_ENV"
+          echo "SHORT=$SHORT" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evcarhud-nav-${{ env.SHORT }}
+          path: ${{ env.APK }}
+
+      - name: Cap nhat ban phat hanh "app-nav-thu"
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete app-nav-thu --yes --cleanup-tag || true
+          gh release create app-nav-thu "$APK" --target "$GITHUB_SHA" \
+            --title "App EVCarHUD Nav ($SHORT)" \
+            --notes "APK app dẫn đường mới (nhánh ${GITHUB_REF_NAME}, commit $SHORT). Cần HUD P4 có firmware màn bản đồ (4556d007)." --prerelease

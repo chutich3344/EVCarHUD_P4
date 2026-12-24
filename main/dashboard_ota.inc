@@ -40,7 +40,7 @@ static void ota_btn_cb(lv_event_t *e)
 
 static void ota_build(void)
 {
-    ota_scr = mk_fill(set_scr, 0, 0, UI_W, UI_H, 0);
+    ota_scr = mk_fill(set_scr, 0, 0, SET_W, SET_H, 0);
     lv_obj_set_style_bg_color(ota_scr, S_BG, 0);
     lv_obj_add_flag(ota_scr, LV_OBJ_FLAG_CLICKABLE);                /* chan cham xuong trang cai dat */
 
@@ -58,7 +58,7 @@ static void ota_build(void)
     l = mk_label(ota_scr, &ui_font_sm12, 58, 33, "EVCarHUD 3.5 · ESP32-P4 · OTA qua Wi-Fi");
     lv_obj_set_style_text_color(l, S_GREEN3, 0);
 
-    lv_obj_t *c = mk_card(ota_scr, 12, 60, UI_W - 24, 190, 16);
+    lv_obj_t *c = mk_card(ota_scr, 12, 60, SET_W - 24, 190, 16);
     lv_obj_set_style_bg_color(c, S_CARD, 0);
     lv_obj_set_style_border_color(c, S_BORDER, 0);
     ota_icon = mk_fill(c, 16, 16, 40, 40, 20);
@@ -73,19 +73,19 @@ static void ota_build(void)
     lv_obj_set_style_arc_color(ota_spin, S_BORDER, LV_PART_MAIN);
     lv_obj_set_style_arc_width(ota_spin, 5, LV_PART_INDICATOR);
     lv_obj_set_style_arc_color(ota_spin, S_GREEN2, LV_PART_INDICATOR);
-    ota_title = mk_label_w(c, &ui_font_txt20, 70, 16, UI_W - 24 - 2 - 70 - 14, LV_TEXT_ALIGN_LEFT);
+    ota_title = mk_label_w(c, SET_PORT ? &ui_font_txt16 : &ui_font_txt20, 70, 16, SET_W - 24 - 2 - 70 - 14, LV_TEXT_ALIGN_LEFT);
     lv_obj_set_style_text_color(ota_title, S_FG, 0);
-    ota_big = mk_label_w(c, &ui_font_dist24, 70, 46, UI_W - 24 - 2 - 70 - 14, LV_TEXT_ALIGN_LEFT);
+    ota_big = mk_label_w(c, &ui_font_dist24, 70, 46, SET_W - 24 - 2 - 70 - 14, LV_TEXT_ALIGN_LEFT);
     lv_obj_set_style_text_color(ota_big, S_GREEN2, 0);
-    ota_detail = mk_label_w(c, &ui_font_sm12, 70, 46, UI_W - 24 - 2 - 70 - 14, LV_TEXT_ALIGN_LEFT);
+    ota_detail = mk_label_w(c, &ui_font_sm12, 70, 46, SET_W - 24 - 2 - 70 - 14, LV_TEXT_ALIGN_LEFT);
     lv_obj_set_style_text_color(ota_detail, S_MUT, 0);
     lv_obj_set_style_text_line_space(ota_detail, 3, 0);
     lv_label_set_long_mode(ota_detail, LV_LABEL_LONG_WRAP);
-    ota_bar = mk_fill(c, 70, 150, UI_W - 24 - 2 - 70 - 14 - 56, 10, 5);
+    ota_bar = mk_fill(c, 70, 150, SET_W - 24 - 2 - 70 - 14 - 56, 10, 5);
     lv_obj_set_style_bg_color(ota_bar, S_TRACK, 0);
     ota_fill = mk_fill(ota_bar, 0, 0, 0, 10, 5);
     lv_obj_set_style_bg_color(ota_fill, S_GREEN, 0);
-    ota_pct = mk_label_w(c, &ui_font_txt16, UI_W - 24 - 2 - 14 - 50, 145, 50, LV_TEXT_ALIGN_RIGHT);
+    ota_pct = mk_label_w(c, &ui_font_txt16, SET_W - 24 - 2 - 14 - 50, 145, 50, LV_TEXT_ALIGN_RIGHT);
     lv_obj_set_style_text_color(ota_pct, S_FG, 0);
 
     for (int i = 0; i < 2; i++) {
@@ -143,11 +143,13 @@ void ui_ota_view(const ui_ota_view_t *v)
     const char *lab[2] = {v->btn_a, v->btn_b};
     ota_act[0] = v->btn_a ? v->act_a : 0;
     ota_act[1] = v->btn_b ? v->act_b : 0;
-    int n = (lab[0] != NULL) + (lab[1] != NULL), w = n == 2 ? (UI_W - 24 - 10) / 2 : UI_W - 24, x = 12;
-    for (int k = 1; k >= 0; k--) {                                  /* nut phu ben trai, nut chinh ben phai */
+    bool stk = SET_PORT;                                            /* 23/12 man doc: 2 nut xep chong, rong ca hang */
+    int n = (lab[0] != NULL) + (lab[1] != NULL), w = n == 2 && !stk ? (SET_W - 24 - 10) / 2 : SET_W - 24, x = 12, by = 262;
+    for (int k = stk ? 0 : 1; stk ? k <= 1 : k >= 0; k += stk ? 1 : -1) {   /* ngang: nut phu trai, chinh phai; doc: chinh tren */
         show(ota_btn[k], lab[k] != NULL);
         if (!lab[k]) continue;
-        lv_obj_set_pos(ota_btn[k], x, 262);
+        lv_obj_set_pos(ota_btn[k], stk ? 12 : x, stk ? by : 262);
+        by += 58;
         lv_obj_set_width(ota_btn[k], w);
         lv_label_set_text(ota_btn_l[k], lab[k]);
         lv_obj_center(ota_btn_l[k]);
