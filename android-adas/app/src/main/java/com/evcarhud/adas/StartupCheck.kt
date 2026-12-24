@@ -16,7 +16,7 @@ object StartupCheck {
     fun mode(ctx:Context,kind:String):String = when {
         kind=="phone" -> "Camera điện thoại · Internet mặc định"
         dual(ctx) -> "Wi-Fi riêng: thiết bị báo hỗ trợ · cần kiểm tra RTSP"
-        else -> "Giới hạn Dual STA · ưu tiên Wi-Fi camera + 4G/5G"
+        else -> "Máy không giữ được hai Wi-Fi · ưu tiên Wi-Fi camera + 4G/5G"
     }
     fun items(ctx:Context,kind:String,snap:Snap?):List<Item>{
         val wifi=ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -35,12 +35,11 @@ object StartupCheck {
             Item("Quyền Wi-Fi / GPS",if(loc&&nearby)"Đã cấp" else "Thiếu quyền",if(loc&&nearby)1 else 3),
             Item("Wi-Fi",if(wifi.isWifiEnabled)"Bật · $count mạng" else "Tắt",if(wifi.isWifiEnabled)1 else 2),
             Item("Internet",if(valid)"Đã xác thực" else "Chưa xác thực",if(valid)1 else 2),
-            Item("Dual STA",if(dual(ctx))"Android hỗ trợ" else "Android báo giới hạn",if(dual(ctx))1 else 2),
+            Item("Giữ hai Wi-Fi",if(dual(ctx))"Máy hỗ trợ" else "Máy báo không hỗ trợ",if(dual(ctx))1 else 2),
             Item("Nguồn camera",source,1),
             Item("Cấu hình",if(profile)"Có cấu hình" else "Chưa ghép nối",if(profile)1 else 2),
             Item("Khung hình",if(live)"Đang nhận" else "Chờ camera",if(live)1 else 2),
-            Item("AI Engine",if(snap!=null&&snap.hz>0)"${snap.hz} Hz · ${snap.backend}" else "Chờ / nghỉ",if(snap!=null&&snap.hz>0&&live)1 else 2),
-            Item("3D Engine","Tạm ẩn",2)
+            Item("AI Engine",if(snap!=null&&snap.hz>0)"${snap.hz} Hz · ${snap.backend}" else "Chờ / nghỉ",if(snap!=null&&snap.hz>0&&live)1 else 2)
         )
     }
     fun report(ctx:Context,kind:String,snap:Snap?)=items(ctx,kind,snap).joinToString("\n"){it.title+": "+it.detail}

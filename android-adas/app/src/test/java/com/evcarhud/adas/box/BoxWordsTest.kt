@@ -11,7 +11,7 @@ import org.junit.Test
 /** Câu và mức gửi sang box: việc gấp phải thắng tin thường. */
 class BoxWordsTest {
     private fun snap(level: Int = 0, ldw: Char = '-', lead: Float? = null, ai: Boolean = true, msg: String = "") =
-        Snap(if (ai) Op.Out() else null, null, 1.2f, 60f, ldw, null, lead, null, level, 5, 20, "NPU", 35f, 0, 0, msg, "", false, 0.0, 0.0, 0f, true)
+        Snap(if (ai) Op.Out() else null, null, 1.2f, 60f, ldw, null, lead, null, level, 5, 20, "NPU", 35f, 0, 0, msg, 0.0, 0.0, 0f, true)
 
     @Test fun urgentFirst() {
         assertEquals("Phanh! Xe phía trước" to 2, BoxFeed.words(snap(3, 'L', 6f).also { it.tl = 'R'; it.tlSec = 9 }))
