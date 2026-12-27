@@ -272,7 +272,7 @@ static void wf_key_cb(lv_event_t *e)
 }
 
 static int wf_kh = 42;                                            /* cao phim: doc 48 */
-int wf_kb_style = 1;                                              /* 27/12 doc: 1 QWERTY to full ngang, 2 luoi ABC 6 cot; 0 kieu cu */
+int wf_kb_style = 2;                                              /* 27/12 doc (anh chon 2): 1 QWERTY to full ngang, 2 luoi ABC 6 cot; 0 kieu cu */
 static lv_obj_t *wf_pop, *wf_pop_l;                               /* bong chu phong to khi cham phim */
 static const lv_font_t *wf_kf = &ui_font_txt20;
 
@@ -390,23 +390,28 @@ static void wf_build_keys(void)
     wf_key_join(W - JW, y, JW);
 }
 
-/* preview: gia lap cham giu 1 phim (hien bong phong to) */
-void ui_wifi_test_press(char c)
+/* preview: gia lap cham phim theo nhan ("h", "123", "ABC"...): up=false nhan giu (hien bong), up=true tha (go phim) */
+void ui_wifi_test_key(const char *lab, bool up)
 {
     if (!wf_keys) return;
     uint32_t n = lv_obj_get_child_count(wf_keys);
     for (uint32_t i = 0; i < n; i++) {
         lv_obj_t *o = lv_obj_get_child(wf_keys, (int32_t)i);
         lv_obj_t *l = lv_obj_get_child(o, 0);
-        if (!l || !lv_obj_check_type(l, &lv_label_class)) continue;
-        const char *t = lv_label_get_text(l);
-        if (t[0] == c && !t[1]) {
+        if (!l || !lv_obj_check_type(l, &lv_label_class) || strcmp(lv_label_get_text(l), lab)) continue;
+        if (!up) {
             lv_obj_add_state(o, LV_STATE_PRESSED);
             lv_obj_send_event(o, LV_EVENT_PRESSED, NULL);
-            return;
+        } else {
+            lv_obj_remove_state(o, LV_STATE_PRESSED);
+            lv_obj_send_event(o, LV_EVENT_RELEASED, NULL);
+            lv_obj_send_event(o, LV_EVENT_CLICKED, NULL);              /* co the dung lai ban phim (xoa o) -> de cuoi */
         }
+        return;
     }
 }
+void ui_wifi_test_press(char c) { char t[2] = {c, 0}; ui_wifi_test_key(t, false); }
+void ui_wifi_test_show(bool on) { wf_show = on; wf_render_pass(); }
 
 static void wf_eye_cb(lv_event_t *e) { (void)e; wf_show = !wf_show; wf_render_pass(); }
 

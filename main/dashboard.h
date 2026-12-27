@@ -111,7 +111,9 @@ void ui_wifi_fail_hint(const char *hint);              /* ly do lan ket noi Wi-F
 void ui_wifi_scan_done(const ui_wifi_ap_t *aps, int n);
 void ui_open_wifi(void);
 void ui_wifi_test_pass(const char *ssid, const char *pwd, bool err);   /* chi de chup anh xem truoc */
-void ui_wifi_test_press(char c);                                     /* preview: cham giu 1 phim */
+void ui_wifi_test_press(char c);
+void ui_wifi_test_key(const char *lab, bool up);
+void ui_wifi_test_show(bool on);                                     /* preview: cham giu 1 phim */
 extern int wf_kb_style;                                            /* 27/12 kieu ban phim Wi-Fi doc */
 void ui_wifi_test_join(void);
 enum { UI_WX_NONE = 0, UI_WX_SUN, UI_WX_CLOUD, UI_WX_RAIN, UI_WX_STORM, UI_WX_FOG };

@@ -187,6 +187,29 @@ int main(int argc, char **argv)
         snprintf(p, sizeof p, "%s/wfd_7_ve_cai_dat.bmp", dir); save_bmp(p);
         exit(0);
     }
+    if (getenv("KBVID")) {                          /* 27/12: clip ban phim Wi-Fi doc: go chu, 123 -> so, ABC -> chu */
+        board_set_portrait(true);
+        if (getenv("WFKB")) wf_kb_style = atoi(getenv("WFKB"));
+        ui_open_wifi();
+        run(200);
+        ui_wifi_test_pass("Cafe Highlands", "", false);
+        ui_wifi_test_show(true);
+        run(300);
+        static const char *const seq[] = {"e", "v", "c", "a", "r", "123", "2", "0", "2", "6", "@", "ABC", "h", "u", "d"};
+        int fr = 0;
+        for (int k = 0; k < 6; k++) { snprintf(p, sizeof p, "%s/kb_%03d.bmp", dir, fr++); save_bmp(p); }
+        for (size_t i = 0; i < sizeof seq / sizeof seq[0]; i++) {
+            ui_wifi_test_key(seq[i], false);
+            run(40);
+            for (int k = 0; k < 4; k++) { snprintf(p, sizeof p, "%s/kb_%03d.bmp", dir, fr++); save_bmp(p); }
+            ui_wifi_test_key(seq[i], true);
+            run(40);
+            int hold = (seq[i][1] ? 8 : 3);
+            for (int k = 0; k < hold; k++) { snprintf(p, sizeof p, "%s/kb_%03d.bmp", dir, fr++); save_bmp(p); }
+        }
+        for (int k = 0; k < 10; k++) { snprintf(p, sizeof p, "%s/kb_%03d.bmp", dir, fr++); save_bmp(p); }
+        exit(0);
+    }
     if (getenv("ARRDOC")) {                         /* 23/12: man "Ban da den noi" khi HUD doc */
         board_set_portrait(true);
         ui_set_signal(true); ui_set_phone(true); ui_set_waze(true);
