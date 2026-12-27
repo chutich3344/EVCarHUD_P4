@@ -298,6 +298,17 @@ int main(int argc, char **argv)
             for (int i = 0; i < 12; i++) run(100);
             snprintf(p, sizeof p, "%s/drv_%d.bmp", dir, f); save_bmp(p);
         }
+        /* 27/12: Waze Mod moi gui den giao thong phia truoc (alr 75 + met) */
+        for (int f = 0; f < 3; f++) {
+            ui_set_speed(f == 2 ? 38 : 46);
+            if (f == 0) { ui_set_nav(true, 3, 320, 0, "Nguyễn Thị Minh Khai", 0); ui_set_route("09:58", 5900, 15); ui_set_lanes(ld, ls, 4); }
+            else if (f == 1) { ui_set_nav(true, 3, 320, 0, "Nguyễn Thị Minh Khai", 0); ui_set_lanes(ld, ls, 0); }
+            else ui_set_nav(false, 0, 0, 0, "", 0);
+            ui_alert_t al[2] = {{75, f == 2 ? 90 : 140, -1, 0}, {2, 600, -1, 0}};
+            ui_set_alerts(al, f == 1 ? 2 : 1);
+            for (int i = 0; i < 12; i++) run(100);
+            snprintf(p, sizeof p, "%s/drv_w%d.bmp", dir, f); save_bmp(p);
+        }
         /* 23/12: du tru den giao thong (T1 app LANE) + khoang cach xe truoc (xADAS) tren man doc */
         for (int f = 0; f < 3; f++) {
             ui_set_speed(f == 0 ? 0 : f == 1 ? 36 : 44);
@@ -449,12 +460,12 @@ int main(int argc, char **argv)
             ui_alert_t al[][2] = {
                 {{2, 350, -1, 0}}, {{1, 600, -1, 0}}, {{3, 180, -1, 0}}, {{5, 900, -1, 0}},
                 {{6, 1200, -1, 7}}, {{8, 2100, 50, 0}}, {{14, 450, -1, 0}}, {{56, 120, -1, 0}},
-                {{2, 350, -1, 0}, {6, 1500, -1, 5}},
+                {{2, 350, -1, 0}, {6, 1500, -1, 5}}, {{75, 150, -1, 0}},
             };
             const char *nm[] = {"camera_toc_do", "canh_sat", "camera_den_do", "tai_nan", "ket_xe", "doi_toc_do",
-                                "cong_truong", "go_giam_toc", "hai_canh_bao"};
+                                "cong_truong", "go_giam_toc", "hai_canh_bao", "den_giao_thong"};
             ui_set_speed_limit(60);
-            for (int i = 0; i < 9; i++) {
+            for (int i = 0; i < 10; i++) {
                 ui_set_alerts(NULL, 0);
                 for (int k = 0; k < 10; k++) { nm_pos(0, -300, 0, 46, 0, 0); run(100); }
                 for (int k = 0; k < 30; k++) {
