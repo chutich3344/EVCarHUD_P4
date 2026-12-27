@@ -152,6 +152,7 @@ int main(int argc, char **argv)
     navmap_init();                                 /* 22/12 man ban do (tren board: main.c) */
     if (getenv("WFDOC")) {                          /* 23/12: Cai dat > Ket noi > Wi-Fi khi HUD doc -> wfd_*.bmp */
         board_set_portrait(true);
+        if (getenv("WFKB")) wf_kb_style = atoi(getenv("WFKB"));
         ui_set_source(UI_SRC_WAZE);
         ui_set_mac("B0:A6:04:98:40:82");
         ui_wifi_set_state(UI_WIFI_CONNECTED, "iPhone của Kevin");
@@ -173,6 +174,9 @@ int main(int argc, char **argv)
         ui_wifi_test_pass("Cafe Highlands", "evcar2026", false);
         run(300);
         snprintf(p, sizeof p, "%s/wfd_4_mat_khau.bmp", dir); save_bmp(p);
+        ui_wifi_test_press('h');
+        run(100);
+        snprintf(p, sizeof p, "%s/wfd_4b_cham_phim.bmp", dir); save_bmp(p);
         ui_wifi_test_join();
         run(400);
         snprintf(p, sizeof p, "%s/wfd_5_dang_noi.bmp", dir); save_bmp(p);

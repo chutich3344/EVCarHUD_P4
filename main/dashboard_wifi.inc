@@ -272,6 +272,28 @@ static void wf_key_cb(lv_event_t *e)
 }
 
 static int wf_kh = 42;                                            /* cao phim: doc 48 */
+int wf_kb_style = 1;                                              /* 27/12 doc: 1 QWERTY to full ngang, 2 luoi ABC 6 cot; 0 kieu cu */
+static lv_obj_t *wf_pop, *wf_pop_l;                               /* bong chu phong to khi cham phim */
+static const lv_font_t *wf_kf = &ui_font_txt20;
+
+static void wf_pop_cb(lv_event_t *e)
+{
+    lv_obj_t *o = lv_event_get_target(e);
+    int k = (int)(intptr_t)lv_event_get_user_data(e);
+    if (!wf_pop) return;
+    if (lv_event_get_code(e) != LV_EVENT_PRESSED || k < 33) { lv_obj_add_flag(wf_pop, LV_OBJ_FLAG_HIDDEN); return; }
+    char t[2] = {(char)k, 0};
+    lv_label_set_text(wf_pop_l, t);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    int w = 56, h = 68, x = (a.x1 + a.x2) / 2 - w / 2, y = a.y1 - h - 4;
+    if (x < 2) x = 2;
+    if (x + w > WF_W - 2) x = WF_W - 2 - w;
+    lv_obj_set_pos(wf_pop, x, y);
+    lv_obj_clear_flag(wf_pop, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(wf_pop);
+}
+
 static lv_obj_t *wf_key(int x, int y, int w, const char *txt, const lv_font_t *f, int code)
 {
     lv_obj_t *o = mk_card(wf_keys, x, y, w, wf_kh, 8);
@@ -280,10 +302,63 @@ static lv_obj_t *wf_key(int x, int y, int w, const char *txt, const lv_font_t *f
     lv_obj_set_style_bg_color(o, lv_color_hex(0x7A4535), LV_STATE_PRESSED);
     lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(o, wf_key_cb, LV_EVENT_CLICKED, (void *)(intptr_t)code);
+    if (wf_kb_style && WF_PORT && code > 32) {
+        lv_obj_add_event_cb(o, wf_pop_cb, LV_EVENT_PRESSED, (void *)(intptr_t)code);
+        lv_obj_add_event_cb(o, wf_pop_cb, LV_EVENT_RELEASED, (void *)(intptr_t)code);
+        lv_obj_add_event_cb(o, wf_pop_cb, LV_EVENT_PRESS_LOST, (void *)(intptr_t)code);
+    }
     lv_obj_t *l = mk_label(o, f, 0, 0, txt);
     lv_obj_set_style_text_color(l, lv_color_white(), 0);
     lv_obj_center(l);
     return o;
+}
+
+static void wf_key_shift(int x, int y, int w)
+{
+    lv_obj_t *o = wf_key(x, y, w, LV_SYMBOL_UP, &lv_font_montserrat_14, WK_SHIFT);
+    if (wf_shift && !wf_num) {
+        lv_obj_set_style_bg_color(o, S_ON_BG, 0);
+        lv_obj_set_style_border_color(o, S_GREEN, 0);
+    }
+}
+
+static void wf_key_char(int x, int y, int w, char c)
+{
+    if (wf_shift && !wf_num && c >= 'a' && c <= 'z') c = (char)(c - 32);
+    char t[2] = {c, 0};
+    wf_key(x, y, w, t, wf_kf, (unsigned char)c);
+}
+
+static void wf_key_join(int x, int y, int w)
+{
+    lv_obj_t *j = wf_key(x, y, w, "Kết nối", &ui_font_txt16, WK_JOIN);
+    lv_obj_set_style_bg_color(j, lv_color_hex(0xFF5A46), 0);
+    lv_obj_set_style_border_color(j, S_GREEN, 0);
+    lv_obj_set_style_bg_color(j, S_GREEN, LV_STATE_PRESSED);
+}
+
+/* 27/12 PA 2: luoi chu cai 6 cot (phim ~48x50, gap doi QWERTY) */
+static void wf_build_grid(void)
+{
+    static const char *const AB[5] = {"abcdef", "ghijkl", "mnopqr", "stuvwx", "yz.-_@"};
+    static const char *const NU[5] = {"123456", "7890@#", "$&+()/", ".,?!:;", "'\"*=%~"};
+    const int W = WF_W - 8, G = 4, KW = (W - 5 * G) / 6, KH = 50, RH = KH + 5;
+    const int X = (W - (6 * KW + 5 * G)) / 2;
+    wf_kh = KH;
+    wf_kf = &ui_font_txt26;
+    lv_obj_set_pos(wf_keys, 4, WF_H - 6 - 6 * KH - 5 * 5);
+    lv_obj_set_size(wf_keys, W, 6 * KH + 5 * 5);
+    for (int r = 0; r < 5; r++) {
+        const char *s = wf_num ? NU[r] : AB[r];
+        for (int i = 0; i < 6; i++) wf_key_char(X + i * (KW + G), r * RH, KW, s[i]);
+    }
+    int y = 5 * RH, x = X, JW = 2 * KW;
+    wf_key(x, y, KW, wf_num ? "ABC" : "123", &ui_font_txt14, WK_NUM); x += KW + G;
+    wf_key_shift(x, y, KW); x += KW + G;
+    int SPW = W - X - x - KW - JW - 2 * G;
+    wf_key(x, y, SPW, "cách", &ui_font_sm12, ' '); x += SPW + G;
+    wf_key(x, y, KW, LV_SYMBOL_BACKSPACE, &lv_font_montserrat_14, WK_DEL); x += KW + G;
+    wf_key_join(x, y, W - X - x);
 }
 
 static void wf_build_keys(void)
@@ -292,37 +367,45 @@ static void wf_build_keys(void)
     static const char *const NU[3] = {"1234567890", "@#$_&-+()/", ".,?!:;'"};
     lv_obj_clean(wf_keys);
     const bool P = WF_PORT;
-    int W = WF_W - 24, G = P ? 4 : 5, KW = P ? (W - 9 * G) / 10 : 41, KH = P ? 48 : 42, RH = KH + 6, SW = P ? 40 : 62;
+    if (P && wf_kb_style == 2) { wf_build_grid(); return; }
+    const bool BIG = P && wf_kb_style == 1;                       /* 27/12 PA 1: QWERTY full ngang, phim cao 62, chu 26 */
+    int W = BIG ? WF_W - 8 : WF_W - 24, G = BIG ? 3 : P ? 4 : 5, KW = P ? (W - 9 * G) / 10 : 41;
+    int KH = BIG ? 62 : P ? 48 : 42, RH = KH + (BIG ? 5 : 6), SW = BIG ? 46 : P ? 40 : 62;
     wf_kh = KH;
+    wf_kf = BIG ? &ui_font_txt26 : &ui_font_txt20;
+    lv_obj_set_pos(wf_keys, BIG ? 4 : 12, WF_H - (BIG ? 6 : 10) - 4 * KH - 3 * (RH - KH));
+    lv_obj_set_size(wf_keys, W, 4 * KH + 3 * (RH - KH));
     for (int r = 0; r < 3; r++) {
         const char *s = wf_num ? NU[r] : LO[r];
         int n = (int)strlen(s), row = n * KW + (n - 1) * G + (r == 2 ? 2 * (SW + G) : 0);
         int x = (W - row) / 2, y = r * RH;
-        if (r == 2) {
-            lv_obj_t *o = wf_key(x, y, SW, LV_SYMBOL_UP, &lv_font_montserrat_14, WK_SHIFT);
-            if (wf_shift && !wf_num) {
-                lv_obj_set_style_bg_color(o, S_ON_BG, 0);
-                lv_obj_set_style_border_color(o, S_GREEN, 0);
-            }
-            x += SW + G;
-        }
-        for (int i = 0; i < n; i++) {
-            char c = s[i];
-            if (wf_shift && !wf_num && c >= 'a' && c <= 'z') c = (char)(c - 32);
-            char t[2] = {c, 0};
-            wf_key(x, y, KW, t, &ui_font_txt20, (unsigned char)c);
-            x += KW + G;
-        }
+        if (r == 2) { wf_key_shift(x, y, SW); x += SW + G; }
+        for (int i = 0; i < n; i++) { wf_key_char(x, y, KW, s[i]); x += KW + G; }
         if (r == 2) wf_key(x, y, SW, LV_SYMBOL_BACKSPACE, &lv_font_montserrat_14, WK_DEL);
     }
     int y = 3 * RH;
-    int NW = P ? 58 : 72, JW = P ? 104 : 130;
+    int NW = BIG ? 64 : P ? 58 : 72, JW = BIG ? 112 : P ? 104 : 130;
     wf_key(0, y, NW, wf_num ? "ABC" : "123", &ui_font_txt14, WK_NUM);
     wf_key(NW + G, y, W - NW - JW - 2 * G, "dấu cách", &ui_font_sm12, ' ');
-    lv_obj_t *j = wf_key(W - JW, y, JW, "Kết nối", &ui_font_txt16, WK_JOIN);
-    lv_obj_set_style_bg_color(j, lv_color_hex(0xFF5A46), 0);
-    lv_obj_set_style_border_color(j, S_GREEN, 0);
-    lv_obj_set_style_bg_color(j, S_GREEN, LV_STATE_PRESSED);
+    wf_key_join(W - JW, y, JW);
+}
+
+/* preview: gia lap cham giu 1 phim (hien bong phong to) */
+void ui_wifi_test_press(char c)
+{
+    if (!wf_keys) return;
+    uint32_t n = lv_obj_get_child_count(wf_keys);
+    for (uint32_t i = 0; i < n; i++) {
+        lv_obj_t *o = lv_obj_get_child(wf_keys, (int32_t)i);
+        lv_obj_t *l = lv_obj_get_child(o, 0);
+        if (!l || !lv_obj_check_type(l, &lv_label_class)) continue;
+        const char *t = lv_label_get_text(l);
+        if (t[0] == c && !t[1]) {
+            lv_obj_add_state(o, LV_STATE_PRESSED);
+            lv_obj_send_event(o, LV_EVENT_PRESSED, NULL);
+            return;
+        }
+    }
 }
 
 static void wf_eye_cb(lv_event_t *e) { (void)e; wf_show = !wf_show; wf_render_pass(); }
@@ -408,6 +491,17 @@ static void wf_build(void)
     lv_obj_set_style_text_color(wf_eye_l, S_GREEN3, 0);
     lv_obj_center(wf_eye_l);
     wf_keys = mk_box(p, 12, WF_H - 10 - 4 * KH - 3 * 6, WF_W - 24, 4 * KH + 3 * 6);
+    wf_pop = NULL;
+    if (WF_PORT && wf_kb_style) {                                 /* 27/12 bong phong to chu khi cham phim */
+        wf_pop = mk_card(p, 0, 0, 56, 68, 12);
+        lv_obj_set_style_bg_color(wf_pop, lv_color_hex(0x3A4160), 0);
+        lv_obj_set_style_border_color(wf_pop, S_GREEN, 0);
+        lv_obj_set_style_border_width(wf_pop, 2, 0);
+        wf_pop_l = mk_label(wf_pop, &ui_font_txt26, 0, 0, "");
+        lv_obj_set_style_text_color(wf_pop_l, lv_color_white(), 0);
+        lv_obj_center(wf_pop_l);
+        lv_obj_add_flag(wf_pop, LV_OBJ_FLAG_HIDDEN);
+    }
     wf_build_keys();
 
     /* dang ket noi */
