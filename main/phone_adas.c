@@ -85,6 +85,7 @@ bool phone_nav_parse(const char *s, size_t n, phone_nav_t *p)
 #include "obstacle_ui.h"
 #include "adas_feed.h"
 #include "dashboard_hlp.h"
+#include "navmap.h"
 
 static const char *TAG = "lan_dt";
 static unsigned s_cnt;
@@ -100,9 +101,11 @@ void phone_adas_on_write(const char *s, size_t n)
         if (nv.turn != d_turn) { d_turn = nv.turn; ESP_LOGI(TAG, "%.*s", (int)n, s); }
         board_ui_lock();
         ui_phone_nav(nv.on, nv.turn, nv.dist_m, nv.exit_n, nv.remain_m, nv.remain_min, nv.eta, nv.street);
+        navmap_d1(nv.on, nv.turn, nv.dist_m, nv.exit_n, nv.remain_m, nv.remain_min, nv.eta, nv.street);   /* 22/12 man ban do */
         board_ui_unlock();
         return;
     }
+    if (navmap_on_text(s, n)) return;                              /* 22/12: E1 canh bao, N1 thong bao, L2 lan tu cam (app EVCarHUD Nav) */
     if (n >= 4 && n < 32 && strncmp(s, "K1|", 3) == 0) {          /* "K1|unix|tz phut": gio dien thoai (app LANE, khi noi + 1 phut/lan) */
         char b[32];
         memcpy(b, s, n);

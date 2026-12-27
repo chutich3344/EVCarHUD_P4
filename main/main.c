@@ -29,6 +29,7 @@
 #include "ai.h"
 #include "usb_cam.h"
 #include "obstacle_ui.h"
+#include "navmap.h"
 #include "cloud_log.h"
 #include <sys/time.h>
 #include <time.h>
@@ -189,6 +190,7 @@ static void splash(void)
     bool bn = boot_is_night();
     board_ui_lock();
     ui_set_boot_night(bn);
+    board_set_portrait(settings_get_portrait());             /* 23/12: HUD gan doc -> man khoi dong doc luon */
     lv_screen_load(ui_splash_create(ad ? ad->version : "", settings_get_source()));
     board_ui_unlock();
     board_set_backlight(bn ? CONFIG_EVCARHUD_BL_NIGHT : CONFIG_EVCARHUD_BL_DAY);
@@ -278,6 +280,7 @@ void app_main(void)
         ui_set_version(ad ? ad->version : "");
     }
     obstacle_ui_init();                                      /* o canh bao xe truoc: camera USB + xADAS (BLE) */
+    navmap_init();                                           /* 22/12: man ban do dan duong + lan tu cam (app EVCarHUD Nav) */
     link_init();                                             /* bo giai ma HLP + chon duong truyen */
     hlp_dash_set_clock_hook(on_clock);
     clock_boot();
@@ -295,7 +298,9 @@ void app_main(void)
     if (!demo) ble_link_start();                             /* cho Waze Mod ket noi qua Bluetooth LE */
     ota_start();                                             /* cap nhat OTA: xac nhan ban moi, man Cap nhat firmware */
     wifi_link_start();                                       /* Wi-Fi da luu: gio NTP + thoi tiet */
+#if CONFIG_EVCARHUD_AI
     ai_start();                                              /* tro ly Mi Mi: nut micro (can Wi-Fi + loa) */
+#endif                                                       /* 22/12: Mi Mi tam an (Kconfig EVCARHUD_AI) */
     usb_cam_start();                                         /* camera USB (thu nghiem): xem truoc + FPS */
     lv_mem_psram_link();
 #if CONFIG_EVCARHUD_LDR

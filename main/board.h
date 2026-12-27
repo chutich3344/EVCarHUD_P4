@@ -10,6 +10,8 @@ bool board_ui_lock(void);                    /* moi thao tac LVGL ngoai task LVG
 void board_ui_unlock(void);
 void board_set_rotated(bool on);             /* xoay hinh + cam ung 180 do (khong luu: main.c luu NVS) */
 bool board_get_rotated(void);
+void board_set_portrait(bool on);            /* 22/12: man doc 320x480 (chi man ban do/lan dung); off: ngang 480x320 */
+bool board_get_portrait(void);
 const char *board_lcd_name(void);            /* "ST7796" */
 void board_set_backlight(int percent);       /* 0..100 */
 void board_set_led(bool r, bool g, bool b);  /* board P4 khong co LED RGB: ham rong */
