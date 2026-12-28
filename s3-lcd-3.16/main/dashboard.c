@@ -77,8 +77,6 @@ typedef struct {
 } route_t;
 static route_t r_app, r_lane;               /* Waze / GOFA; app LANE (goi D1) */
 static uint32_t lane_nav_tick;
-static int bar_turn = -1, bar_start;        /* thanh tien do toi cho re */
-static char bar_street[96];
 static uint8_t ln_dir[LN_MAX], ln_sel[LN_MAX];
 static int ln_n;
 static char tl_col;
@@ -102,8 +100,8 @@ static lv_obj_t *t_poi[2], *t_poi_ic[2], *t_poi_l[2];                    /* cao 
 /* the toc do + bien */
 static lv_obj_t *c_sp, *s_num, *s_kmh, *c_sg, *ring, *ring_l, *minr, *minr_l;
 /* the re */
-static lv_obj_t *c_tc, *n_arr, *n_exit, *n_num, *n_unit, *n_next_box, *n_next, *n_bar, *n_fill, *n_st, *n_div;
-static lv_obj_t *n_v[3], *n_l[3], *n_ln[LN_MAX], *n_ln_im[LN_MAX][8];
+static lv_obj_t *c_tc, *n_arr, *n_exit, *n_num, *n_unit, *n_next, *n_st, *n_info;
+static lv_obj_t *n_ln[LN_MAX], *n_ln_im[LN_MAX][8];
 /* o canh bao */
 typedef struct {
     lv_obj_t *box, *img, *lab, *num, *unit, *name, *house, *lamp[3];
@@ -535,19 +533,9 @@ static void build_drive(void)
     n_exit = mk_label(c_tc, &ui_font_txt26, 0, 0, "");
     n_num = mk_label(c_tc, &ui_font_num76, 0, 0, "");
     n_unit = mk_label(c_tc, &ui_font_txt26, 0, 0, "");
-    n_next_box = mk_fill(c_tc, iw - 66, 10, 56, 56, 12);
-    n_next = mk_image(n_next_box, 6, 6, 44 * 256 / 64);
-    n_bar = mk_fill(c_tc, 16, 132, iw - 32, 8, 4);
-    n_fill = mk_fill(n_bar, 0, 0, 8, 8, 4);
-    n_st = mk_label_w(c_tc, &ui_font_txt26, 16, 150, iw - 32, LV_TEXT_ALIGN_LEFT);
-    n_div = mk_fill(c_tc, 16, 194, iw - 32, 2, 0);
-    static const char *const lb[3] = {"giờ đến", "còn lại", "thời gian"};
-    for (int i = 0; i < 3; i++) {
-        int cw = (iw - 16) / 3;
-        n_v[i] = mk_label_w(c_tc, &ui_font_txt26, 8 + i * cw, 202, cw, LV_TEXT_ALIGN_CENTER);
-        n_l[i] = mk_label_w(c_tc, &ui_font_txt16, 8 + i * cw, 236, cw, LV_TEXT_ALIGN_CENTER);
-        lv_label_set_text(n_l[i], lb[i]);
-    }
+    n_st = mk_label_w(c_tc, &ui_font_txt26, 16, 0, iw - 32, LV_TEXT_ALIGN_LEFT);
+    n_next = mk_image(c_tc, iw - 16 - 40, 0, 40 * 256 / 64);
+    n_info = mk_label_w(c_tc, &ui_font_txt20, 16, 208, iw - 32, LV_TEXT_ALIGN_LEFT);
     static const lv_image_dsc_t *const LA[8] = {&arrow_straight, &arrow_slight_left, &arrow_left, &arrow_sharp_left,
                                                 &arrow_slight_right, &arrow_right, &arrow_sharp_right, &arrow_uturn};
     for (int i = 0; i < LN_MAX; i++) {
@@ -710,77 +698,59 @@ static void render_lanes(bool on)
     }
 }
 
+/* O dan duong: chi 3 dong de liec la hieu: mui ten + khoang cach, ten duong, gio den + quang duong con lai.
+ * Co hang lan thi hang lan thay dong cuoi. Mui ten re tiep theo chi hien khi sap re (NEXT_M), o cuoi dong ten duong. */
+#define NEXT_M 300
 static void render_turn(void)
 {
     const route_t *r = route();
     int iw = TC_W - 4;
+    bool lanes = ln_n > 0 && !r_lane.on;
+    char b[48] = "", num[12];
+    const char *u;
     bcol(c_tc, P->card);
     lcol(c_tc, P->line);
     img(n_arr, arrow_for_turn(r->turn), 128);
-    lv_obj_set_pos(n_arr, 12, 0);
+    lv_obj_set_pos(n_arr, 12, lanes ? 4 : 12);
     icol(n_arr, P->arrow);
-    char b[32], num[12];
-    const char *u;
+
     show(n_exit, r->exit_n > 0);
     if (r->exit_n > 0) {                                           /* vong xuyen: loi ra so may */
         snprintf(b, sizeof b, "Lối %d", r->exit_n % 100);
         txt(n_exit, b);
         tcol(n_exit, P->fg);
-        lv_obj_set_pos(n_exit, iw - 12 - text_w(b, &ui_font_txt26), 12);
-    }
-    const lv_image_dsc_t *nx = r->turn2 && r->exit_n <= 0 ? arrow_for_turn(r->turn2) : NULL;
-    show(n_next_box, nx != NULL);
-    if (nx) {                                                      /* re tiep theo */
-        img(n_next, nx, 44);
-        icol(n_next, P->fg);
-        bcol(n_next_box, P->card2);
+        lv_obj_set_pos(n_exit, iw - 16 - text_w(b, &ui_font_txt26), 12);
     }
     fmt_dist(num, sizeof num, &u, r->dist);
-    if (num[0]) num_unit(n_num, n_unit, num, u, &ui_font_num76, &ui_font_txt26, 148, -1, nx || r->exit_n > 0 ? 118 : 96, P->fg);
+    if (num[0]) num_unit(n_num, n_unit, num, u, &ui_font_num76, &ui_font_txt26, 156, -1, (lanes ? 98 : 106) + (r->exit_n > 0 ? 14 : 0), P->fg);
     else { show(n_num, false); show(n_unit, false); }
-
-    bool lanes = ln_n > 0 && !r_lane.on;
-    /* thanh tien do: tinh tu luc thay luot re moi (doi huong, doi duong, hoac khoang cach tang lai) */
-    if (r->turn != bar_turn || strcmp(r->street, bar_street) || r->dist > bar_start) {
-        bar_turn = r->turn;
-        bar_start = r->dist;
-        snprintf(bar_street, sizeof bar_street, "%s", r->street);
-    }
-    show(n_bar, !lanes && r->dist >= 0);
-    if (!lanes && r->dist >= 0) {
-        bcol(n_bar, P->card2);
-        bcol(n_fill, P->arrow);
-        int fw = bar_start > 0 ? (int)((int64_t)(iw - 32) * (bar_start - r->dist) / bar_start) : 0;
-        lv_obj_set_width(n_fill, fw < 8 ? 8 : fw);
-    }
     render_lanes(lanes);
 
-    bool eta = r->eta[0] || r->rm > 0;
-    const char *st = r->street[0] ? r->street : "Đang dẫn đường";
-    lv_obj_set_y(n_st, lanes ? 200 : eta ? 150 : 176);
-    txt(n_st, st);
-    tcol(n_st, P->fg);
-    char v[3][16] = {"--:--", "--", "--"};
-    if (r->eta[0]) snprintf(v[0], sizeof v[0], "%s", r->eta);
-    else if (clk_h >= 0 && r->rmin > 0) {                          /* chi co thoi gian con lai: gio den = gio + phut */
-        int t = (clk_h * 60 + clk_m + r->rmin) % 1440;
-        snprintf(v[0], sizeof v[0], "%02d:%02d", t / 60, t % 60);
-    }
     fmt_dist(num, sizeof num, &u, r->rm > 0 ? r->rm : -1);
-    if (num[0]) snprintf(v[1], sizeof v[1], "%s %s", num, u);
-    if (r->rmin >= 60) snprintf(v[2], sizeof v[2], "%dg%02d", r->rmin / 60 % 100, r->rmin % 60);
-    else if (r->rmin > 0) snprintf(v[2], sizeof v[2], "%d phút", r->rmin);
-    show(n_div, eta && !lanes);
-    bcol(n_div, P->line);
-    for (int i = 0; i < 3; i++) {                                  /* co hang lan: gio den gon mot dong, bo nhan */
-        show(n_v[i], eta);
-        show(n_l[i], eta && !lanes);
-        fnt(n_v[i], lanes ? &ui_font_txt20 : &ui_font_txt26);
-        lv_obj_set_y(n_v[i], lanes ? 233 : 202);
-        txt(n_v[i], v[i]);
-        tcol(n_v[i], P->route);
-        tcol(n_l[i], P->dim);
+    int t = clk_h >= 0 && r->rmin > 0 ? (clk_h * 60 + clk_m + r->rmin) % 1440 : -1;   /* chi co thoi gian con lai: tu tinh gio den */
+    b[0] = 0;
+    if (r->eta[0]) snprintf(b, sizeof b, "Đến %s", r->eta);
+    else if (t >= 0) snprintf(b, sizeof b, "Đến %02d:%02d", t / 60, t % 60);
+    if (num[0]) {
+        size_t k = strlen(b);
+        snprintf(b + k, sizeof b - k, k ? "  ·  %s %s" : "Còn %s %s", num, u);
     }
+    show(n_info, b[0] && !lanes);
+    txt(n_info, b);
+    tcol(n_info, P->dim);
+
+    const lv_image_dsc_t *nx = r->turn2 && r->exit_n <= 0 && r->dist >= 0 && r->dist <= NEXT_M ? arrow_for_turn(r->turn2) : NULL;
+    int y = lanes ? 212 : b[0] ? 162 : 178;
+    show(n_next, nx != NULL);
+    if (nx) {                                                      /* re tiep theo */
+        img(n_next, nx, 40);
+        icol(n_next, P->dim);
+        lv_obj_set_y(n_next, y + (ui_font_txt26.line_height - 40) / 2);
+    }
+    lv_obj_set_width(n_st, iw - 32 - (nx ? 52 : 0));
+    lv_obj_set_y(n_st, y);
+    txt(n_st, r->street[0] ? r->street : "Đang dẫn đường");
+    tcol(n_st, P->fg);
 }
 
 static void render_standby(void)
