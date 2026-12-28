@@ -107,7 +107,7 @@ input.q{width:100%;min-height:46px;border-radius:14px;background:rgba(255,255,25
 .simg button.on{background:var(--acc);color:#04210F}
 .recenter{position:absolute;right:12px;bottom:calc(230px + env(safe-area-inset-bottom));width:52px;height:52px;font-size:24px;color:#5CB8FF;background:rgba(11,13,20,.88);border:2px solid #2F9BFF}
 .mini.est{border-color:#8A93A3;color:#333}
-#scrim{position:fixed;left:0;right:0;top:0;height:calc(56px + env(safe-area-inset-top));background:linear-gradient(rgba(11,13,20,.9),rgba(11,13,20,0));pointer-events:none;z-index:5}
+#scrim{position:fixed;left:0;right:0;top:0;height:calc(56px + env(safe-area-inset-top));background:linear-gradient(rgba(11,13,20,.9),rgba(11,13,20,0));pointer-events:none}
 .banner{position:absolute;left:16px;right:16px;top:40%;padding:16px;text-align:center;font-size:20px;font-weight:800;border-radius:20px;background:rgba(18,22,30,.95);border:2px solid var(--acc);display:none;z-index:9}
 .banner.on{display:block}
 .toast{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);background:#000c;padding:10px 16px;border-radius:20px;font-size:14px;display:none;z-index:10;max-width:90%}
@@ -379,6 +379,8 @@ function darkify(){
       map.setPaintProperty(l.id,'fill-extrusion-height',['min',38,['*',['coalesce',['get','render_height'],['get','height'],6],.8]]);
       map.setPaintProperty(l.id,'fill-extrusion-opacity',.85)}
     else if(l.type==='symbol'){
+      /* kieu liberty uu tien name_en ("Ly Tu Trong Street"): doi sang ten tieng Viet */
+      if(JSON.stringify((l.layout||{})['text-field']||'').includes('name_en'))map.setLayoutProperty(l.id,'text-field',['coalesce',['get','name:vi'],['get','name']]);
       if(/poi|amenity|shop|transit|station|airport/.test(id))map.setLayoutProperty(l.id,'visibility','none');
       map.setPaintProperty(l.id,'text-color','#C9D3DD');map.setPaintProperty(l.id,'text-halo-color','rgba(12,20,33,.9)');map.setPaintProperty(l.id,'text-halo-width',1.2)}
   }catch(e){}}
@@ -417,8 +419,11 @@ function car(lng,lat,brg){
 /* ---------- trang ---------- */
 let stack=['pg1'];
 function locMe(){follow=true;if(map&&st.fix)map.easeTo({center:[st.lon,st.lat],zoom:Math.max(map.getZoom(),15)});else if(!st.fix)toast('Chưa có GPS')}
-function show(id){$('mapCtl').style.display=id==='pgS'?'none':'flex';document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id===id));if(stack[stack.length-1]!==id)stack.push(id);if(id==='pgS')fillSettings()}
-function goBack(){if($('qr').classList.contains('on')){qrClose();return}if($('pw').classList.contains('on')){pwClose();return}if(nav.active&&cur()==='pg3'){Android.background();return}if(stack.length>1){stack.pop();const id=stack[stack.length-1];document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id===id));if(id==='pg1'){clearRoutes()}}else Android.background()}
+/* hien 1 trang + dat lai nut + / - / dinh vi (trang tuyen: ngay duoi thanh tren, khong de len bang duoi) */
+function page(id){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id===id));ctlPos(id)}
+function ctlPos(id){const c=$('mapCtl');c.style.display=id==='pgS'?'none':'flex';c.style.top=id==='pg2'?document.querySelector('#pg2 .top').getBoundingClientRect().bottom+10+'px':''}
+function show(id){page(id);if(stack[stack.length-1]!==id)stack.push(id);if(id==='pgS')fillSettings()}
+function goBack(){if($('qr').classList.contains('on')){qrClose();return}if($('pw').classList.contains('on')){pwClose();return}if(nav.active&&cur()==='pg3'){Android.background();return}if(stack.length>1){stack.pop();const id=stack[stack.length-1];page(id);if(id==='pg1'){clearRoutes()}}else Android.background()}
 const cur=()=>stack[stack.length-1];
 
 /* ---------- trang 1: diem di / dung / den ---------- */
@@ -481,7 +486,7 @@ let R=[],ch=0,mode=pv('routeMode','fast');
 function wpsNow(){return W.map(w=>w.me?{lat:st.lat,lon:st.lon,name:'Vị trí của tôi'}:{lat:w.lat,lon:w.lon,name:w.name})}
 async function viewRoute(){
   if(W[0].me&&!st.fix)return toast('Chưa có GPS, chờ chút…');
-  show('pg2');$('p2t').innerHTML=`<div class="trail" style="margin:0;flex-wrap:wrap;row-gap:6px">${trail()}</div>`;await plan()}
+  show('pg2');$('p2t').innerHTML=`<div class="trail" style="margin:0;flex-wrap:wrap;row-gap:6px">${trail()}</div>`;ctlPos('pg2');await plan()}
 async function plan(){
   $('dur').innerHTML=TAPE('Đang tìm tuyến…');$('bGo').disabled=true;$('alts').innerHTML='';
   const r=await call('plan',JSON.stringify(wpsNow()),mode);
@@ -496,7 +501,7 @@ function choose(i){ch=i;Android.choose(i);const r=R[i];if(!r)return;
   $('legs').textContent=W.length>2?`Qua ${W.length-2} điểm dừng · ${r.steps.length} lần rẽ`:`${r.steps.length} lần rẽ · tuyến bám đường thật (OSRM / OpenStreetMap)`;
   $('bGo').disabled=false;
 }
-function fit(){if(!ready||!R[ch])return;const b=new maplibregl.LngLatBounds();R[ch].coords.forEach(c=>b.extend(c));map.fitBounds(b,{padding:{top:90,bottom:330,left:40,right:40},duration:600})}
+function fit(){if(!ready||!R[ch])return;const b=new maplibregl.LngLatBounds();R[ch].coords.forEach(c=>b.extend(c));map.fitBounds(b,{padding:{top:90,bottom:$('bGo').parentElement.offsetHeight+30,left:40,right:76},duration:600})}
 document.querySelectorAll('#mode button').forEach(b=>{b.classList.toggle('on',b.dataset.m===mode);b.onclick=()=>{mode=b.dataset.m;document.querySelectorAll('#mode button').forEach(x=>x.classList.toggle('on',x===b));plan()}});
 function clearRoutes(){if(!ready)return;map.getSource('rt').setData(fc([]));map.getSource('alt').setData(fc([]))}
 const fmtMin=s=>{const m=Math.round(s/60);return m>=60?`${Math.floor(m/60)} giờ ${m%60} phút`:`${m} phút`};
