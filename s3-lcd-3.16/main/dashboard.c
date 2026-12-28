@@ -4,12 +4,12 @@
  *
  *  Chay thuong:                                      Dan duong:
  *  +-14:05--Nguyen Van Linh---------[LANE][waze]-+   +-14:05-------------------------[xADAS][waze]-+
- *  | +--------+ +--------+ +------------------+  |   | +--------+ +----+ +----------------------+  |
- *  | |        | |        | | canh bao gan nhat|  |   | |        | |(50)| | mui ten   300 m  tiep |  |
- *  | |  48    | |  (50)  | +------------------+  |   | |  48    | +----+ | ten duong             |  |
- *  | |        | |        | | canh bao / dong ho|  |  | |        | |bien| | lan duong / tien do   |  |
- *  | |  km/h  | |        | |                  |  |   | |  km/h  | |bao | | gio den  con lai  phut|  |
- *  | +--------+ +--------+ +------------------+  |   | +--------+ +----+ +----------------------+  |
+ *  | +--------+ +------------------+ +--------+  |   | +--------+ +----+ +----------------------+  |
+ *  | |        | | canh bao gan nhat| |        |  |   | |        | |(50)| | mui ten   300 m  tiep |  |
+ *  | |  48    | +------------------+ |  (50)  |  |   | |  48    | +----+ | ten duong             |  |
+ *  | |        | | canh bao / d.ho  | |        |  |   | |        | |bien| | lan duong / tien do   |  |
+ *  | |  km/h  | |                  | |        |  |   | |  km/h  | |bao | | gio den  con lai  phut|  |
+ *  | +--------+ +------------------+ +--------+  |   | +--------+ +----+ +----------------------+  |
  *  +---------------------------------------------+   +---------------------------------------------+
  *
  * Cac ham ui_set_* chi ghi trang thai va danh dau "can ve"; render() ve gop mot lan moi 30 ms, chi doi thuoc tinh nao
@@ -35,11 +35,12 @@
 #define SP_W   276
 #define SG_X   (SP_X + SP_W + 8)            /* cot bien gioi han */
 #define SG_NW  140                          /* rong khi dan duong */
-#define SG_CW  236                          /* rong khi chay thuong */
+#define SG_CW  250                          /* chay thuong: bien to o cot phai, dong ho / canh bao o giua */
+#define SG_CX  (UI_W - 8 - SG_CW)
 #define TC_X   (SG_X + SG_NW + 8)           /* the re */
 #define TC_W   (UI_W - 8 - TC_X)
-#define TI_X   (SG_X + SG_CW + 8)           /* cot canh bao (chay thuong) */
-#define TI_W   (UI_W - 8 - TI_X)
+#define TI_X   (SP_X + SP_W + 8)            /* cot canh bao (chay thuong) */
+#define TI_W   (SG_CX - 8 - TI_X)
 #define TI_H   ((MH - 8) / 2)
 #define LN_MAX 8
 
@@ -435,9 +436,9 @@ static void draw_tile(tile_t *t, int kind, const ui_alert_t *a, int x, int y, in
         else if (a->code == 6 && a->jam_min > 0 && a->dist >= 0) snprintf(nm, sizeof nm, "Kẹt xe %d phút", a->jam_min);
         else snprintf(nm, sizeof nm, "%s", alert_name(a->code));
         if (wide) {
-            int S = 88, tx = 12 + S + 14;
+            int S = 76, tx = 8 + S + 10;
             img(t->img, sign_for_alert(a->code), S);
-            lv_obj_set_pos(t->img, 12, (ih - S) / 2);
+            lv_obj_set_pos(t->img, 8, (ih - S) / 2);
             fnt(t->name, &ui_font_txt20);
             int nw = iw - tx - 6, lines = text_w(nm, &ui_font_txt20) > nw ? 2 : 1;
             lv_obj_set_width(t->name, nw);
@@ -710,12 +711,13 @@ static void render_speed(void)
 
 static void render_sign(int w, int h)
 {
+    if (lv_obj_get_style_x(c_sg, 0) != (w > 200 ? SG_CX : SG_X)) lv_obj_set_x(c_sg, w > 200 ? SG_CX : SG_X);
     lv_obj_set_size(c_sg, w, h);
     bcol(c_sg, P->card);
     lcol(c_sg, P->line);
     int iw = w - 4, ih = h - 4, l = lim();
     bool mn = min_kmh > 0 && h == MH;
-    int R = w > 200 ? (mn ? 170 : 206) : h < MH ? 114 : 122, M = w > 200 ? 74 : 90;
+    int R = w > 200 ? (mn ? 170 : 236) : h < MH ? 114 : 122, M = w > 200 ? 74 : 90;
     lv_obj_set_size(ring, R, R);
     if (lv_obj_get_style_border_width(ring, 0) != R * 11 / 100) lv_obj_set_style_border_width(ring, R * 11 / 100, 0);
     int gh = R + (mn ? 8 + M : 0), y0 = (ih - gh) / 2;
@@ -724,7 +726,7 @@ static void render_sign(int w, int h)
     if (l > 0) snprintf(b, sizeof b, "%d", l % 1000);
     else snprintf(b, sizeof b, "-");
     bool three = l >= 100;
-    const lv_font_t *f = R >= 200 ? (three ? &ui_font_r76 : &ui_font_r92) : R >= 160 ? (three ? &ui_font_r50 : &ui_font_r76)
+    const lv_font_t *f = R >= 200 ? (three || l <= 0 ? &ui_font_r92 : &ui_font_d120) : R >= 160 ? (three ? &ui_font_r50 : &ui_font_r76)
                        : three ? &ui_font_r44 : &ui_font_r50;
     if (R < 160 && three) f = &ui_font_num40;
     fnt(ring_l, f);
