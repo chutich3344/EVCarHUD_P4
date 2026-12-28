@@ -1,0 +1,37 @@
+menu "EVCarHUD"
+
+    config EVCARHUD_LCD_PCLK_MHZ
+        int "Xung diem anh cua man hinh (MHz)"
+        range 10 21
+        default 18
+        help
+            18 MHz theo vi du cua Waveshare (~52 hinh/giay). Hinh bi troi / nhieu ngang khi Bluetooth ban thi giam xuong 16.
+
+    config EVCARHUD_COLOR_TEST
+        bool "Man kiem tra mau 1,5 giay luc khoi dong (4 o DO / XANH LA / TRANG / XANH DUONG)"
+        default y
+
+    config EVCARHUD_BL_DAY
+        int "Do sang den nen ban ngay (%)"
+        range 10 100
+        default 100
+
+    config EVCARHUD_BL_NIGHT
+        int "Do sang den nen ban dem mac dinh (%), chinh duoc trong Cai dat"
+        range 5 100
+        default 45
+
+    config EVCARHUD_OTA_MODEL
+        string "Cap nhat OTA: ma model tren may chu evcarhud.com (app doc qua Bluetooth)"
+        default "lcd316"
+
+    config EVCARHUD_BLE_NAME
+        string "Ten Bluetooth"
+        default "EVHUD-316"
+
+    config EVCARHUD_GOFA_UUID_PREFIX
+        string "GOFA: tien to Service UUID dinh danh (20 ky tu hex XXXXXXXX-XXXX-XXXX-XXXX)"
+        default "6E400001-B5A3-F393-E0A9"
+        help
+            Quang ba o che do GOFA: "<tien to>-<MAC Bluetooth 12 ky tu hex>".
+endmenu

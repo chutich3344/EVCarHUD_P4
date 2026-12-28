@@ -1,0 +1,28 @@
+# Build firmware ESP32-S3-LCD-3.16 (thu muc s3-lcd-3.16). Chi dinh kem file .bin vao lan chay, khong phat hanh.
+name: Build S3 LCD 3.16
+
+on:
+  push:
+    branches: [main, claude/lcd-3.16]
+    paths: [s3-lcd-3.16/**, .github/workflows/build-lcd-316.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build bang ESP-IDF 5.5
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.2
+          target: esp32s3
+          path: s3-lcd-3.16
+          command: idf.py build && idf.py merge-bin -o evcarhud-316.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evcarhud-316
+          path: s3-lcd-3.16/build/evcarhud-316.bin
