@@ -13,7 +13,7 @@ Firmware HUD màn thanh ngang 820×320, ghép từ hai dự án có sẵn:
 Cắm USB-C, nạp file gộp ở địa chỉ `0x0`:
 
 ```
-esptool.py --chip esp32s3 write_flash 0x0 evcarhud-316-0.1.1.bin
+esptool.py --chip esp32s3 write_flash 0x0 evcarhud-316-0.1.2.bin
 ```
 
 Nếu máy tính không thấy cổng COM: giữ BOOT, bấm RESET, thả BOOT rồi nạp lại. File gộp nạp ở `0x0` xoá cài đặt đã lưu.

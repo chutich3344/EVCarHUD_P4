@@ -96,6 +96,7 @@ static lv_obj_t *scr, *drive, *stby, *setp, *frame[4], *toast, *toast_l;
 static lv_timer_t *toast_tmr;
 /* thanh tren */
 static lv_obj_t *t_clk, *t_street, *t_chip[3], *t_chip_l[3], *t_ct;      /* chip: 0 nguon, 1 LANE, 2 xADAS */
+static lv_obj_t *t_al;                       /* cao toc: canh bao nhuong o cho bien toi thieu, len thanh tren */
 static lv_obj_t *t_poi[2], *t_poi_ic[2], *t_poi_l[2];                    /* cao toc: loi ra, tram dung nghi */
 /* the toc do + bien */
 static lv_obj_t *c_sp, *s_num, *s_kmh, *c_sg, *ring, *ring_l, *minr, *minr_l;
@@ -494,6 +495,7 @@ static void build_drive(void)
     lv_obj_t *l = mk_label(t_ct, &ui_font_txt16, 0, 0, "CT");
     tcol(l, 0xFFFFFF);
     lv_obj_center(l);
+    t_al = mk_image(drive, 0, (TOP_H - 34) / 2 + 1, 34 * 256 / 64);
     for (int i = 0; i < 2; i++) {
         t_poi[i] = mk_box(drive, 0, 0, 10, TOP_H);
         t_poi_ic[i] = mk_fill(t_poi[i], 0, 9, 25, 25, 5);
@@ -566,7 +568,7 @@ static int put_chip(int i, bool on, int rx, const char *s, uint32_t bg, uint32_t
     return rx - w - 8;
 }
 
-static void render_top(bool nv, bool clock_tile, bool xa_in_tile)
+static void render_top(bool nv, bool clock_tile, bool xa_in_tile, const ui_alert_t *top_al)
 {
     bool g = src == UI_SRC_GOFA;
     int rx = UI_W - 12;
@@ -614,13 +616,25 @@ static void render_top(bool nv, bool clock_tile, bool xa_in_tile)
     }
     /* ten duong dang chay; dan duong thi ten duong sau khi re nam trong the re */
     const char *st = !sig_ok ? "" : !waze ? "Chỉ có GPS" : nv ? (r_lane.on ? "Dẫn đường từ app LANE" : "") : r_app.street;
+    show(t_al, top_al != NULL);
+    if (top_al) {
+        char num[12];
+        const char *u;
+        img(t_al, sign_for_alert(top_al->code), 34);
+        lv_obj_set_x(t_al, lx);
+        lx += 34 + 8;
+        fmt_dist(num, sizeof num, &u, top_al->dist);
+        if (num[0]) snprintf(b, sizeof b, "%s %s  ·  %s", num, u, alert_name(top_al->code));
+        else snprintf(b, sizeof b, "%s", alert_name(top_al->code));
+        st = b;
+    }
     int w = rx - lx - 8;
     show(t_street, st[0] && w > 60);
     if (st[0] && w > 60) {
         lv_obj_set_x(t_street, lx);
         lv_obj_set_width(t_street, w);
         txt(t_street, st);
-        tcol(t_street, waze ? P->fg : P->dim);
+        tcol(t_street, top_al ? P->warn : waze ? P->fg : P->dim);
     }
 }
 
@@ -848,12 +862,21 @@ static void render(void)
 
     bool nv = screen == SCR_NAV;
     item_t it[2] = {{0}, {0}};
-    int n = pick_items(it, nv ? 1 : 2);
+    /* dan duong tren cao toc: duoi bien gioi han la bien toi thieu (nhu luc chay thuong); canh bao len thanh tren,
+     * xe truoc qua gan van co vien do + the xADAS. Den giao thong thi van chiem o. */
+    bool mn = nv && highway() && min_kmh > 0 && !tl_live();
+    int n = pick_items(it, nv && !mn ? 1 : 2);
+    const ui_alert_t *top_al = NULL;
+    if (mn) {
+        for (int i = n - 1; i >= 0; i--) if (it[i].kind == K_ALERT) top_al = it[i].a;
+        n = 0;
+        it[0] = (item_t){K_NONE, NULL};
+    }
     bool xa_tile = false;
     for (int i = 0; i < n; i++) xa_tile |= it[i].kind == K_XADAS;
     bool clock_tile = !nv && n < 2;
     if (clock_tile) it[n] = (item_t){K_CLOCK, NULL};
-    render_top(nv, clock_tile, xa_tile);
+    render_top(nv, clock_tile, xa_tile, top_al);
     render_speed();
     render_sign(nv ? SG_NW : SG_CW, nv && n ? 130 : MH);
     show(c_tc, nv);

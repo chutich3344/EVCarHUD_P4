@@ -127,6 +127,8 @@ int main(int argc, char **argv)
     both("21_dan_duong_lan");
     hlp("\"nav\":1,\"spd\":104,\"lim\":100,\"trn\":2,\"dst\":12400,\"st\":\"Cao tốc\",\"st2\":\"Đường dẫn Cao tốc TP.HCM – Long Thành – Dầu Giây\",\"eta\":\"07:15\",\"rm\":126000,\"rmin\":112,\"lan\":[],\"alrs\":[{\"k\":6,\"d\":1200,\"m\":8}]");
     both("22_dan_duong_dai");
+    hlp("\"nav\":1,\"spd\":92,\"lim\":100,\"min\":60,\"trn\":5,\"dst\":12400,\"st\":\"Cao tốc\",\"st2\":\"Đường dẫn Cao tốc TP.HCM – Long Thành – Dầu Giây\",\"eta\":\"07:15\",\"rm\":126000,\"rmin\":112,\"lan\":[],\"alrs\":[{\"k\":6,\"d\":1200,\"m\":8}]");
+    both("25_cao_toc_toi_thieu");
     hlp("\"nav\":1,\"spd\":0,\"lim\":50,\"trn\":2,\"dst\":90,\"st\":\"a\",\"st2\":\"Lê Văn Lương\",\"eta\":\"20:05\",\"rm\":6700,\"rmin\":19,\"alrs\":[]");
     ui_tlight('R', 24);
     both("23_dan_duong_den_do");
