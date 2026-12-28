@@ -212,6 +212,20 @@ static void icol(lv_obj_t *o, uint32_t c)                          /* to mau mui
     if (lv_obj_get_style_image_recolor_opa(o, 0) != LV_OPA_COVER) lv_obj_set_style_image_recolor_opa(o, LV_OPA_COVER, 0);
     if (!lv_color_eq(lv_obj_get_style_image_recolor(o, 0), hx(c))) lv_obj_set_style_image_recolor(o, hx(c), 0);
 }
+/* Hieu ung: vat truot ve cho cua no roi dung yen (chi dich vi tri, khong lam mo: ve nhanh tren S3) */
+static void slide_x_cb(void *o, int32_t v) { lv_obj_set_style_translate_x(o, v, 0); }
+static void slide_y_cb(void *o, int32_t v) { lv_obj_set_style_translate_y(o, v, 0); }
+static void slide(lv_obj_t *o, bool vert, int from, int ms)
+{
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, o);
+    lv_anim_set_exec_cb(&a, vert ? slide_y_cb : slide_x_cb);
+    lv_anim_set_values(&a, from, 0);
+    lv_anim_set_duration(&a, (uint32_t)ms);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_start(&a);
+}
 static void img(lv_obj_t *o, const lv_image_dsc_t *s, int px)      /* px: canh hien thi */
 {
     if (lv_image_get_src(o) != s) lv_image_set_src(o, s);
@@ -724,6 +738,13 @@ static void render_turn(void)
     const char *u;
     bcol(c_tc, P->card);
     lcol(c_tc, P->line);
+    static int turn_was;
+    static char st_was[96];
+    if (turn_was != r->turn || strcmp(st_was, r->street)) {        /* sang luot re moi: mui ten truot vao */
+        turn_was = r->turn;
+        snprintf(st_was, sizeof st_was, "%s", r->street);
+        slide(n_arr, false, -140, 300);
+    }
     img(n_arr, arrow_for_turn(r->turn), 128);
     lv_obj_set_pos(n_arr, 12, lanes ? 4 : 12);
     icol(n_arr, P->arrow);
@@ -767,6 +788,8 @@ static void render_turn(void)
     tcol(n_st, P->fg);
 }
 
+#define FL_W 246                                                    /* the dong ho lat */
+#define FL_H 250
 static void render_standby(void)
 {
     static const char *const WD[7] = {"Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"};
@@ -776,8 +799,12 @@ static void render_standby(void)
         snprintf(mm, sizeof mm, "%02d", clk_m % 60);
     }
     for (int i = 0; i < 2; i++) {                                  /* da noi dien thoai: dong ho lat; chua: dong ho so */
+        const char *v = i ? mm : hh;
+        bool turn = phone && shown(flip[i]) && strcmp(lv_label_get_text(flip_l[i]), v);
+        if (phone && !shown(flip[i])) slide(flip[i], true, 90, 350 + i * 120);   /* vua ket noi: 2 the so truot len */
         show(flip[i], phone);
-        txt(flip_l[i], i ? mm : hh);
+        txt(flip_l[i], v);
+        if (turn) slide(flip_l[i], true, -FL_H * 3 / 4, 350);                    /* doi phut / gio: so moi roi tu tren xuong */
         tcol(flip_l[i], i ? P->route : P->fg);
         bcol(flip[i], P->card2);
         bcol(flip_bot[i], P->card);
@@ -785,6 +812,7 @@ static void render_standby(void)
     }
     txt(dg[0], hh);
     txt(dg[2], mm);
+    if (phone) lv_obj_set_style_bg_opa(b_dot, LV_OPA_COVER, 0);
     for (int i = 0; i < 3; i++) { show(dg[i], !phone); tcol(dg[i], i ? P->route : P->fg); }
 
     txt(b_wday, wday >= 0 ? WD[wday % 7] : "EVCarHUD");
@@ -835,7 +863,7 @@ static void render_settings(void)
         if (i <= S_GOFA) snprintf(b, sizeof b, "%s", use ? "Đang dùng" : "Chọn");
         else if (i == S_MODE) snprintf(b, sizeof b, "%s", MODE[mode]);
         else if (i == S_BRIGHT) snprintf(b, sizeof b, "%d%%", bright);
-        else snprintf(b, sizeof b, "Về màn chính");
+        else snprintf(b, sizeof b, "Quay lại");
         txt(s_val[i], b);
         tcol(s_val[i], use ? P->ok : i == S_CLOSE ? P->dim : P->route);
     }
@@ -850,6 +878,7 @@ static void render_settings(void)
 
 static void render(void)
 {
+    static int was = -1, had[2];                                   /* man truoc, noi dung 2 o truoc: de biet cai gi vua hien */
     dirty = false;
     bcol(scr, P->bg);
     bool set = shown(setp);
@@ -858,7 +887,9 @@ static void render(void)
     if (level != UI_LEVEL_OVER || screen == SCR_STANDBY || set)
         for (int i = 0; i < 4; i++) show(frame[i], false);
     if (set) { render_settings(); return; }
-    if (screen == SCR_STANDBY) { render_standby(); return; }
+    int from = was;
+    was = screen;
+    if (screen == SCR_STANDBY) { had[0] = had[1] = 0; render_standby(); return; }
 
     bool nv = screen == SCR_NAV;
     item_t it[2] = {{0}, {0}};
@@ -880,6 +911,20 @@ static void render(void)
     render_speed();
     render_sign(nv ? SG_NW : SG_CW, nv && n ? 130 : MH);
     show(c_tc, nv);
+    if (from == SCR_STANDBY) {                                     /* bat dau chay: cac o truot len */
+        slide(c_sp, true, 70, 260);
+        slide(c_sg, true, 110, 320);
+        if (nv) slide(c_tc, true, 150, 380);
+    } else if (nv && from == SCR_CRUISE) slide(c_tc, false, TC_W, 350);   /* bat dau dan duong: the re truot vao tu phai */
+    int key[2];
+    for (int i = 0; i < 2; i++) {
+        int k = it[i].kind;
+        key[i] = k == K_ALERT ? 1000 + it[i].a->code : k == K_NONE ? 0 : k;
+        bool fresh = key[i] && key[i] != had[0] && key[i] != had[1];
+        if (from == SCR_STANDBY && key[i]) slide(tile[i].box, true, 150, 380);
+        else if (fresh && k != K_CLOCK) slide(tile[i].box, nv, nv ? MH - 138 : TI_W + 8, 300);   /* canh bao moi: truot vao tu canh man hinh */
+    }
+    memcpy(had, key, sizeof had);
     if (nv) {
         render_turn();
         draw_tile(&tile[0], it[0].kind, it[0].a, SG_X, MY + 138, SG_NW, MH - 138);
@@ -940,6 +985,8 @@ static void tick_cb(lv_timer_t *t)
             col_on = !col_on;
             lv_obj_set_style_text_opa(dg[1], col_on ? LV_OPA_COVER : LV_OPA_20, 0);
         }
+        if (screen == SCR_STANDBY && !phone && ph % 2 == 0)        /* dang cho dien thoai: cham vang nhap nhay */
+            lv_obj_set_style_bg_opa(b_dot, ph / 2 % 2 ? LV_OPA_COVER : LV_OPA_30, 0);
         if (level == UI_LEVEL_OVER && screen != SCR_STANDBY && !shown(setp))
             for (int i = 0; i < 4; i++) { lcol(frame[i], P->over); bcol(frame[i], P->over); show(frame[i], ph / 2 % 2 == 0); }
         if (shown(setp) && !shown(rb) && lv_tick_elaps(set_tick) > SET_IDLE_MS) settings_close();
@@ -948,8 +995,6 @@ static void tick_cb(lv_timer_t *t)
 }
 
 /* ======================= man cho ======================= */
-#define FL_W 246
-#define FL_H 250
 static void build_standby(void)
 {
     stby = mk_box(scr, 0, 0, UI_W, UI_H);
@@ -1060,6 +1105,25 @@ bool ui_settings_key(int key)
 /* ======================= man chao ======================= */
 extern const lv_image_dsc_t ui_logo;
 
+/* Logo: bieu tuong hien dan, chu EVCarHUD mo ra tu trai sang phai (~1,1 s); sau do thanh tien trinh (ui_splash_progress) */
+static lv_obj_t *sp_fill, *sp_txt, *sp_bar;
+#define SP_BAR_W 320
+static void opa_cb(void *o, int32_t v) { lv_obj_set_style_opa(o, (lv_opa_t)v, 0); }
+static void wid_cb(void *o, int32_t v) { lv_obj_set_width(o, v); }
+static void open_cb(void *o, int32_t v) { lv_obj_set_x(o, 292 + v); lv_obj_set_width(o, 348 - v); }
+static void sp_anim(lv_obj_t *o, lv_anim_exec_xcb_t cb, int from, int to, int delay, int ms)
+{
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, o);
+    lv_anim_set_exec_cb(&a, cb);
+    lv_anim_set_values(&a, from, to);
+    lv_anim_set_delay(&a, (uint32_t)delay);
+    lv_anim_set_duration(&a, (uint32_t)ms);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_start(&a);
+}
+
 lv_obj_t *ui_splash_create(const char *version, int source)
 {
     lv_obj_t *s = lv_obj_create(NULL);
@@ -1070,13 +1134,37 @@ lv_obj_t *ui_splash_create(const char *version, int source)
     lv_image_set_src(im, &ui_logo);
     lv_image_set_scale(im, 400);
     lv_obj_align(im, LV_ALIGN_CENTER, 0, -44);
-    lv_obj_t *l = mk_label_w(s, &ui_font_txt26, 0, 196, UI_W, LV_TEXT_ALIGN_CENTER);
+    lv_obj_t *cover = mk_fill(s, 292, 60, 348, 112, 0);            /* che phan chu, thu lai dan */
+    bcol(cover, 0x05080F);
+    lv_obj_t *cover_ic = mk_fill(s, 170, 56, 122, 120, 0);         /* che bieu tuong, mo dan */
+    bcol(cover_ic, 0x05080F);
+    sp_anim(cover_ic, opa_cb, 255, 0, 0, 450);
+    sp_anim(cover, open_cb, 0, 348, 350, 650);
+    lv_obj_t *l = mk_label_w(s, &ui_font_txt26, 0, 190, UI_W, LV_TEXT_ALIGN_CENTER);
     lv_label_set_text(l, source == UI_SRC_GOFA ? "Kết nối với GOFA" : "Kết nối với Waze Mod");
     tcol(l, source == UI_SRC_GOFA ? 0x34D399 : 0x33CCFF);
-    l = mk_label_w(s, &ui_font_txt16, 0, 276, UI_W, LV_TEXT_ALIGN_CENTER);
-    if (version && version[0]) lv_label_set_text_fmt(l, "Phiên bản %s", version);
-    tcol(l, 0x9CA3AF);
+    lv_obj_set_style_opa(l, 0, 0);
+    sp_anim(l, opa_cb, 0, 255, 850, 300);
+    sp_bar = mk_fill(s, (UI_W - SP_BAR_W) / 2, 248, SP_BAR_W, 6, 3);
+    bcol(sp_bar, 0x1F2A3D);
+    show(sp_bar, false);
+    sp_fill = mk_fill(sp_bar, 0, 0, 0, 6, 3);
+    bcol(sp_fill, 0x33CCFF);
+    sp_txt = mk_label_w(s, &ui_font_txt20, 0, 264, UI_W, LV_TEXT_ALIGN_CENTER);
+    tcol(sp_txt, 0x9CA3AF);
+    l = mk_label_w(s, &ui_font_txt16, UI_W - 216, 290, 200, LV_TEXT_ALIGN_RIGHT);
+    if (version && version[0]) lv_label_set_text_fmt(l, "Bản %s", version);
+    else lv_label_set_text(l, "");
+    tcol(l, 0x7C8696);
     return s;
+}
+
+void ui_splash_progress(int pct, const char *what)
+{
+    show(sp_bar, true);
+    txt(sp_txt, what);
+    lv_anim_delete(sp_fill, wid_cb);
+    sp_anim(sp_fill, wid_cb, lv_obj_get_width(sp_fill), SP_BAR_W * pct / 100, 0, 300);
 }
 
 /* ======================= tao ======================= */

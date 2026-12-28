@@ -110,8 +110,9 @@ static void color_test(void)
 #endif
 }
 
-/* Man chao logo 3 giay (ui_splash_create); bang dieu khien thay man nay va xoa no (auto_del). */
-#define SPLASH_MS 3000
+/* Man chao: logo ~1,2 giay, roi thanh tien trinh theo tung viec khoi dong that; bang dieu khien thay man nay va xoa no. */
+#define LOGO_MS 1200
+#define STEP_MS 380                                          /* moi viec hien it nhat chung nay cho kip doc */
 static void splash(void)
 {
     const esp_app_desc_t *ad = esp_app_get_description();
@@ -119,7 +120,15 @@ static void splash(void)
     lv_screen_load(ui_splash_create(ad ? ad->version : "", settings_get_source()));
     board_ui_unlock();
     board_set_backlight(CONFIG_EVCARHUD_BL_DAY);
-    vTaskDelay(pdMS_TO_TICKS(SPLASH_MS));
+    vTaskDelay(pdMS_TO_TICKS(LOGO_MS));
+}
+
+static void loading(int pct, const char *what)
+{
+    board_ui_lock();
+    ui_splash_progress(pct, what);
+    board_ui_unlock();
+    vTaskDelay(pdMS_TO_TICKS(STEP_MS));
 }
 
 void app_main(void)
@@ -136,15 +145,16 @@ void app_main(void)
         ESP_LOGE(TAG, "khong khoi tao duoc man hinh");
         return;
     }
-    bool rtc_ok = ext_rtc_init();
     color_test();
     splash();
+    loading(25, "Đọc đồng hồ");
+    bool rtc_ok = ext_rtc_init();
+    loading(55, "Dựng giao diện");
 
     bool demo = settings_get_demo();
     board_ui_lock();
     lv_obj_t *scr = lv_obj_create(NULL);
-    lv_screen_load_anim(scr, LV_SCR_LOAD_ANIM_FADE_IN, 300, 0, true);
-    dashboard_create(scr);
+    dashboard_create(scr);                                   /* dung san sau man chao, xong het moi hien */
     xadas_ui_init();                                         /* khoang cach xe truoc tu app xADAS (BLE) */
     ui_set_mode(settings_get_mode());
     s_bl_night = settings_get_night_bright(CONFIG_EVCARHUD_BL_NIGHT);
@@ -172,6 +182,13 @@ void app_main(void)
         if (rtc_ok && ext_rtc_read(&t)) hlp_dash_set_clock(t, settings_get_tz(), UI_TSRC_RTC);
         hlp_dash_set_clock_hook(on_clock);
     }
+    board_ui_unlock();
+    loading(80, demo ? "Bật trình diễn" : "Bật Bluetooth");
+    if (!demo) ble_link_start();                             /* cho Waze Mod ket noi qua Bluetooth LE */
+    loading(100, "Sẵn sàng");
+
+    board_ui_lock();
+    lv_screen_load_anim(scr, LV_SCR_LOAD_ANIM_FADE_IN, 300, 0, true);
     if (demo) {
         demo_start();
         ui_toast("Trình diễn (giữ BOOT 5 giây để tắt)");
@@ -180,7 +197,6 @@ void app_main(void)
 
     buttons_start();
     ota_start();                                             /* cap nhat firmware qua app: xac nhan ban moi */
-    if (!demo) ble_link_start();                             /* cho Waze Mod ket noi qua Bluetooth LE */
     ESP_LOGI(TAG, "EVCarHUD chay (%s). RAM trong con %u byte", demo ? "trinh dien" : "Bluetooth",
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
 }

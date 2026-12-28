@@ -84,7 +84,7 @@ int main(int argc, char **argv)
     lv_display_set_flush_cb(d, flush_cb);
 
     lv_screen_load(ui_splash_create("0.1.0", UI_SRC_WAZE));
-    run(800);
+    run(1300);
     shot("00_logo");
 
     lv_obj_t *scr = lv_obj_create(NULL);

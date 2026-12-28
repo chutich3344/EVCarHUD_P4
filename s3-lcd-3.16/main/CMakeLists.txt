@@ -1,6 +1,6 @@
 file(GLOB fonts RELATIVE ${CMAKE_CURRENT_LIST_DIR} "ui_font_*.c")
 idf_component_register(
-    SRCS "main.c" "board.c" "buttons.c" "settings.c" "rtc_pcf85063.c" "ble_link.c" "xadas.c" "ota.c" "link.c" "demo.c"
+    SRCS "main.c" "board.c" "buttons.c" "settings.c" "rtc_pcf85063.c" "ble_link.c" "xadas.c" "ota.c" "ota_ui.c" "link.c" "demo.c"
          "dashboard.c" "dashboard_hlp.c" "dashboard_signs.c" "hlp.c" "gofa.c" "lunar.c" "lv_mem_psram.c" "ui_logo.c" ${fonts}
     INCLUDE_DIRS "."
     REQUIRES esp_driver_gpio esp_driver_ledc esp_driver_i2c esp_lcd esp_timer nvs_flash bt esp_app_format app_update esp_psram)
