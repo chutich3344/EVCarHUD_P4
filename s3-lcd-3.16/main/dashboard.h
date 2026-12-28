@@ -34,7 +34,6 @@ enum { UI_TSRC_NONE = 0, UI_TSRC_RTC = 1, UI_TSRC_PHONE = 2, UI_TSRC_NTP = 3 }; 
 void dashboard_create(lv_obj_t *screen);
 lv_obj_t *ui_screen(void);                               /* man bang dieu khien (dashboard_create) */
 lv_obj_t *ui_splash_create(const char *version, int source);   /* man chao: logo + "Ket noi voi" (chua nap) */
-void ui_splash_progress(int pct, const char *what);   /* thanh tien trinh duoi logo; chi goi khi man chao con hien */
 
 /* --- toc do / dong ho --- */
 void ui_set_speed(int kmh);

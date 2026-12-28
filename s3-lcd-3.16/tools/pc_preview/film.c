@@ -86,7 +86,7 @@ static void p_xa(void)
         go(240);
     }
 }
-static void s_gofa(void) { idle(); ui_set_source(UI_SRC_GOFA); gofa_connected(true); run(300); }
+static void s_gofa(void) { idle(); run(121000); ui_set_source(UI_SRC_GOFA); gofa_connected(true); run(300); }
 static void p_gofa(void)
 {
     char sum[96];
@@ -133,6 +133,7 @@ int main(int argc, char **argv)
     lv_display_set_flush_cb(d, flush_cb);
     lv_screen_load(ui_splash_create("0.2.0", UI_SRC_WAZE));
     open_rec("01_logo", ""); go(1600); close_rec();
+    open_rec("02_loading", ""); go(1400);
     lv_obj_t *scr = lv_obj_create(NULL);
     dashboard_create(scr);
     xadas_ui_init();
@@ -141,10 +142,6 @@ int main(int argc, char **argv)
     ui_set_mac("A0:B7:65:2C:4F:A6");
     hlp_dash_set_clock(CLK, 420, UI_TSRC_RTC);
     ui_set_mode(UI_MODE_NIGHT);
-    open_rec("02_loading", "");
-    static const char *const ST[] = {"Đọc đồng hồ", "Dựng giao diện", "Bật Bluetooth", "Sẵn sàng"};
-    static const int PC[] = {25, 55, 80, 100};
-    for (int i = 0; i < 4; i++) { ui_splash_progress(PC[i], ST[i]); go(400); }
     lv_screen_load_anim(scr, LV_SCR_LOAD_ANIM_FADE_IN, 300, 0, true);
     go(1400);
     close_rec();

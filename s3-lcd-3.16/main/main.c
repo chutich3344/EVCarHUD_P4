@@ -9,6 +9,7 @@
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs_flash.h"
@@ -110,9 +111,11 @@ static void color_test(void)
 #endif
 }
 
-/* Man chao: logo ~1,2 giay, roi thanh tien trinh theo tung viec khoi dong that; bang dieu khien thay man nay va xoa no. */
-#define LOGO_MS 1200
-#define STEP_MS 380                                          /* moi viec hien it nhat chung nay cho kip doc */
+/* Man chao 3 giay nhu ban P4 (ui_splash_create): 1,6 giay thanh vang chay, roi ten nguon hien dan. Bang dieu khien dung
+ * trong luc ten nguon da dung yen, nen khong lam khung hinh cua thanh chay bi khung. */
+#define SPLASH_MS 3000
+#define SPLASH_STILL_MS 2100
+static int64_t s_splash;
 static void splash(void)
 {
     const esp_app_desc_t *ad = esp_app_get_description();
@@ -120,15 +123,13 @@ static void splash(void)
     lv_screen_load(ui_splash_create(ad ? ad->version : "", settings_get_source()));
     board_ui_unlock();
     board_set_backlight(CONFIG_EVCARHUD_BL_DAY);
-    vTaskDelay(pdMS_TO_TICKS(LOGO_MS));
+    s_splash = esp_timer_get_time();
 }
 
-static void loading(int pct, const char *what)
+static void splash_until(int ms)                             /* cho toi moc ms ke tu luc hien man chao */
 {
-    board_ui_lock();
-    ui_splash_progress(pct, what);
-    board_ui_unlock();
-    vTaskDelay(pdMS_TO_TICKS(STEP_MS));
+    int64_t left = ms - (esp_timer_get_time() - s_splash) / 1000;
+    if (left > 0) vTaskDelay(pdMS_TO_TICKS(left));
 }
 
 void app_main(void)
@@ -147,9 +148,8 @@ void app_main(void)
     }
     color_test();
     splash();
-    loading(25, "Đọc đồng hồ");
     bool rtc_ok = ext_rtc_init();
-    loading(55, "Dựng giao diện");
+    splash_until(SPLASH_STILL_MS);
 
     bool demo = settings_get_demo();
     board_ui_lock();
@@ -183,9 +183,8 @@ void app_main(void)
         hlp_dash_set_clock_hook(on_clock);
     }
     board_ui_unlock();
-    loading(80, demo ? "Bật trình diễn" : "Bật Bluetooth");
     if (!demo) ble_link_start();                             /* cho Waze Mod ket noi qua Bluetooth LE */
-    loading(100, "Sẵn sàng");
+    splash_until(SPLASH_MS);
 
     board_ui_lock();
     lv_screen_load_anim(scr, LV_SCR_LOAD_ANIM_FADE_IN, 300, 0, true);
